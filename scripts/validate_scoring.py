@@ -14,7 +14,13 @@ import polars as pl
 from swindlefish.cache import EvalCache
 from swindlefish.delta import delta
 from swindlefish.engines.stockfish import DEFAULT_MULTIPV, StockfishEngine
-from swindlefish.opponent import DEFAULT_TOP_K, StockfishNoise
+from swindlefish.opponent import (
+    BASE_TEMPERATURE_CP,
+    DEFAULT_TOP_K,
+    RATING_SLOPE,
+    SCRAMBLE_GAIN,
+    StockfishNoise,
+)
 from swindlefish.scoring import GameContext, rank_moves
 from swindlefish.winprob.model import FittedWinProb
 
@@ -24,6 +30,26 @@ AUC_REQUIRED = 0.60
 PRIMARY_MIN_PRESSURE = 0.5
 PRIMARY_MIN_CLOCK_SECONDS = 120.0
 SECONDARY_MAX_PRESSURE = 0.1
+
+DEFAULT_FIT_PATH = "data/temperature_fit.json"
+
+
+def load_temperature_params(path: Path) -> dict[str, float]:
+    """Fitted softmax parameters, falling back to the hand-set defaults.
+
+    ADR 006 fitted these on held-out human moves; running the gate on the hand-set
+    values would test a model the project has already superseded.
+    """
+    defaults = {
+        "base_cp": BASE_TEMPERATURE_CP,
+        "rating_slope": RATING_SLOPE,
+        "scramble_gain": SCRAMBLE_GAIN,
+    }
+    if not path.exists():
+        print(f"{path} not found — using hand-set temperature", file=sys.stderr)
+        return defaults
+    stored = json.loads(path.read_text())["fitted"]
+    return {key: float(stored[key]) for key in defaults}
 
 
 def auc(positive: list[float], negative: list[float]) -> float:
@@ -71,6 +97,7 @@ def main() -> int:
     parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     parser.add_argument("--depth", type=int, default=12)
     parser.add_argument("--limit", type=int, default=None, help="maximum rows per group")
+    parser.add_argument("--fit", default=DEFAULT_FIT_PATH)
     parser.add_argument("--out", default="data/validation.json")
     args = parser.parse_args()
 
@@ -85,12 +112,18 @@ def main() -> int:
     counts = frame.group_by("group").len().to_dict(as_series=False)
     print(f"{args.regime}: {frame.height} positions {counts}", file=sys.stderr)
     winprob = FittedWinProb.load()
+    temperature_params = load_temperature_params(Path(args.fit))
+    print(f"temperature: {temperature_params}", file=sys.stderr)
 
     sf_escape_hits: list[int] = []
     practical_escape_hits: list[int] = []
     scores_by_group: dict[str, list[float]] = {"escape": [], "control": []}
     evals_by_group: dict[str, list[float]] = {"escape": [], "control": []}
     deltas_by_group: dict[str, list[float]] = {"escape": [], "control": []}
+    # ADR 005's probability-weighted trap metrics. They were shown to *move* when the
+    # reply support widened; whether they *discriminate* is what this run tests.
+    trap_ev_by_group: dict[str, list[float]] = {"escape": [], "control": []}
+    trap_mass_by_group: dict[str, list[float]] = {"escape": [], "control": []}
     per_time_control: dict[str, dict[str, list[float]]] = {}
     started = time.monotonic()
 
@@ -112,6 +145,7 @@ def main() -> int:
                 base_seconds=row["base_seconds"],
                 increment=row["increment"],
                 depth=args.depth,
+                **temperature_params,
             )
 
             engine_candidates = engine.candidates(
@@ -140,6 +174,10 @@ def main() -> int:
             scores_by_group[group].append(best_practical)
             evals_by_group[group].append(float(row["eval_cp"]))
             deltas_by_group[group].append(delta(ranked, engine_candidates[0][0]))
+            # Best available trap in the position, matching how the Phase 1 probe
+            # summarises it: a swindle-finder surfaces the best trap, not the mean.
+            trap_ev_by_group[group].append(max(item.trap_ev for item in ranked))
+            trap_mass_by_group[group].append(max(item.trap_mass for item in ranked))
 
             bucket = per_time_control.setdefault(
                 row["time_control"], {"escape": [], "control": []}
@@ -162,6 +200,8 @@ def main() -> int:
     practical_auc = auc(scores_by_group["escape"], scores_by_group["control"])
     stockfish_auc = auc(evals_by_group["escape"], evals_by_group["control"])
     delta_auc = auc(deltas_by_group["escape"], deltas_by_group["control"])
+    trap_ev_auc = auc(trap_ev_by_group["escape"], trap_ev_by_group["control"])
+    trap_mass_auc = auc(trap_mass_by_group["escape"], trap_mass_by_group["control"])
 
     print(f"TEST 1 ({args.regime}) — practical scoring vs engine ranking")
     print(f"  scored positions: {sum(len(v) for v in scores_by_group.values())}")
@@ -170,7 +210,9 @@ def main() -> int:
     print(f"  margin:                    {margin:+7.1%}")
     print(f"  AUC, practical score:      {practical_auc:7.3f}")
     print(f"  AUC, delta uplift:         {delta_auc:7.3f}")
-    print(f"  AUC, stockfish eval:       {stockfish_auc:7.3f}")
+    print(f"  AUC, trap_ev:              {trap_ev_auc:7.3f}")
+    print(f"  AUC, trap_mass:            {trap_mass_auc:7.3f}")
+    print(f"  AUC, stockfish eval:       {stockfish_auc:7.3f}  (matched: expect ~0.500)")
 
     for time_control, groups in sorted(per_time_control.items()):
         count = len(groups["escape"]) + len(groups["control"])
@@ -195,7 +237,10 @@ def main() -> int:
         "margin": margin,
         "auc_practical": practical_auc,
         "auc_delta": delta_auc,
+        "auc_trap_ev": trap_ev_auc,
+        "auc_trap_mass": trap_mass_auc,
         "auc_stockfish": stockfish_auc,
+        "temperature": temperature_params,
         "passed": passed if args.regime == "primary" else None,
         "cache_hits": cache.hits,
         "cache_misses": cache.misses,

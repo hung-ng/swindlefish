@@ -134,12 +134,21 @@ class StockfishNoise:
         base_seconds: float = 300.0,
         increment: float = 0.0,
         depth: int = DEFAULT_DEPTH,
+        *,
+        base_cp: float = BASE_TEMPERATURE_CP,
+        rating_slope: float = RATING_SLOPE,
+        scramble_gain: float = SCRAMBLE_GAIN,
     ) -> None:
         self._engine = engine or StockfishEngine()
         self._owns_engine = engine is None
         self.base_seconds = base_seconds
         self.increment = increment
         self.depth = depth
+        # Defaults are the hand-set Plan 002 values; callers pass the fitted ones
+        # from `data/temperature_fit.json` (ADR 006).
+        self.base_cp = base_cp
+        self.rating_slope = rating_slope
+        self.scramble_gain = scramble_gain
 
     def replies(
         self,
@@ -157,7 +166,15 @@ class StockfishNoise:
         losses = {move: float(best - score.scalar) for move, score in candidates}
         return softmax_over_losses(
             losses,
-            temperature(rating, clock, self.base_seconds, self.increment),
+            temperature(
+                rating,
+                clock,
+                self.base_seconds,
+                self.increment,
+                base_cp=self.base_cp,
+                rating_slope=self.rating_slope,
+                scramble_gain=self.scramble_gain,
+            ),
         )
 
     def close(self) -> None:
