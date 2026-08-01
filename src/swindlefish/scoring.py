@@ -38,6 +38,11 @@ class GameContext:
     ply: int = 0
 
 
+# A reply must cost at least this much win probability, relative to the opponent's
+# best available reply, to count as "walking into" a trap for `trap_mass`.
+TRAP_MASS_THRESHOLD = 0.10
+
+
 @dataclass(frozen=True, slots=True)
 class MoveScore:
     """A practical score together with the evidence that produced it."""
@@ -47,6 +52,8 @@ class MoveScore:
     replies: dict[chess.Move, float]
     trap_value: float
     engine_score: Score
+    trap_ev: float = 0.0
+    trap_mass: float = 0.0
 
 
 def _time_control(ctx: GameContext) -> str:
@@ -155,10 +162,28 @@ def _score_move(
         scores_by_reply[reply] = leaf_score
         total += probability * leaf_score
 
+    # Scores are from *our* point of view, so the opponent's best reply is the one
+    # that minimises them and every other reply scores at or above it.
     most_likely = max(replies, key=replies.get)
     best_for_opponent = min(scores_by_reply, key=scores_by_reply.get)
-    trap_value = scores_by_reply[most_likely] - scores_by_reply[best_for_opponent]
-    return MoveScore(move, total, replies, trap_value, engine_score)
+    floor = scores_by_reply[best_for_opponent]
+    trap_value = scores_by_reply[most_likely] - floor
+
+    # `trap_value` compares two single replies and is blind to how much probability
+    # the losing one carries, which is why widening the reply support left it flat
+    # (ADR 004). These two weight the reply by its probability instead: `trap_ev` is
+    # the win probability the opponent is expected to concede by playing like a
+    # human, and `trap_mass` is the share of the distribution that concedes a
+    # material amount — "they walk into it X% of the time".
+    trap_ev = total - floor
+    trap_mass = sum(
+        probability
+        for reply, probability in replies.items()
+        if scores_by_reply[reply] - floor >= TRAP_MASS_THRESHOLD
+    )
+    return MoveScore(
+        move, total, replies, trap_value, engine_score, trap_ev, trap_mass
+    )
 
 
 def rank_moves(

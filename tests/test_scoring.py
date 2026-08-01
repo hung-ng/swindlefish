@@ -205,6 +205,92 @@ def test_trap_value_is_diluted_rather_than_raised_by_a_wider_reply_set():
     ]
 
 
+class TestProbabilityWeightedTrapMetrics:
+    """Plan 004's replacements for the probability-blind `trap_value`."""
+
+    def _score(self, distribution):
+        # Scores are from our point of view, so the opponent's *blunder* is the
+        # reply that leaves us better off: g8f6 at +400 is worth 0.7 to us, while
+        # the two sound replies hold us to 0.5.
+        engine = FakeEngine(
+            scores={
+                _fen_after("e2e4", "e7e5"): 0,
+                _fen_after("e2e4", "d7d5"): 0,
+                _fen_after("e2e4", "g8f6"): 400,
+            }
+        )
+        return score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e4"),
+            CTX,
+            engine=engine,
+            opponent=FakeOpponent(distribution),
+            winprob=FakeWinProb(),
+        )
+
+    def test_trap_ev_is_practical_score_above_the_opponents_best_reply(self):
+        result = self._score({"e7e5": 0.6, "g8f6": 0.4})
+        # Best reply for the opponent scores 0.5 for us; the blunder scores 0.7.
+        assert result.trap_ev == pytest.approx(result.practical_score - 0.5)
+        assert result.trap_ev == pytest.approx(0.08)
+
+    def test_trap_ev_scales_with_the_probability_of_the_blunder(self):
+        rarely = self._score({"e7e5": 0.9, "g8f6": 0.1})
+        sometimes = self._score({"e7e5": 0.7, "g8f6": 0.3})
+        often = self._score({"e7e5": 0.4, "g8f6": 0.6})
+        assert rarely.trap_ev < sometimes.trap_ev < often.trap_ev
+
+        # The defect this replaces: across the same three distributions —
+        # identical replies, identical leaf scores, only the probability moving —
+        # `trap_value` is a step function of which reply happens to be most
+        # likely. It is flat while the blunder is a minority reply, then jumps
+        # once it takes the lead.
+        assert rarely.trap_value == pytest.approx(sometimes.trap_value)
+        assert sometimes.trap_value == pytest.approx(0.0)
+        assert often.trap_value == pytest.approx(0.2)
+
+    def test_trap_mass_reports_the_share_of_replies_that_concede(self):
+        result = self._score({"e7e5": 0.55, "d7d5": 0.2, "g8f6": 0.25})
+        # Only g8f6 concedes >= the 0.10 threshold; the other two are equal-best.
+        assert result.trap_mass == pytest.approx(0.25)
+
+    def test_trap_mass_ignores_replies_below_the_threshold(self):
+        engine = FakeEngine(
+            scores={
+                _fen_after("e2e4", "e7e5"): 0,
+                _fen_after("e2e4", "g8f6"): 100,  # worth 0.05, under the threshold
+            }
+        )
+        result = score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e4"),
+            CTX,
+            engine=engine,
+            opponent=FakeOpponent({"e7e5": 0.5, "g8f6": 0.5}),
+            winprob=FakeWinProb(),
+        )
+        assert result.trap_mass == pytest.approx(0.0)
+        assert result.trap_ev > 0.0
+
+    def test_no_trap_when_every_reply_is_equally_good(self):
+        result = self._score({"e7e5": 0.5, "d7d5": 0.5})
+        assert result.trap_ev == pytest.approx(0.0)
+        assert result.trap_mass == pytest.approx(0.0)
+
+    def test_terminal_and_empty_distributions_report_no_trap(self):
+        board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
+        mate = score_move(
+            board,
+            chess.Move.from_uci("f7g7"),
+            CTX,
+            engine=FakeEngine(),
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+        )
+        assert mate.trap_ev == 0.0
+        assert mate.trap_mass == 0.0
+
+
 def test_illegal_candidate_is_rejected():
     with pytest.raises(ValueError, match="illegal move"):
         score_move(
