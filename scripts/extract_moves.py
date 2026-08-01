@@ -8,12 +8,16 @@ replays games through `python-chess` to recover FEN and move.
 
 Two sampling decisions, both consequential:
 
-**Ratings restricted to 1300-1700.** Maia ships networks at 1100-1900 only. Delta is
+**Ratings default to 1300-1700.** Maia ships networks at 1100-1900 only. Delta is
 "the Maia rating that best matches this player's moves, minus their actual rating",
 so a player at the edge of the range cannot show a large shift — a 1200 player with
 Delta = -200 would need maia-1000, which does not exist, and the measurement would
 silently read as -100. Restricting to 1300-1700 leaves +/-200 of headroom in both
 directions, so the shift is measurable rather than censored.
+
+That headroom argument is specific to comparing Maia networks. Fitting `T` has no
+such constraint, and restricting the fit to 1300-1700 would extrapolate beyond the
+data's support invisibly at gate time — so `--min-rating` / `--max-rating` widen it.
 
 **Clock buckets are balanced, not proportional.** Positions under 10 seconds are
 rare; streaming until a total count is reached would fill the dataset with
@@ -69,6 +73,12 @@ SCHEMA = {
     "stm_rating": pl.Int16,
     "opp_rating": pl.Int16,
     "stm_clock": pl.Float32,
+    # `pressure()` needs the time control, not just the clock: a 20-second clock is
+    # comfortable in a 60+0 bullet game and desperate in a 600+0 rapid one. Plan 001
+    # Phase 4 did not record these because it only ever compared Maia networks, but
+    # fitting `T` against the clock axis is impossible without them.
+    "base_seconds": pl.Float32,
+    "increment": pl.Float32,
     "ply": pl.Int16,
     "clock_bucket": pl.Utf8,
     "game_id": pl.Int32,
@@ -95,7 +105,14 @@ def _clock_seconds(comment: str) -> float | None:
         return None
 
 
-def build(source: str, per_bucket: int, out_path: Path, seed: int) -> dict:
+def build(
+    source: str,
+    per_bucket: int,
+    out_path: Path,
+    seed: int,
+    min_rating: int = MIN_RATING,
+    max_rating: int = MAX_RATING,
+) -> dict:
     """Stream games, replaying each to recover FEN and played move."""
     quotas = {name: per_bucket for name, _, _ in CLOCK_BUCKETS}
     filled: dict[str, int] = dict.fromkeys(quotas, 0)
@@ -116,19 +133,25 @@ def build(source: str, per_bucket: int, out_path: Path, seed: int) -> dict:
             continue
 
         # Both players in range: either side may be the one to move.
-        if not (MIN_RATING <= white_elo <= MAX_RATING):
+        if not (min_rating <= white_elo <= max_rating):
             continue
-        if not (MIN_RATING <= black_elo <= MAX_RATING):
+        if not (min_rating <= black_elo <= max_rating):
             continue
         if "%clk" not in game_text:
             continue
+
+        # Without a parseable time control there is no `pressure()`, so the row
+        # cannot serve the fit it is being extracted for.
+        parsed = _parse_time_control(headers.get("TimeControl", ""))
+        if parsed is None:
+            continue
+        base, increment = parsed
 
         game = chess.pgn.read_game(io.StringIO(game_text))
         if game is None:
             continue
 
         board = game.board()
-        base = _base_seconds(headers.get("TimeControl", ""))
         last_clock = {chess.WHITE: base, chess.BLACK: base}
         used_this_game = False
         taken_here: dict[str, int] = dict.fromkeys(quotas, 0)
@@ -149,6 +172,8 @@ def build(source: str, per_bucket: int, out_path: Path, seed: int) -> dict:
                     columns["stm_rating"].append(white_elo if mover else black_elo)
                     columns["opp_rating"].append(black_elo if mover else white_elo)
                     columns["stm_clock"].append(clock_now)
+                    columns["base_seconds"].append(base)
+                    columns["increment"].append(increment)
                     columns["ply"].append(ply)
                     columns["clock_bucket"].append(bucket)
                     columns["game_id"].append(games_used + 1)
@@ -190,12 +215,13 @@ def build(source: str, per_bucket: int, out_path: Path, seed: int) -> dict:
     }
 
 
-def _base_seconds(time_control: str) -> float | None:
+def _parse_time_control(time_control: str) -> tuple[float, float] | None:
+    """Return ``(base seconds, increment)`` from a ``"300+3"`` header."""
     if "+" not in time_control:
         return None
-    base, _, _increment = time_control.partition("+")
+    base, _, increment = time_control.partition("+")
     try:
-        return float(base)
+        return float(base), float(increment)
     except ValueError:
         return None
 
@@ -206,15 +232,31 @@ def main() -> int:
     parser.add_argument("--per-bucket", type=int, default=2000)
     parser.add_argument("--out", default="data/moves.parquet")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--min-rating",
+        type=int,
+        default=MIN_RATING,
+        help="widen past the Maia-headroom default when fitting rather than "
+        "comparing Maia networks",
+    )
+    parser.add_argument("--max-rating", type=int, default=MAX_RATING)
     args = parser.parse_args()
 
     print(f"streaming from {args.source}", file=sys.stderr)
     print(
-        f"ratings {MIN_RATING}-{MAX_RATING}, {args.per_bucket:,} per clock bucket\n",
+        f"ratings {args.min_rating}-{args.max_rating}, "
+        f"{args.per_bucket:,} per clock bucket\n",
         file=sys.stderr,
     )
 
-    stats = build(args.source, args.per_bucket, Path(args.out), args.seed)
+    stats = build(
+        args.source,
+        args.per_bucket,
+        Path(args.out),
+        args.seed,
+        min_rating=args.min_rating,
+        max_rating=args.max_rating,
+    )
 
     print()
     print(f"  positions:  {stats['positions']:,}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 from pathlib import Path
 
@@ -59,6 +60,38 @@ class TestTemperature:
 
     def test_always_positive(self):
         assert temperature(3000, clock=0.0, base_seconds=60.0, increment=0.0) > 0
+
+    def test_finite_at_zero_clock(self):
+        # The scramble factor is reciprocal in remaining time resource, so without
+        # SCRAMBLE_FLOOR this would diverge and the softmax would be undefined.
+        assert math.isfinite(
+            temperature(1500, clock=0.0, base_seconds=60.0, increment=0.0)
+        )
+
+    def test_bullet_and_blitz_scrambles_are_distinguishable(self):
+        """The Plan 003 defect: a bounded scramble factor collapsed these together.
+
+        Twenty seconds of a 5+0 game and five seconds of a 1+0 game are four times
+        apart in real urgency. Under the old linear form they differed by 1%
+        (226.8 vs 224.4), because both had already saturated the `1 + gain` ceiling.
+        """
+        blitz = temperature(1500, clock=20.0, base_seconds=300.0, increment=0.0)
+        bullet = temperature(1500, clock=5.0, base_seconds=60.0, increment=0.0)
+        assert abs(blitz - bullet) / min(blitz, bullet) > 0.10
+
+    def test_deeper_scrambles_keep_separating(self):
+        # Unlike the bounded form, the response does not flatten near zero clock.
+        mild = temperature(1500, clock=20.0, base_seconds=60.0, increment=0.0)
+        severe = temperature(1500, clock=5.0, base_seconds=60.0, increment=0.0)
+        dire = temperature(1500, clock=1.0, base_seconds=60.0, increment=0.0)
+        assert mild < severe < dire
+
+    def test_fitted_parameters_override_the_hand_set_defaults(self):
+        default = temperature(1500, clock=10.0, base_seconds=60.0, increment=0.0)
+        gentler = temperature(
+            1500, clock=10.0, base_seconds=60.0, increment=0.0, scramble_gain=0.1
+        )
+        assert gentler < default
 
 
 class TestSoftmaxOverLosses:
