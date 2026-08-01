@@ -1,0 +1,53 @@
+/DESIGN.md
+/STATUS.md
+/docs/
+
+# Scratch and working notes
+/notes/
+/scratch/
+*.local.md
+*.draft.md
+TODO.md
+NOTES.md
+
+# AI session artifacts
+.claude/
+CLAUDE.md
+AGENTS.md
+.cursor/
+.aider*
+
+# Data — dumps, fitted models, caches. Never committed.
+# Anchored to the repo root so it does not swallow src/swindlefish/data/.
+/data/
+*.parquet
+*.sqlite
+*.sqlite-journal
+*.zst
+*.pgn
+
+# Engine binaries and weights
+engines/bin/
+*.pb.gz
+*.nnue
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
