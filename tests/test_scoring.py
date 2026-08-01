@@ -160,6 +160,51 @@ def test_rank_moves_on_checkmate_is_empty():
     )
 
 
+def test_trap_value_is_diluted_rather_than_raised_by_a_wider_reply_set():
+    """Plan 003 Phase 1's finding, pinned.
+
+    `trap_value` is a *difference between two leaf scores*, so it is blind to how
+    much probability the losing reply carries. Widening the reply support dilutes
+    that probability without changing the difference, so the metric does not grow
+    when a trap becomes more representable — it simply stops tracking it. This is
+    why widening 5 to 20 left `trap_value` flat on real escapes, and it is a
+    property of the metric's definition rather than of the opponent's support.
+    """
+    engine = FakeEngine(
+        scores={
+            _fen_after("e2e4", "e7e5"): 0,
+            _fen_after("e2e4", "d7d5"): 0,
+            _fen_after("e2e4", "g8f6"): -400,
+        }
+    )
+    board = chess.Board()
+    narrow = score_move(
+        board,
+        chess.Move.from_uci("e2e4"),
+        CTX,
+        engine=engine,
+        opponent=FakeOpponent({"e7e5": 0.6, "g8f6": 0.4}),
+        winprob=FakeWinProb(),
+    )
+    wide = score_move(
+        board,
+        chess.Move.from_uci("e2e4"),
+        CTX,
+        engine=engine,
+        opponent=FakeOpponent({"e7e5": 0.4, "d7d5": 0.35, "g8f6": 0.25}),
+        winprob=FakeWinProb(),
+    )
+
+    # The losing reply g8f6 is present in both sets and is equally punished, yet
+    # the wider set reports no trap at all: the anchor reply is unchanged while
+    # `best_for_opponent` shifts to an equally-good alternative.
+    assert narrow.trap_value == pytest.approx(0.20)
+    assert wide.trap_value == pytest.approx(0.20)
+    assert wide.replies[chess.Move.from_uci("g8f6")] < narrow.replies[
+        chess.Move.from_uci("g8f6")
+    ]
+
+
 def test_illegal_candidate_is_rejected():
     with pytest.raises(ValueError, match="illegal move"):
         score_move(

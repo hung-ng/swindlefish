@@ -12,7 +12,12 @@ from swindlefish.delta import pressure
 from swindlefish.engines.maia import MaiaPool, nearest_maia_rating
 from swindlefish.engines.stockfish import DEFAULT_DEPTH, StockfishEngine
 
-DEFAULT_TOP_K = 5
+# The opponent's reply support. A swindle is a move whose *natural human reply
+# loses* — that reply is a blunder, and a blunder is not in Stockfish's top five.
+# At top_k=5 all probability mass sits on near-best engine replies, so
+# P(opponent falls for it) is zero by construction for every trap the project
+# exists to find. The width is what lets `trap_value` be nonzero at all.
+DEFAULT_TOP_K = 20
 
 BASE_TEMPERATURE_CP = 90.0
 RATING_PIVOT = 1600.0
