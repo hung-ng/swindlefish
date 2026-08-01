@@ -16,11 +16,12 @@ and reuses it across positions.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 from types import TracebackType
 
 import chess
+
+from swindlefish.engines.base import EnginePool, UCIEngine
 
 # Maia ships these ratings and no others. The gaps at both ends matter: a shifted
 # rating outside this range cannot be modelled, which is the censoring Phase 4 has
@@ -35,7 +36,7 @@ DEFAULT_WEIGHTS_DIR = Path("engines/weights")
 _MOVE_STATS_RE = re.compile(r"^info string\s+(\S+)\s+\(\s*\d+\s*\)\s+N:.*?\(P:\s*([\d.]+)%\)")
 
 
-class MaiaEngine:
+class MaiaEngine(UCIEngine):
     """A single warm lc0 process pinned to one Maia network."""
 
     def __init__(self, weights: Path | str, backend: str = "eigen") -> None:
@@ -46,47 +47,17 @@ class MaiaEngine:
                 "Weights are not committed; download them with:\n"
                 "  uv run python scripts/fetch_maia.py"
             )
-        self._process = subprocess.Popen(
+        super().__init__(
             [
                 "lc0",
                 f"--weights={self.weights}",
                 f"--backend={backend}",
             ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            bufsize=1,
+            options={
+                "VerboseMoveStats": "true",
+                "PolicyTemperature": "1.0",
+            },
         )
-        self._send("uci")
-        self._read_until("uciok")
-        # Policy priors are only printed with VerboseMoveStats on.
-        self._send("setoption name VerboseMoveStats value true")
-        # Maia is trained to predict moves at temperature 1; lc0's default
-        # PolicyTemperature is tuned for search and would distort the
-        # distribution we are reading.
-        self._send("setoption name PolicyTemperature value 1.0")
-        self._ready()
-
-    def _send(self, command: str) -> None:
-        assert self._process.stdin is not None
-        self._process.stdin.write(command + "\n")
-        self._process.stdin.flush()
-
-    def _read_until(self, token: str) -> list[str]:
-        assert self._process.stdout is not None
-        lines: list[str] = []
-        while True:
-            line = self._process.stdout.readline()
-            if not line:
-                raise RuntimeError(f"lc0 closed the stream while waiting for {token!r}")
-            lines.append(line.rstrip())
-            if line.startswith(token):
-                return lines
-
-    def _ready(self) -> None:
-        self._send("isready")
-        self._read_until("readyok")
 
     def policy(self, board: chess.Board) -> dict[chess.Move, float]:
         """Raw policy distribution over legal moves, summing to ~1.
@@ -94,9 +65,9 @@ class MaiaEngine:
         Evaluated at a single node, so this is the network's prior — its opinion
         about what a human of this rating plays — with no search on top.
         """
-        self._send(f"position fen {board.fen()}")
-        self._send("go nodes 1")
-        lines = self._read_until("bestmove")
+        self.send(f"position fen {board.fen()}")
+        self.send("go nodes 1")
+        lines = self.read_until("bestmove")
 
         distribution: dict[chess.Move, float] = {}
         for line in lines:
@@ -118,26 +89,6 @@ class MaiaEngine:
             return {}
         return {move: p / total for move, p in distribution.items()}
 
-    def close(self) -> None:
-        if self._process.poll() is None:
-            try:
-                self._send("quit")
-                self._process.wait(timeout=5)
-            except (OSError, subprocess.TimeoutExpired):
-                self._process.kill()
-
-    def __enter__(self) -> MaiaEngine:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        self.close()
-
-
 class MaiaPool:
     """Warm `MaiaEngine` per rating, loaded on first use.
 
@@ -150,24 +101,23 @@ class MaiaPool:
     ) -> None:
         self.weights_dir = Path(weights_dir)
         self.backend = backend
-        self._engines: dict[int, MaiaEngine] = {}
+        self._pool: EnginePool[int] = EnginePool(self._make)
+
+    def _make(self, rating: int) -> MaiaEngine:
+        return MaiaEngine(self.weights_dir / f"maia-{rating}.pb.gz", backend=self.backend)
 
     def engine(self, rating: int) -> MaiaEngine:
         if rating not in MAIA_RATINGS:
             raise ValueError(f"no Maia network for rating {rating}; have {MAIA_RATINGS}")
-        if rating not in self._engines:
-            self._engines[rating] = MaiaEngine(
-                self.weights_dir / f"maia-{rating}.pb.gz", backend=self.backend
-            )
-        return self._engines[rating]
+        engine = self._pool.get(rating)
+        assert isinstance(engine, MaiaEngine)
+        return engine
 
     def policy(self, board: chess.Board, rating: int) -> dict[chess.Move, float]:
         return self.engine(rating).policy(board)
 
     def close(self) -> None:
-        for engine in self._engines.values():
-            engine.close()
-        self._engines.clear()
+        self._pool.close()
 
     def __enter__(self) -> MaiaPool:
         return self

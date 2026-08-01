@@ -1,0 +1,172 @@
+"""Tests for practical expected-score calculation and move ranking."""
+
+from __future__ import annotations
+
+import chess
+import pytest
+
+from swindlefish.engines.stockfish import Score
+from swindlefish.scoring import GameContext, rank_moves, score_move
+
+CTX = GameContext(
+    stm_rating=1500,
+    opp_rating=1500,
+    stm_clock=300.0,
+    opp_clock=300.0,
+    base_seconds=300.0,
+    increment=0.0,
+)
+
+
+class FakeEngine:
+    def __init__(self, scores=None, candidates=None, default=0):
+        self.scores = scores or {}
+        self.scripted_candidates = candidates
+        self.default = default
+        self.evaluate_calls = 0
+
+    def evaluate(self, board, depth=12):
+        del depth
+        self.evaluate_calls += 1
+        return Score.from_cp(self.scores.get(board.fen(), self.default))
+
+    def candidates(self, board, multipv=5, depth=12):
+        del depth
+        if self.scripted_candidates is not None:
+            return self.scripted_candidates[:multipv]
+        return [(move, Score.from_cp(self.default)) for move in list(board.legal_moves)[:multipv]]
+
+
+class FakeOpponent:
+    name = "fake"
+
+    def __init__(self, distribution=None):
+        self.distribution = distribution
+
+    def replies(self, board, rating, clock, top_k=5):
+        del rating, clock
+        if self.distribution is not None:
+            legal = {
+                chess.Move.from_uci(uci): probability
+                for uci, probability in self.distribution.items()
+                if chess.Move.from_uci(uci) in board.legal_moves
+            }
+            return dict(list(legal.items())[:top_k])
+        moves = list(board.legal_moves)[:top_k]
+        return {move: 1.0 / len(moves) for move in moves} if moves else {}
+
+
+class FakeWinProb:
+    name = "fake-winprob"
+
+    def predict(
+        self,
+        eval_cp,
+        stm_rating=1600,
+        opp_rating=1600,
+        stm_clock=300.0,
+        opp_clock=300.0,
+        ply=0,
+        time_control="",
+    ):
+        del stm_rating, opp_rating, stm_clock, opp_clock, ply, time_control
+        return max(0.0, min(1.0, 0.5 + eval_cp / 2000.0))
+
+
+def _fen_after(*moves):
+    board = chess.Board()
+    for move in moves:
+        board.push_uci(move)
+    return board.fen()
+
+
+def test_score_is_probability_weighted_average():
+    engine = FakeEngine(
+        scores={
+            _fen_after("e2e4", "e7e5"): 200,
+            _fen_after("e2e4", "d7d5"): -200,
+        }
+    )
+    result = score_move(
+        chess.Board(),
+        chess.Move.from_uci("e2e4"),
+        CTX,
+        engine=engine,
+        opponent=FakeOpponent({"e7e5": 0.75, "d7d5": 0.25}),
+        winprob=FakeWinProb(),
+    )
+    assert result.practical_score == pytest.approx(0.55)
+    assert result.trap_value == pytest.approx(0.20)
+    assert sum(result.replies.values()) == pytest.approx(1.0)
+
+
+def test_rank_moves_is_sorted_and_reuses_candidate_scores():
+    e4 = chess.Move.from_uci("e2e4")
+    d4 = chess.Move.from_uci("d2d4")
+    engine = FakeEngine(candidates=[(e4, Score.from_cp(20)), (d4, Score.from_cp(10))])
+    ranked = rank_moves(
+        chess.Board(),
+        CTX,
+        engine=engine,
+        opponent=FakeOpponent(),
+        winprob=FakeWinProb(),
+        multipv=2,
+        top_k=1,
+    )
+    assert [item.practical_score for item in ranked] == sorted(
+        [item.practical_score for item in ranked], reverse=True
+    )
+    assert engine.evaluate_calls == 2
+    assert {item.engine_score for item in ranked} == {Score.from_cp(20), Score.from_cp(10)}
+
+
+def test_terminal_checkmate_scores_exactly_one():
+    board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
+    result = score_move(
+        board,
+        chess.Move.from_uci("f7g7"),
+        CTX,
+        engine=FakeEngine(),
+        opponent=FakeOpponent(),
+        winprob=FakeWinProb(),
+    )
+    assert result.practical_score == 1.0
+    assert result.replies == {}
+
+
+def test_no_opponent_distribution_falls_back_to_objective_score():
+    result = score_move(
+        chess.Board(),
+        chess.Move.from_uci("e2e4"),
+        CTX,
+        engine=FakeEngine(default=-200),
+        opponent=FakeOpponent({}),
+        winprob=FakeWinProb(),
+    )
+    assert result.practical_score == pytest.approx(0.6)
+
+
+def test_rank_moves_on_checkmate_is_empty():
+    board = chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
+    assert (
+        rank_moves(
+            board,
+            CTX,
+            engine=FakeEngine(),
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+        )
+        == []
+    )
+
+
+def test_illegal_candidate_is_rejected():
+    with pytest.raises(ValueError, match="illegal move"):
+        score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e5"),
+            CTX,
+            engine=FakeEngine(),
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+        )
