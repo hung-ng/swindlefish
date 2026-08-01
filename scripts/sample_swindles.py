@@ -24,6 +24,21 @@ PRIMARY_MIN_PRESSURE = 0.5
 PRIMARY_MIN_CLOCK_SECONDS = 120.0
 SECONDARY_MAX_PRESSURE = 0.1
 
+# How close in centipawns two positions must be to count as the same severity.
+#
+# Without matching, controls are systematically more severe than escapes — the
+# primary sample ran -823cp mean against escapes' -524cp, because a merely bad
+# position gets saved and a catastrophic one does not. Stockfish's evaluation then
+# separates the groups on its own (AUC 0.639 where 0.5 was expected), and any metric
+# correlated with evaluation inherits that separation for free. ADR 003 flagged this;
+# matching is what makes the AUC half of the gate readable.
+#
+# Coarse strata are not enough. Bucketing at (-600, -1000, -2000) put 175 of 189
+# pairs in a single band and left AUC at 0.591, because within a 200cp-wide bucket
+# escapes still sat systematically milder than controls. Pairing each escape with its
+# nearest unused control closes that residual gap.
+SEVERITY_TOLERANCE_CP = 25.0
+
 _RESULT_TO_WHITE_SCORE = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}
 
 
@@ -139,6 +154,50 @@ def classify(game_text: str, *, min_rating: int, max_rating: int) -> list[dict]:
     return rows
 
 
+def match_on_severity(
+    rows: list[dict], limit: int, tolerance: float = SEVERITY_TOLERANCE_CP
+) -> list[dict]:
+    """Pair each escape with the nearest unused control by evaluation severity.
+
+    One-to-one greedy nearest-neighbour matching on ``eval_cp``. Escapes are
+    processed most-severe first, so the scarce deep-losing positions claim their
+    partners before the plentiful mild ones compete for them. A pair is kept only if
+    the two evaluations lie within ``tolerance``.
+
+    Matching necessarily discards rows — an escape with no control near its severity
+    contributes nothing. That cost is the point: the discarded rows are exactly the
+    ones whose severity, rather than whose move quality, would have made the groups
+    separable.
+    """
+    escapes = sorted(
+        (row for row in rows if row["group"] == "escape"), key=lambda r: r["eval_cp"]
+    )
+    controls = sorted(
+        (row for row in rows if row["group"] == "control"), key=lambda r: r["eval_cp"]
+    )
+    used = [False] * len(controls)
+
+    matched: list[dict] = []
+    for escape in escapes:
+        if len(matched) >= 2 * limit:
+            break
+        target = escape["eval_cp"]
+        best_index = -1
+        best_gap = tolerance
+        for index, control in enumerate(controls):
+            if used[index]:
+                continue
+            gap = abs(control["eval_cp"] - target)
+            if gap <= best_gap:
+                best_gap = gap
+                best_index = index
+        if best_index >= 0:
+            used[best_index] = True
+            matched.append(escape)
+            matched.append(controls[best_index])
+    return matched
+
+
 def matches_regime(row: dict, regime: str) -> bool:
     """Whether a sampled row belongs to the requested validation slice."""
     if regime == "all":
@@ -163,7 +222,22 @@ def main() -> int:
         "--regime", choices=("all", "primary", "secondary"), default="all"
     )
     parser.add_argument("--out", default="data/swindles.parquet")
+    parser.add_argument(
+        "--no-match",
+        action="store_true",
+        help="skip severity matching (reproduces the ADR 003 sampling leak)",
+    )
+    parser.add_argument(
+        "--oversample",
+        type=float,
+        default=3.0,
+        help="collect this multiple of --limit per group so matching has a pool",
+    )
     args = parser.parse_args()
+
+    # Matching discards unpaired rows, so the pool must exceed the target or the
+    # matched output falls short of --limit.
+    pool_target = args.limit if args.no_match else int(args.limit * args.oversample)
 
     collected: dict[str, list[dict]] = {"escape": [], "control": []}
     games_seen = 0
@@ -180,13 +254,13 @@ def main() -> int:
 
         for group in ("escape", "control"):
             matching = [row for row in rows if row["group"] == group]
-            if matching and len(collected[group]) < args.limit:
+            if matching and len(collected[group]) < pool_target:
                 row = matching[0]
                 row["game_id"] = game_id
                 collected[group].append(row)
                 break
 
-        if all(len(collected[group]) >= args.limit for group in collected):
+        if all(len(collected[group]) >= pool_target for group in collected):
             break
         if games_seen % 50_000 == 0:
             print(
@@ -199,14 +273,31 @@ def main() -> int:
     if not rows:
         raise SystemExit("no qualifying positions found")
 
+    pooled = len(rows)
+    if not args.no_match:
+        rows = match_on_severity(rows, args.limit)
+        if not rows:
+            raise SystemExit("no severity-matched pairs found")
+
     frame = pl.DataFrame(rows)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     frame.write_parquet(out_path, compression="zstd")
 
-    print(f"escapes: {len(collected['escape']):,}")
-    print(f"controls: {len(collected['control']):,}")
+    escapes = frame.filter(pl.col("group") == "escape")
+    controls = frame.filter(pl.col("group") == "control")
+    print(f"escapes: {escapes.height:,}")
+    print(f"controls: {controls.height:,}")
     print(f"games streamed: {games_seen:,}")
+    if not args.no_match:
+        print(f"pooled before matching: {pooled:,}")
+        print("\nseverity balance (eval_cp):")
+        print(f"  {'group':<10}{'n':>6}{'median':>10}{'mean':>10}")
+        for name, group in (("escape", escapes), ("control", controls)):
+            print(
+                f"  {name:<10}{group.height:>6}"
+                f"{group['eval_cp'].median():>10.0f}{group['eval_cp'].mean():>10.0f}"
+            )
     print(f"written to {out_path}")
     return 0
 

@@ -9,7 +9,12 @@ import chess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from sample_swindles import classify, matches_regime  # noqa: E402
+from sample_swindles import (  # noqa: E402
+    SEVERITY_TOLERANCE_CP,
+    classify,
+    match_on_severity,
+    matches_regime,
+)
 
 LOSING_THEN_WON = """[Event "Rated Blitz game"]
 [Result "1-0"]
@@ -70,3 +75,74 @@ def test_regime_filter_can_oversample_scrambles():
     assert matches_regime(row, "secondary")
     assert not matches_regime(row, "primary")
     assert matches_regime(row, "all")
+
+
+def _row(group: str, eval_cp: float) -> dict:
+    return {"group": group, "eval_cp": eval_cp}
+
+
+class TestMatchOnSeverity:
+    def test_groups_come_out_equal_sized(self):
+        rows = [_row("escape", -450.0) for _ in range(5)]
+        rows += [_row("control", -460.0) for _ in range(3)]
+        matched = match_on_severity(rows, limit=100)
+        assert sum(r["group"] == "escape" for r in matched) == 3
+        assert sum(r["group"] == "control" for r in matched) == 3
+
+    def test_severity_distributions_coincide_after_matching(self):
+        # The ADR 003 leak in miniature: controls skew catastrophic, escapes mild.
+        rows = [_row("escape", -450.0) for _ in range(10)]
+        rows += [_row("control", -450.0) for _ in range(2)]
+        rows += [_row("control", -5000.0) for _ in range(10)]
+        matched = match_on_severity(rows, limit=100)
+        escapes = [r["eval_cp"] for r in matched if r["group"] == "escape"]
+        controls = [r["eval_cp"] for r in matched if r["group"] == "control"]
+        # The -5000 controls are dropped: no escape is within tolerance of them.
+        assert escapes == [-450.0, -450.0]
+        assert controls == [-450.0, -450.0]
+
+    def test_a_control_beyond_tolerance_is_never_paired(self):
+        rows = [_row("escape", -450.0), _row("control", -5000.0)]
+        assert match_on_severity(rows, limit=100) == []
+
+    def test_pairs_stay_within_tolerance(self):
+        rows = [_row("escape", -450.0), _row("control", -450.0 - SEVERITY_TOLERANCE_CP)]
+        assert len(match_on_severity(rows, limit=100)) == 2
+
+        rows = [
+            _row("escape", -450.0),
+            _row("control", -450.0 - SEVERITY_TOLERANCE_CP - 1.0),
+        ]
+        assert match_on_severity(rows, limit=100) == []
+
+    def test_each_control_is_used_at_most_once(self):
+        rows = [_row("escape", -450.0) for _ in range(3)]
+        rows += [_row("control", -450.0)]
+        matched = match_on_severity(rows, limit=100)
+        assert sum(r["group"] == "control" for r in matched) == 1
+        assert sum(r["group"] == "escape" for r in matched) == 1
+
+    def test_severe_escapes_claim_partners_before_mild_ones(self):
+        # One control sits near the deep escape. Processing mildest-first would let a
+        # mild escape consume it and strand the scarce severe one.
+        rows = [_row("escape", -450.0), _row("escape", -2000.0)]
+        rows += [_row("control", -2005.0)]
+        matched = match_on_severity(rows, limit=100)
+        assert [r["eval_cp"] for r in matched if r["group"] == "escape"] == [-2000.0]
+
+    def test_limit_caps_the_number_of_pairs(self):
+        rows = [_row("escape", -450.0) for _ in range(50)]
+        rows += [_row("control", -460.0) for _ in range(50)]
+        matched = match_on_severity(rows, limit=10)
+        assert sum(r["group"] == "escape" for r in matched) == 10
+        assert sum(r["group"] == "control" for r in matched) == 10
+
+    def test_pairs_across_the_whole_severity_range(self):
+        rows = []
+        for cp in (-450.0, -800.0, -1500.0, -5000.0):
+            rows += [_row("escape", cp), _row("control", cp)]
+        matched = match_on_severity(rows, limit=100)
+        assert len(matched) == 8
+
+    def test_empty_input(self):
+        assert match_on_severity([], limit=10) == []
