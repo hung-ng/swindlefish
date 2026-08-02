@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from queue import Empty, Queue
 from types import TracebackType
@@ -12,6 +13,17 @@ from typing import Generic, TypeVar
 K = TypeVar("K")
 
 DEFAULT_TIMEOUT = 30.0
+
+# A ceiling on one `read_until` call, however much output arrives meanwhile.
+#
+# `timeout` alone cannot bound this: it applies per queued line, so an engine that
+# keeps emitting `info` lines resets it indefinitely and the call never returns. That
+# is not hypothetical — a full scan of `moves.parquet` wedged four times with
+# Stockfish pinned at ~95% CPU and Python blocked in `Queue.get`, while the same
+# positions searched in 0.02s in isolation. The stall is intermittent and survived
+# both engine recycling and per-position retries, so the only reliable guard is a
+# deadline measured against the wall clock rather than against inter-line silence.
+DEFAULT_DEADLINE = 120.0
 
 
 class UCIEngine:
@@ -22,9 +34,11 @@ class UCIEngine:
         command: list[str],
         options: dict[str, str] | None = None,
         timeout: float = DEFAULT_TIMEOUT,
+        deadline: float = DEFAULT_DEADLINE,
     ) -> None:
         self.command = command
         self.timeout = timeout
+        self.deadline = deadline
         self._options = dict(options or {})
         self._start()
 
@@ -65,10 +79,25 @@ class UCIEngine:
     def read_until(self, token: str) -> list[str]:
         """Collect output through a line beginning with ``token``."""
         collected: list[str] = []
+        expires_at = time.monotonic() + self.deadline
         while True:
+            remaining = expires_at - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"engine {self.command[0]} did not produce {token!r} within "
+                    f"{self.deadline}s ({len(collected)} lines received)"
+                )
             try:
-                line = self._lines.get(timeout=self.timeout)
+                line = self._lines.get(timeout=min(self.timeout, remaining))
             except Empty:
+                # The wait is shortened to whatever is left of the deadline, so an
+                # `Empty` here can mean either "the engine went quiet" or "the
+                # deadline ran out mid-wait". Only the former is a silent engine.
+                if time.monotonic() >= expires_at:
+                    raise TimeoutError(
+                        f"engine {self.command[0]} did not produce {token!r} within "
+                        f"{self.deadline}s ({len(collected)} lines received)"
+                    ) from None
                 state = "exited" if not self.is_alive else "produced no output"
                 raise TimeoutError(
                     f"engine {self.command[0]} {state} for {self.timeout}s "

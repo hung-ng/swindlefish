@@ -100,3 +100,53 @@ class TestEnginePool:
         engine = pool.get("a")
         pool.close()
         assert not engine.is_alive
+
+
+# An engine that answers the handshake, then chatters `info` lines forever without
+# ever producing the token. This is the shape that wedged four full scans: the
+# per-line `timeout` never fires because output keeps arriving, so only a wall-clock
+# deadline can end the call.
+CHATTERING_ENGINE = """
+import sys, time, threading
+
+def chatter():
+    while True:
+        sys.stdout.write("info depth 1 score cp 0\\n")
+        sys.stdout.flush()
+        time.sleep(0.01)
+
+for line in sys.stdin:
+    line = line.strip()
+    if line == "uci":
+        sys.stdout.write("id name chatty\\nuciok\\n")
+    elif line == "isready":
+        sys.stdout.write("readyok\\n")
+    elif line.startswith("go"):
+        threading.Thread(target=chatter, daemon=True).start()
+    elif line == "quit":
+        break
+    sys.stdout.flush()
+"""
+
+
+@pytest.fixture
+def chattering_engine_path(tmp_path):
+    path = tmp_path / "chatty_engine.py"
+    path.write_text(CHATTERING_ENGINE)
+    return path
+
+
+def test_deadline_fires_while_output_keeps_arriving(chattering_engine_path):
+    """The bug this guards: `timeout` restarts on every line, so it never trips."""
+    with UCIEngine(
+        [sys.executable, str(chattering_engine_path)], timeout=5.0, deadline=1.0
+    ) as engine:
+        engine.send("go")
+        with pytest.raises(TimeoutError, match="did not produce"):
+            engine.read_until("bestmove")
+
+
+def test_deadline_does_not_fire_on_normal_reads(fake_engine_path):
+    with UCIEngine([sys.executable, str(fake_engine_path)], deadline=10.0) as engine:
+        engine.send("isready")
+        assert engine.read_until("readyok")[-1] == "readyok"
