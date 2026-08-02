@@ -51,3 +51,7 @@ htmlcov/
 .DS_Store
 .vscode/
 .idea/
+
+# Web frontend build artifacts
+web/ui/node_modules/
+web/ui/dist/
