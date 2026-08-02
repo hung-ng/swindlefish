@@ -39,7 +39,35 @@ SECONDARY_MAX_PRESSURE = 0.1
 # nearest unused control closes that residual gap.
 SEVERITY_TOLERANCE_CP = 25.0
 
+# How close in seconds two positions must be on clock advantage (stm_clock minus
+# opp_clock) to count as comparable.
+#
+# ADR 011: severity matching equalised the groups on evaluation and deliberately on
+# nothing else, and clock advantage turned out to separate them at AUC 0.808 on its
+# own — a single subtraction of two numbers in the PGN, against the full scored
+# pipeline's 0.822. Escape rate ran 17% to 81% across its quartiles. Matching on it
+# too is what makes a claim about the *position* rather than about the clock.
+#
+# One second, not the ten that severity's 25cp band might suggest by analogy. Clock
+# separates the groups far more strongly than evaluation ever did, so a loose band
+# leaves most of it standing. Measured on the scramble pool:
+#
+#   tolerance   pairs   clock AUC
+#      10s       254      0.647
+#       5s       197      0.564
+#       1s       154      0.507
+#     0.5s       121      0.500
+#
+# 1s is where the confound is effectively gone; halving it again buys 0.007 of AUC
+# for a third of the remaining sample.
+CLOCK_TOLERANCE_SECONDS = 1.0
+
 _RESULT_TO_WHITE_SCORE = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}
+
+
+def clock_advantage(row: dict) -> float:
+    """Seconds the side to move holds over the opponent."""
+    return float(row["stm_clock"]) - float(row["opp_clock"])
 
 
 def _clock_seconds(comment: str) -> float | None:
@@ -154,42 +182,57 @@ def classify(game_text: str, *, min_rating: int, max_rating: int) -> list[dict]:
     return rows
 
 
+SEVERITY_DIMENSION = (lambda r: float(r["eval_cp"]), SEVERITY_TOLERANCE_CP)
+CLOCK_DIMENSION = (clock_advantage, CLOCK_TOLERANCE_SECONDS)
+
+
 def match_on_severity(
-    rows: list[dict], limit: int, tolerance: float = SEVERITY_TOLERANCE_CP
+    rows: list[dict],
+    limit: int,
+    tolerance: float = SEVERITY_TOLERANCE_CP,
+    dimensions: list[tuple] | None = None,
 ) -> list[dict]:
-    """Pair each escape with the nearest unused control by evaluation severity.
+    """Pair each escape with the nearest unused control across every dimension.
 
-    One-to-one greedy nearest-neighbour matching on ``eval_cp``. Escapes are
-    processed most-severe first, so the scarce deep-losing positions claim their
+    One-to-one greedy nearest-neighbour matching. Escapes are processed most-severe
+    first on the primary dimension, so the scarce deep-losing positions claim their
     partners before the plentiful mild ones compete for them. A pair is kept only if
-    the two evaluations lie within ``tolerance``.
+    **every** dimension lies within its own tolerance; distance is the sum of gaps
+    normalised by those tolerances, so no dimension dominates by unit scale.
 
-    Matching necessarily discards rows — an escape with no control near its severity
-    contributes nothing. That cost is the point: the discarded rows are exactly the
-    ones whose severity, rather than whose move quality, would have made the groups
-    separable.
+    Matching necessarily discards rows — an escape with no control near it on all
+    dimensions contributes nothing. That cost is the point: the discarded rows are
+    exactly the ones a confound rather than the position would have separated.
+
+    ``dimensions`` defaults to severity alone, preserving the ADR 007 behaviour.
+    Passing ``[SEVERITY_DIMENSION, CLOCK_DIMENSION]`` also neutralises the clock
+    advantage confound that ADR 011 found dominating the position-level signal.
     """
-    escapes = sorted(
-        (row for row in rows if row["group"] == "escape"), key=lambda r: r["eval_cp"]
-    )
-    controls = sorted(
-        (row for row in rows if row["group"] == "control"), key=lambda r: r["eval_cp"]
-    )
+    dims = dimensions or [(lambda r: float(r["eval_cp"]), tolerance)]
+    primary = dims[0][0]
+
+    escapes = sorted((r for r in rows if r["group"] == "escape"), key=primary)
+    controls = [r for r in rows if r["group"] == "control"]
     used = [False] * len(controls)
 
     matched: list[dict] = []
     for escape in escapes:
         if len(matched) >= 2 * limit:
             break
-        target = escape["eval_cp"]
         best_index = -1
-        best_gap = tolerance
+        best_distance = float("inf")
         for index, control in enumerate(controls):
             if used[index]:
                 continue
-            gap = abs(control["eval_cp"] - target)
-            if gap <= best_gap:
-                best_gap = gap
+            distance = 0.0
+            for extract, allowed in dims:
+                gap = abs(extract(control) - extract(escape))
+                if gap > allowed:
+                    distance = float("inf")
+                    break
+                distance += gap / allowed
+            if distance < best_distance:
+                best_distance = distance
                 best_index = index
         if best_index >= 0:
             used[best_index] = True
@@ -233,6 +276,11 @@ def main() -> int:
         default=3.0,
         help="collect this multiple of --limit per group so matching has a pool",
     )
+    parser.add_argument(
+        "--match-clock",
+        action="store_true",
+        help="also match on clock advantage (ADR 011's confound), not just severity",
+    )
     args = parser.parse_args()
 
     # Matching discards unpaired rows, so the pool must exceed the target or the
@@ -274,10 +322,13 @@ def main() -> int:
         raise SystemExit("no qualifying positions found")
 
     pooled = len(rows)
+    dimensions = [SEVERITY_DIMENSION]
+    if args.match_clock:
+        dimensions.append(CLOCK_DIMENSION)
     if not args.no_match:
-        rows = match_on_severity(rows, args.limit)
+        rows = match_on_severity(rows, args.limit, dimensions=dimensions)
         if not rows:
-            raise SystemExit("no severity-matched pairs found")
+            raise SystemExit("no matched pairs found")
 
     frame = pl.DataFrame(rows)
     out_path = Path(args.out)
@@ -291,12 +342,15 @@ def main() -> int:
     print(f"games streamed: {games_seen:,}")
     if not args.no_match:
         print(f"pooled before matching: {pooled:,}")
-        print("\nseverity balance (eval_cp):")
-        print(f"  {'group':<10}{'n':>6}{'median':>10}{'mean':>10}")
+        matched_on = "severity + clock advantage" if args.match_clock else "severity"
+        print(f"\nbalance after matching on {matched_on}:")
+        print(f"  {'group':<10}{'n':>6}{'eval median':>13}{'eval mean':>11}{'clock adv':>11}")
         for name, group in (("escape", escapes), ("control", controls)):
+            advantage = (group["stm_clock"] - group["opp_clock"]).mean()
             print(
                 f"  {name:<10}{group.height:>6}"
-                f"{group['eval_cp'].median():>10.0f}{group['eval_cp'].mean():>10.0f}"
+                f"{group['eval_cp'].median():>13.0f}{group['eval_cp'].mean():>11.0f}"
+                f"{advantage:>11.1f}"
             )
     print(f"written to {out_path}")
     return 0

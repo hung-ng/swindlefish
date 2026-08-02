@@ -10,8 +10,12 @@ import chess
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from sample_swindles import (  # noqa: E402
+    CLOCK_DIMENSION,
+    CLOCK_TOLERANCE_SECONDS,
+    SEVERITY_DIMENSION,
     SEVERITY_TOLERANCE_CP,
     classify,
+    clock_advantage,
     match_on_severity,
     matches_regime,
 )
@@ -146,3 +150,80 @@ class TestMatchOnSeverity:
 
     def test_empty_input(self):
         assert match_on_severity([], limit=10) == []
+
+
+def _timed(group: str, eval_cp: float, stm: float, opp: float) -> dict:
+    return {"group": group, "eval_cp": eval_cp, "stm_clock": stm, "opp_clock": opp}
+
+
+BOTH = [SEVERITY_DIMENSION, CLOCK_DIMENSION]
+
+
+class TestClockMatching:
+    """ADR 011's confound: clock advantage separated the groups at AUC 0.808."""
+
+    def test_clock_advantage_is_stm_minus_opp(self):
+        assert clock_advantage({"stm_clock": 30.0, "opp_clock": 12.0}) == 18.0
+
+    def test_severity_only_matching_ignores_a_clock_gulf(self):
+        # The ADR 007 behaviour, preserved: identical eval, wildly different clocks.
+        rows = [
+            _timed("escape", -500.0, 60.0, 5.0),
+            _timed("control", -500.0, 5.0, 60.0),
+        ]
+        assert len(match_on_severity(rows, limit=10)) == 2
+
+    def test_both_dimensions_rejects_the_same_pair(self):
+        rows = [
+            _timed("escape", -500.0, 60.0, 5.0),
+            _timed("control", -500.0, 5.0, 60.0),
+        ]
+        assert match_on_severity(rows, limit=10, dimensions=BOTH) == []
+
+    def test_both_dimensions_accepts_a_pair_close_on_each(self):
+        # Clock advantage +10.0 versus +10.5: within the 1s band.
+        rows = [
+            _timed("escape", -500.0, 40.0, 30.0),
+            _timed("control", -510.0, 40.5, 30.0),
+        ]
+        assert len(match_on_severity(rows, limit=10, dimensions=BOTH)) == 2
+
+    def test_a_pair_within_clock_but_beyond_severity_is_rejected(self):
+        rows = [
+            _timed("escape", -500.0, 40.0, 30.0),
+            _timed("control", -5000.0, 40.5, 30.0),
+        ]
+        assert match_on_severity(rows, limit=10, dimensions=BOTH) == []
+
+    def test_clock_tolerance_boundary(self):
+        near = [
+            _timed("escape", -500.0, 40.0, 0.0),
+            _timed("control", -500.0, 40.0 - CLOCK_TOLERANCE_SECONDS, 0.0),
+        ]
+        assert len(match_on_severity(near, limit=10, dimensions=BOTH)) == 2
+
+        far = [
+            _timed("escape", -500.0, 40.0, 0.0),
+            _timed("control", -500.0, 40.0 - CLOCK_TOLERANCE_SECONDS - 1.0, 0.0),
+        ]
+        assert match_on_severity(far, limit=10, dimensions=BOTH) == []
+
+    def test_picks_the_control_closest_on_both_dimensions(self):
+        # Normalised distance: no dimension should dominate by unit scale. The
+        # eval-nearer control is 0.9s off (0.9 normalised); the other is 15cp off
+        # (0.6 normalised) and 0.1s off, so it wins on combined distance.
+        rows = [
+            _timed("escape", -500.0, 40.0, 30.0),
+            _timed("control", -502.0, 40.9, 30.0),
+            _timed("control", -515.0, 40.1, 30.0),
+        ]
+        matched = match_on_severity(rows, limit=10, dimensions=BOTH)
+        control = next(r for r in matched if r["group"] == "control")
+        assert control["eval_cp"] == -515.0
+
+    def test_groups_stay_equal_sized_under_both_dimensions(self):
+        rows = [_timed("escape", -500.0, 40.0, 30.0) for _ in range(5)]
+        rows += [_timed("control", -505.0, 40.5, 30.0) for _ in range(3)]
+        matched = match_on_severity(rows, limit=10, dimensions=BOTH)
+        assert sum(r["group"] == "escape" for r in matched) == 3
+        assert sum(r["group"] == "control" for r in matched) == 3
