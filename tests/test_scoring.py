@@ -24,6 +24,9 @@ class FakeEngine:
         self.scripted_candidates = candidates
         self.default = default
         self.evaluate_calls = 0
+        self.candidate_calls = 0
+        # Per-FEN best move, used at depth 2 for our own follow-up at a leaf.
+        self.follow_ups = {}
 
     def evaluate(self, board, depth=12):
         del depth
@@ -32,6 +35,10 @@ class FakeEngine:
 
     def candidates(self, board, multipv=5, depth=12):
         del depth
+        self.candidate_calls += 1
+        scripted = self.follow_ups.get(board.fen())
+        if scripted is not None:
+            return [(scripted, Score.from_cp(self.scores.get(board.fen(), self.default)))]
         if self.scripted_candidates is not None:
             return self.scripted_candidates[:multipv]
         return [(move, Score.from_cp(self.default)) for move in list(board.legal_moves)[:multipv]]
@@ -289,6 +296,172 @@ class TestProbabilityWeightedTrapMetrics:
         )
         assert mate.trap_ev == 0.0
         assert mate.trap_mass == 0.0
+
+
+class TestDepthTwoSearch:
+    """Plan 009 Phase 1 — depth-2 expectimax.
+
+    Depth 1 evaluates the position straight after the opponent's reply, so a swindle
+    of the shape "I play this, they take, *then* the tactic appears" is one ply beyond
+    the horizon and reads as a plain blunder. ADR 013 measured that 42.2% of losing
+    positions offering a real choice contain such a trap, and 85.4% of them sit
+    outside Stockfish's top five, so this is the phenomenon depth 2 exists to see.
+    """
+
+    def _trap_engine(self):
+        """A scripted position where the sacrifice only pays off two plies later.
+
+        `e2e4` is the bait: after the natural reply `e7e5` the position looks lost
+        (-400, worth 0.3 to us), but our follow-up `g1f3` turns it into +600 (0.8).
+        `d2d4` is the quiet move, flat at 0 whatever happens. A depth-1 scorer sees
+        only the -400 and rejects the bait; a depth-2 scorer plays the follow-up first
+        and sees the payoff.
+        """
+        bait_leaf = _fen_after("e2e4", "e7e5")
+        sprung = _fen_after("e2e4", "e7e5", "g1f3")
+        quiet_leaf = _fen_after("d2d4", "e7e5")
+        engine = FakeEngine(
+            scores={
+                bait_leaf: -400,
+                # Evaluated with the opponent to move, so `_leaf_score` negates it:
+                # -600 from their side is +600 from ours.
+                sprung: -600,
+                quiet_leaf: 0,
+            },
+            candidates=[
+                (chess.Move.from_uci("e2e4"), Score.from_cp(-400)),
+                (chess.Move.from_uci("d2d4"), Score.from_cp(0)),
+            ],
+        )
+        # Our follow-up at the leaf: the move that springs the trap.
+        engine.follow_ups = {bait_leaf: chess.Move.from_uci("g1f3")}
+        return engine
+
+    def _ranked(self, search_depth):
+        return rank_moves(
+            chess.Board(),
+            CTX,
+            engine=self._trap_engine(),
+            opponent=FakeOpponent({"e7e5": 1.0}),
+            winprob=FakeWinProb(),
+            multipv=2,
+            top_k=1,
+            search_depth=search_depth,
+        )
+
+    def test_depth_two_ranks_a_two_move_trap_above_the_quiet_move(self):
+        """The falsification point for the whole plan.
+
+        If depth-2 scoring cannot rank a trap it has been handed on a plate, the
+        implementation is wrong and no amount of compute will fix it.
+        """
+        ranked = self._ranked(search_depth=2)
+        assert ranked[0].move == chess.Move.from_uci("e2e4")
+        assert ranked[0].practical_score == pytest.approx(0.8)
+
+    def test_depth_one_rejects_the_same_trap(self):
+        """The control: the trap is invisible one ply earlier, by construction."""
+        ranked = self._ranked(search_depth=1)
+        assert ranked[0].move == chess.Move.from_uci("d2d4")
+        # The bait reads as a blunder: -400 is worth 0.3 to us.
+        bait = next(item for item in ranked if item.move == chess.Move.from_uci("e2e4"))
+        assert bait.practical_score == pytest.approx(0.3)
+
+    def test_a_declined_trap_does_not_score_as_one(self):
+        """A trap only pays off against the reply that walks into it.
+
+        If the opponent declines, our follow-up finds nothing and the sacrifice is
+        just a sacrifice.
+        """
+        engine = self._trap_engine()
+        declined = _fen_after("e2e4", "d7d5")
+        engine.scores[declined] = -400
+        engine.follow_ups[declined] = chess.Move.from_uci("g1f3")
+        engine.scores[_fen_after("e2e4", "d7d5", "g1f3")] = 400  # still bad for us
+        result = score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e4"),
+            CTX,
+            engine=engine,
+            opponent=FakeOpponent({"d7d5": 1.0}),
+            winprob=FakeWinProb(),
+            search_depth=2,
+        )
+        assert result.practical_score == pytest.approx(0.3)
+
+    def test_mate_at_the_second_ply_scores_exactly_one(self):
+        """A forced result is scored directly, not passed through the win curve.
+
+        `Kf7` is a rook-and-king mate in two: Black's only legal reply is `...Kh7`,
+        after which `Rh1` is mate. The whole point of depth 2 is that this scores 1.0
+        rather than whatever the win curve makes of a quiet rook-endgame evaluation.
+        """
+        board = chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 0 1")
+        engine = FakeEngine(default=0)
+        # Our follow-up at the leaf is the mating move.
+        forced = board.copy()
+        forced.push_uci("g6f7")
+        forced.push_uci("h8h7")
+        engine.follow_ups = {forced.fen(): chess.Move.from_uci("a1h1")}
+        result = score_move(
+            board,
+            chess.Move.from_uci("g6f7"),
+            CTX,
+            engine=engine,
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+            search_depth=2,
+        )
+        assert result.practical_score == 1.0
+        # At depth 1 the same position is just a quiet rook endgame at eval 0.
+        depth_one = score_move(
+            board,
+            chess.Move.from_uci("g6f7"),
+            CTX,
+            engine=FakeEngine(default=0),
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+            search_depth=1,
+        )
+        assert depth_one.practical_score == pytest.approx(0.5)
+
+    def test_terminal_at_the_first_ply_is_unchanged_at_depth_two(self):
+        board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
+        result = score_move(
+            board,
+            chess.Move.from_uci("f7g7"),
+            CTX,
+            engine=FakeEngine(),
+            opponent=FakeOpponent(),
+            winprob=FakeWinProb(),
+            search_depth=2,
+        )
+        assert result.practical_score == 1.0
+        assert result.replies == {}
+
+    def test_depth_one_is_the_default_and_costs_no_extra_searches(self):
+        """The existing depth-1 path must be untouched — the two must stay comparable."""
+        engine = FakeEngine(scores={_fen_after("e2e4", "e7e5"): 200})
+        default = score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e4"),
+            CTX,
+            engine=engine,
+            opponent=FakeOpponent({"e7e5": 1.0}),
+            winprob=FakeWinProb(),
+        )
+        explicit = score_move(
+            chess.Board(),
+            chess.Move.from_uci("e2e4"),
+            CTX,
+            engine=FakeEngine(scores={_fen_after("e2e4", "e7e5"): 200}),
+            opponent=FakeOpponent({"e7e5": 1.0}),
+            winprob=FakeWinProb(),
+            search_depth=1,
+        )
+        assert default.practical_score == pytest.approx(explicit.practical_score)
+        assert default.practical_score == pytest.approx(0.6)
+        assert engine.candidate_calls == 0
 
 
 def test_illegal_candidate_is_rejected():

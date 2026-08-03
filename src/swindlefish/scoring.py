@@ -42,6 +42,16 @@ class GameContext:
 # best available reply, to count as "walking into" a trap for `trap_mass`.
 TRAP_MASS_THRESHOLD = 0.10
 
+# How many of our own plies the search looks ahead. 1 evaluates the position straight
+# after the opponent's reply; 2 plays our best follow-up first and evaluates there.
+#
+# Depth 1 cannot represent a two-move trap: a swindle is usually "I play this, they
+# take, *then* the tactic appears", and at depth 1 the tactic is one ply beyond the
+# horizon, so the move is indistinguishable from a blunder. ADR 013 measured that this
+# is not a small effect — 42.2% of losing positions offering a real choice contain such
+# a trap, and 85.4% sit outside Stockfish's top five.
+DEFAULT_SEARCH_DEPTH = 1
+
 
 @dataclass(frozen=True, slots=True)
 class MoveScore:
@@ -85,6 +95,51 @@ def _terminal_score(board: chess.Board, our_color: chess.Color) -> float | None:
     return 1.0 if outcome.winner == our_color else 0.0
 
 
+def _leaf_score(
+    resulting: chess.Board,
+    our_color: chess.Color,
+    ctx: GameContext,
+    *,
+    engine: EvaluationEngine,
+    winprob: WinProbModel,
+    depth: int,
+    search_depth: int,
+) -> float:
+    """Our win probability at a leaf, after the opponent has replied.
+
+    At ``search_depth`` 1 the position is evaluated as it stands. At 2 we first play
+    Stockfish's best move and evaluate there, which is what lets a two-move trap show
+    its payoff rather than reading as a blunder.
+
+    **Self-model: Stockfish's best move**, decided in advance of measurement. The tool
+    exists to tell the user the trap is there, so assuming they play the refutation
+    once shown is the right model. Modelling ourselves as human would double the
+    modelling error and be pessimistic about a player who is by construction being
+    advised.
+    """
+    terminal = _terminal_score(resulting, our_color)
+    if terminal is not None:
+        return terminal
+
+    if search_depth >= 2:
+        # It is our turn at `resulting`, so the top candidate here is our own best
+        # follow-up — the move that springs the trap.
+        follow_ups = engine.candidates(resulting, multipv=1, depth=depth)
+        if follow_ups:
+            sprung = resulting.copy(stack=False)
+            sprung.push(follow_ups[0][0])
+            sprung_terminal = _terminal_score(sprung, our_color)
+            if sprung_terminal is not None:
+                return sprung_terminal
+            # After our follow-up it is the opponent to move, so the engine's score is
+            # from their point of view and has to be negated back to ours.
+            our_eval = engine.evaluate(sprung, depth=depth).negate().scalar
+            return _predict(winprob, our_eval, ctx, ctx.ply + 3)
+
+    our_eval = engine.evaluate(resulting, depth=depth).scalar
+    return _predict(winprob, our_eval, ctx, ctx.ply + 2)
+
+
 def score_move(
     board: chess.Board,
     move: chess.Move,
@@ -95,6 +150,7 @@ def score_move(
     winprob: WinProbModel,
     top_k: int = DEFAULT_TOP_K,
     depth: int = DEFAULT_DEPTH,
+    search_depth: int = DEFAULT_SEARCH_DEPTH,
 ) -> MoveScore:
     """Expected score after ``move`` over the opponent's likely replies."""
     return _score_move(
@@ -106,6 +162,7 @@ def score_move(
         winprob=winprob,
         top_k=top_k,
         depth=depth,
+        search_depth=search_depth,
         candidate_score=None,
     )
 
@@ -120,6 +177,7 @@ def _score_move(
     winprob: WinProbModel,
     top_k: int,
     depth: int,
+    search_depth: int,
     candidate_score: Score | None,
 ) -> MoveScore:
     if move not in board.legal_moves:
@@ -153,12 +211,15 @@ def _score_move(
     for reply, probability in replies.items():
         resulting = after.copy(stack=False)
         resulting.push(reply)
-        leaf_terminal = _terminal_score(resulting, our_color)
-        if leaf_terminal is None:
-            our_eval = engine.evaluate(resulting, depth=depth).scalar
-            leaf_score = _predict(winprob, our_eval, ctx, ctx.ply + 2)
-        else:
-            leaf_score = leaf_terminal
+        leaf_score = _leaf_score(
+            resulting,
+            our_color,
+            ctx,
+            engine=engine,
+            winprob=winprob,
+            depth=depth,
+            search_depth=search_depth,
+        )
         scores_by_reply[reply] = leaf_score
         total += probability * leaf_score
 
@@ -196,6 +257,7 @@ def rank_moves(
     multipv: int = DEFAULT_MULTIPV,
     top_k: int = DEFAULT_TOP_K,
     depth: int = DEFAULT_DEPTH,
+    search_depth: int = DEFAULT_SEARCH_DEPTH,
 ) -> list[MoveScore]:
     """Score objective candidates and return them best-practical first."""
     candidates = engine.candidates(board, multipv=multipv, depth=depth)
@@ -209,6 +271,7 @@ def rank_moves(
             winprob=winprob,
             top_k=top_k,
             depth=depth,
+            search_depth=search_depth,
             candidate_score=engine_score,
         )
         for move, engine_score in candidates
