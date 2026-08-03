@@ -180,3 +180,115 @@ class StockfishNoise:
     def close(self) -> None:
         if self._owns_engine:
             self._engine.close()
+
+
+# Tempting moves are scored as though they lose this much less than they do. A trap
+# works because the bait *looks* good, and the engine loss is exactly the quantity
+# that fails to capture that. Set as a prototype constant, not a fitted value.
+TEMPTATION_BONUS_CP = 200.0
+
+
+class TemptedNoise:
+    """`StockfishNoise`, plus the tempting moves engine ranking discards.
+
+    ADR 014's finding: `StockfishNoise` draws its support from
+    ``engine.candidates(multipv=top_k)``, which is ranked by *objective quality*. A
+    trap works precisely because the tempting move is objectively bad, so in positions
+    averaging 44 legal replies the trap-springing move fell outside the top 20 in 80%
+    of cases — absent from the support at any temperature. Flattening the softmax
+    cannot give probability to a move that was never in the set, which the temperature
+    sweep confirmed: median weight stayed at exactly zero up to 60x the fitted value.
+
+    So the support here is the *union* of the engine's top-k with every capture and
+    check, whether or not the engine rates them. Captures and checks are what club
+    players reach for and what `trap_probe.py` modelled as the natural reply (ADR 013).
+    Each tempting move is then credited `TEMPTATION_BONUS_CP` against its engine loss
+    before the softmax, so "looks good, is bad" is representable at all.
+
+    This is a diagnostic instrument for the question ADR 014 leaves open, not a
+    calibrated model. `StockfishNoise` remains the fitted one (ADR 006); this has never
+    been fitted against human moves and must not be used for a gate run without it.
+    """
+
+    name = "tempted-noise"
+
+    def __init__(
+        self,
+        engine: StockfishEngine | None = None,
+        base_seconds: float = 300.0,
+        increment: float = 0.0,
+        depth: int = DEFAULT_DEPTH,
+        *,
+        base_cp: float = BASE_TEMPERATURE_CP,
+        rating_slope: float = RATING_SLOPE,
+        scramble_gain: float = SCRAMBLE_GAIN,
+        temptation_cp: float = TEMPTATION_BONUS_CP,
+    ) -> None:
+        self._engine = engine or StockfishEngine()
+        self._owns_engine = engine is None
+        self.base_seconds = base_seconds
+        self.increment = increment
+        self.depth = depth
+        self.base_cp = base_cp
+        self.rating_slope = rating_slope
+        self.scramble_gain = scramble_gain
+        self.temptation_cp = temptation_cp
+
+    @staticmethod
+    def _is_tempting(board: chess.Board, move: chess.Move) -> bool:
+        """Captures and checks — the moves a club player reaches for."""
+        return board.is_capture(move) or board.gives_check(move)
+
+    def replies(
+        self,
+        board: chess.Board,
+        rating: int,
+        clock: float,
+        top_k: int = DEFAULT_TOP_K,
+    ) -> dict[chess.Move, float]:
+        if top_k <= 0:
+            return {}
+        candidates = self._engine.candidates(board, multipv=top_k, depth=self.depth)
+        if not candidates:
+            return {}
+        best = candidates[0][1].scalar
+        losses = {move: float(best - score.scalar) for move, score in candidates}
+
+        # The moves engine ranking dropped. They are not in the multipv list, so they
+        # have no score of their own; evaluating each one costs a search per move,
+        # which is the price of representing them at all.
+        missing = [
+            move
+            for move in board.legal_moves
+            if move not in losses and self._is_tempting(board, move)
+        ]
+        for move in missing:
+            probe = board.copy(stack=False)
+            probe.push(move)
+            # Evaluated with us to move, so negate back to the replier's view.
+            score = self._engine.evaluate(probe, depth=self.depth).negate().scalar
+            losses[move] = float(best - score)
+
+        # Credit the temptation. Applied to every tempting move, including ones the
+        # engine already liked, so the bonus does not itself reorder the good ones
+        # relative to each other.
+        adjusted = {
+            move: loss - (self.temptation_cp if self._is_tempting(board, move) else 0.0)
+            for move, loss in losses.items()
+        }
+        return softmax_over_losses(
+            adjusted,
+            temperature(
+                rating,
+                clock,
+                self.base_seconds,
+                self.increment,
+                base_cp=self.base_cp,
+                rating_slope=self.rating_slope,
+                scramble_gain=self.scramble_gain,
+            ),
+        )
+
+    def close(self) -> None:
+        if self._owns_engine:
+            self._engine.close()
