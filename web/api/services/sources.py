@@ -90,7 +90,8 @@ class ChessComSource:
                     pgn = entry.get("pgn")
                     if not pgn:
                         continue
-                    game_id = entry.get("url", f"chesscom-{username}-{len(games)}")
+                    source_id = str(entry.get("url", "")).rstrip("/").rsplit("/", 1)[-1]
+                    game_id = f"chesscom-{source_id or f'{username}-{len(games)}'}"
                     parsed = parse_pgn(pgn, game_id)
                     if parsed is not None:
                         games.append(parsed)

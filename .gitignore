@@ -55,3 +55,4 @@ htmlcov/
 # Web frontend build artifacts
 web/ui/node_modules/
 web/ui/dist/
+*.tsbuildinfo

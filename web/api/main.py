@@ -5,7 +5,10 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="swindlefish research frontend")
+from web.api.deps import lifespan
+from web.api.routes import analysis, games, import_, runs
+
+app = FastAPI(title="swindlefish research frontend", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -13,6 +16,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(import_.router)
+app.include_router(games.router)
+app.include_router(analysis.router)
+app.include_router(runs.router)
 
 
 @app.get("/api/health")

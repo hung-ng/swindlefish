@@ -47,8 +47,6 @@ async def test_chesscom_source_reads_the_newest_archive() -> None:
             return httpx.Response(200, json={"archives": ["https://example.test/2026/07"]})
         return httpx.Response(200, json={"games": [{"pgn": SINGLE_PGN, "url": "game-1"}]})
 
-    games = await ChessComSource(transport=httpx.MockTransport(handler)).fetch_games(
-        "bob", limit=5
-    )
+    games = await ChessComSource(transport=httpx.MockTransport(handler)).fetch_games("bob", limit=5)
     assert len(games) == 1
     assert games[0].black == "bob"

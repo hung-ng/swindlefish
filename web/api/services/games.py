@@ -116,7 +116,9 @@ def parse_pgn(pgn_text: str, game_id: str) -> ParsedGame | None:
                 eval_cp=(
                     None
                     if white_eval is None
-                    else white_eval if board.turn == chess.WHITE else -white_eval
+                    else white_eval
+                    if board.turn == chess.WHITE
+                    else -white_eval
                 ),
             )
         )
