@@ -1,0 +1,71 @@
+import { practicalScore, type PracticalInput } from "../model/winprob";
+import type { GradedMove } from "./grade";
+
+export interface ReviewedPosition {
+  ply: number;
+  input: PracticalInput;
+  graded: GradedMove;
+  wasNarrowWin: boolean;
+  threwNarrowWin: boolean;
+}
+
+export interface ReviewedGame {
+  id: string;
+  /** Seconds on the clock at move one — the Clock Tax reference. */
+  initialClock: number;
+  result: "win" | "loss" | "draw";
+  positions: ReviewedPosition[];
+}
+
+/** A loss from above this practical score is worth remarking on. */
+const PLAYABLE_ON_RESIGNATION = 0.2;
+
+/** Eval staying inside ±1 pawn is what "the position was fine" means. */
+const LEVEL_EVAL_CP = 100;
+
+/** A practical-score fall this large, at level eval, is the clock's doing. */
+const CLOCK_DECIDED_DROP = 0.25;
+
+function percent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+/**
+ * Plain-language findings for one game, from the practical-score trajectory.
+ *
+ * These are observations about what the position was worth, never advice about
+ * what to play — the line ADR 017 draws and plan 013 §4 keeps.
+ */
+export function gameVerdicts(game: ReviewedGame): string[] {
+  const { positions } = game;
+  if (positions.length === 0) return [];
+
+  const verdicts: string[] = [];
+  const scores = positions.map((p) => practicalScore(p.input));
+
+  const finalScore = scores[scores.length - 1];
+  if (game.result === "loss" && finalScore >= PLAYABLE_ON_RESIGNATION) {
+    verdicts.push(`You resigned a ${percent(finalScore)} position.`);
+  }
+
+  const evalsLevel = positions.every((p) => Math.abs(p.input.evalCp) <= LEVEL_EVAL_CP);
+  const peak = Math.max(...scores);
+  const trough = scores[scores.length - 1];
+  if (evalsLevel && peak - trough >= CLOCK_DECIDED_DROP) {
+    verdicts.push(
+      `This game was decided on the clock: the evaluation never left ±1, ` +
+        `but your practical score fell from ${percent(peak)} to ${percent(trough)} ` +
+        `as your clock ran down.`,
+    );
+  }
+
+  const thrown = positions.filter((p) => p.threwNarrowWin).length;
+  if (thrown > 0) {
+    verdicts.push(
+      `${thrown} winning position${thrown === 1 ? "" : "s"} here had three or fewer ` +
+        `moves that held the win.`,
+    );
+  }
+
+  return verdicts;
+}

@@ -1,0 +1,52 @@
+/**
+ * Fixed by the evidence, not by taste. Plan 013 §3b measured the narrowness
+ * gradient at exactly depth 12 / multipv 20, so the k thresholds the product
+ * displays are only meaningful at these settings.
+ */
+export const SEARCH_DEPTH = 12;
+export const MULTI_PV = 20;
+
+/** Matches the magnitude the fitting pipeline used for mate. */
+export const MATE_CP = 10000;
+
+export interface ParsedInfo {
+  multipv: number;
+  depth: number;
+  evalCp: number;
+  /** First move of the principal variation. */
+  uci: string;
+}
+
+/**
+ * Parse one UCI `info` line into a candidate, or null if it carries no move.
+ *
+ * Engines emit many info lines per search — currmove updates, bounds, string
+ * messages. Only lines with both a score and a pv describe a candidate.
+ */
+export function parseInfoLine(line: string): ParsedInfo | null {
+  if (!line.startsWith("info ")) return null;
+
+  // `\bpv\s` would also match "multipv", so the token is anchored on whitespace.
+  const pvMatch = /(?:^|\s)pv\s+(\S+)/.exec(line);
+  if (!pvMatch) return null;
+
+  const depthMatch = /\bdepth\s+(\d+)/.exec(line);
+  const multipvMatch = /\bmultipv\s+(\d+)/.exec(line);
+  const cpMatch = /\bscore\s+cp\s+(-?\d+)/.exec(line);
+  const mateMatch = /\bscore\s+mate\s+(-?\d+)/.exec(line);
+
+  if (!cpMatch && !mateMatch) return null;
+
+  const evalCp = cpMatch
+    ? Number(cpMatch[1])
+    : Number(mateMatch![1]) >= 0
+      ? MATE_CP
+      : -MATE_CP;
+
+  return {
+    multipv: multipvMatch ? Number(multipvMatch[1]) : 1,
+    depth: depthMatch ? Number(depthMatch[1]) : 0,
+    evalCp,
+    uci: pvMatch[1],
+  };
+}

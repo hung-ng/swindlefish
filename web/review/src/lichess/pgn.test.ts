@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { parsePgn } from "./pgn";
+
+const PGN = `[Event "Rated blitz game"]
+[Site "https://lichess.org/abcd1234"]
+[White "alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteElo "1523"]
+[BlackElo "1488"]
+[TimeControl "180+2"]
+
+1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:02:58] } 2. Nf3 { [%clk 0:02:57] } 1-0`;
+
+describe("parsePgn", () => {
+  it("reads the header fields", () => {
+    const game = parsePgn(PGN);
+    expect(game.id).toBe("abcd1234");
+    expect(game.white).toBe("alice");
+    expect(game.black).toBe("bob");
+    expect(game.whiteRating).toBe(1523);
+    expect(game.blackRating).toBe(1488);
+    expect(game.timeControl).toBe("180+2");
+    expect(game.result).toBe("1-0");
+  });
+
+  it("derives the initial clock from the time control", () => {
+    expect(parsePgn(PGN).initialClock).toBe(180);
+  });
+
+  it("produces one position per move", () => {
+    expect(parsePgn(PGN).positions).toHaveLength(3);
+  });
+
+  it("records who was to move at each ply", () => {
+    const [first, second, third] = parsePgn(PGN).positions;
+    expect(first.stmIsWhite).toBe(true);
+    expect(second.stmIsWhite).toBe(false);
+    expect(third.stmIsWhite).toBe(true);
+  });
+
+  it("parses %clk tags into seconds and carries clocks forward", () => {
+    const positions = parsePgn(PGN).positions;
+    // The clock tag after a move is the mover's remaining time.
+    expect(positions[0].whiteClock).toBe(180);
+    expect(positions[1].blackClock).toBe(178);
+    expect(positions[2].whiteClock).toBe(177);
+    // Black had not moved before ply 1, so black's clock is still the start value.
+    expect(positions[0].blackClock).toBe(180);
+  });
+
+  it("records SAN and UCI for each move", () => {
+    const first = parsePgn(PGN).positions[0];
+    expect(first.san).toBe("e4");
+    expect(first.uci).toBe("e2e4");
+  });
+
+  it("gives a legal FEN for every position", () => {
+    for (const position of parsePgn(PGN).positions) {
+      expect(position.fen.split(" ")).toHaveLength(6);
+    }
+  });
+
+  it("handles a game with no clock tags", () => {
+    const noClocks = PGN.replace(/ \{ \[%clk [^\]]+\] \}/g, "");
+    const positions = parsePgn(noClocks).positions;
+    expect(positions).toHaveLength(3);
+    expect(positions[0].whiteClock).toBe(180);
+  });
+
+  it("reads Lichess-provided evals when present", () => {
+    const withEval = PGN.replace("{ [%clk 0:03:00] }", "{ [%eval 0.31] [%clk 0:03:00] }");
+    expect(parsePgn(withEval).positions[0].lichessEvalCp).toBe(31);
+  });
+
+  it("reads mate evals as a large centipawn score", () => {
+    const withMate = PGN.replace("{ [%clk 0:03:00] }", "{ [%eval #3] [%clk 0:03:00] }");
+    expect(parsePgn(withMate).positions[0].lichessEvalCp).toBe(10000);
+    const losing = PGN.replace("{ [%clk 0:03:00] }", "{ [%eval #-2] [%clk 0:03:00] }");
+    expect(parsePgn(losing).positions[0].lichessEvalCp).toBe(-10000);
+  });
+
+  it("handles CRLF line endings, which Lichess actually serves", () => {
+    const crlf = PGN.replace(/\n/g, "\r\n");
+    expect(parsePgn(crlf).positions[1].blackClock).toBe(178);
+  });
+
+  it("does not mistake a bracketed %clk tag for the end of the headers", () => {
+    // Regression: locating the movetext with lastIndexOf("]") lands inside the
+    // final move comment, because %clk tags are themselves bracketed — which
+    // silently discards every clock and eval in the game.
+    const positions = parsePgn(PGN).positions;
+    expect(positions.some((p) => p.whiteClock !== 180 || p.blackClock !== 180)).toBe(true);
+  });
+});
+
+// Captured from https://lichess.org/game/export/q7ZvsdUF — a real export, trimmed
+// to its first moves. White berserked: the TimeControl header says 300s, but white
+// actually started on 150s. Taken verbatim so the format is not idealised.
+const REAL_BERSERK_PGN = `[Event "2017 Winter Marathon"]
+[Site "https://lichess.org/q7ZvsdUF"]
+[White "Lance5500"]
+[Black "TryingHard87"]
+[Result "1/2-1/2"]
+[GameId "q7ZvsdUF"]
+[WhiteElo "2389"]
+[BlackElo "2498"]
+[WhiteBerserk "true"]
+[TimeControl "300+3"]
+
+1. d4 { [%eval 0.08] [%clk 0:02:30] } 1... d5 { [%eval 0.07] [%clk 0:05:00] } 2. c4 { [%eval 0.1] [%clk 0:02:29] } 2... c6 { [%eval 0.14] [%clk 0:05:03] } 1/2-1/2`;
+
+describe("parsePgn on a real Lichess export", () => {
+  it("reads the GameId header in preference to the Site URL", () => {
+    expect(parsePgn(REAL_BERSERK_PGN).id).toBe("q7ZvsdUF");
+  });
+
+  it("parses evals and clocks from the same comment", () => {
+    const first = parsePgn(REAL_BERSERK_PGN).positions[0];
+    expect(first.lichessEvalCp).toBe(8);
+    expect(first.whiteClock).toBe(150);
+  });
+
+  it("takes each side's starting clock from their own first %clk tag", () => {
+    // White berserked to 150s while black kept the full 300s. Trusting the
+    // TimeControl header would invent 150s of clock tax for white on move one.
+    const game = parsePgn(REAL_BERSERK_PGN);
+    expect(game.positions[0].whiteClock).toBe(150);
+    expect(game.positions[0].blackClock).toBe(300);
+    expect(game.initialClock).toBe(300);
+  });
+
+  it("keeps the increment out of the initial clock", () => {
+    expect(parsePgn(REAL_BERSERK_PGN).timeControl).toBe("300+3");
+  });
+});
