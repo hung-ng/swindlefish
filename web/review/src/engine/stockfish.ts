@@ -1,3 +1,5 @@
+import { cacheKey } from "./cacheKey";
+import { MemoryCacheStore, type CacheStore } from "./cacheStore";
 import { MULTI_PV, SEARCH_DEPTH, parseInfoLine } from "./uci";
 
 export interface Candidate {
@@ -234,6 +236,49 @@ export function defaultPoolPlan(): { engines: number; threadsEach: number } {
 }
 
 /**
+ * Serve a search from the store, or run and store it.
+ *
+ * Extracted as a free function so it can be tested without constructing an
+ * `EnginePool`, which builds real `Worker`s that vitest's node environment does
+ * not provide — the same reason `pool.test.ts` exercises scheduling against
+ * fakes.
+ *
+ * Storage is best-effort in both directions. A read that throws is a miss, and a
+ * write that throws is dropped: IndexedDB can be blocked by private browsing or
+ * fail on quota, and neither is a reason to fail a review. The cost of a lost
+ * entry is one repeated search.
+ *
+ * A rejected search is never stored, matching the in-memory behaviour this
+ * replaces — otherwise one transient failure would poison the position for every
+ * later session, not just this one.
+ */
+export async function readThrough(
+  store: CacheStore,
+  fen: string,
+  multipv: number,
+  search: () => Promise<Candidate[]>,
+): Promise<Candidate[]> {
+  const key = cacheKey(fen, multipv);
+
+  try {
+    const hit = await store.get(key);
+    if (hit) return hit;
+  } catch {
+    // Treated as a miss.
+  }
+
+  const value = await search();
+
+  try {
+    await store.set(key, value);
+  } catch {
+    // Dropped; the result is still returned.
+  }
+
+  return value;
+}
+
+/**
  * Several engines searching different positions at once.
  *
  * Positions in a review are independent — each `analyse` is a fresh
@@ -254,24 +299,29 @@ export class EnginePool {
   private waiting: Array<(engine: Engine) => void> = [];
   private idle: Engine[];
   /**
-   * Searches already done or in flight, keyed by FEN.
+   * Searches currently running, keyed by cache key.
    *
    * Holds the promise rather than the result so that two callers asking for the
-   * same position at once share one search instead of racing two. Positions
-   * repeat heavily across a player's games — openings especially — and a review
-   * re-run on the same game is otherwise a full re-search.
-   *
-   * Sound only because `analyse` sends `ucinewgame`: a result that depended on
-   * the searching engine's history would not be safe to hand to a later caller.
+   * same position at once share one search instead of racing two. Entries leave
+   * as soon as their search settles — *remembering* a completed search is the
+   * `CacheStore`'s job, and it outlives this page.
    */
-  private cache = new Map<string, Promise<Candidate[]>>();
+  private inFlight = new Map<string, Promise<Candidate[]>>();
+  private store: CacheStore;
+  /** Searches served from storage, and searches actually run. */
+  hits = 0;
+  misses = 0;
 
-  constructor(size?: number, threadsEach?: number) {
+  constructor(options: { size?: number; threadsEach?: number; store?: CacheStore } = {}) {
     const plan = defaultPoolPlan();
-    const count = Math.max(1, size ?? plan.engines);
-    const threads = threadsEach ?? plan.threadsEach;
+    const count = Math.max(1, options.size ?? plan.engines);
+    const threads = options.threadsEach ?? plan.threadsEach;
     this.engines = Array.from({ length: count }, () => new Engine(threads));
     this.idle = [...this.engines];
+    // Defaults to a process-lifetime store, which is exactly the behaviour this
+    // class had before persistence. A persistent store is injected by the
+    // caller (see `useReview`).
+    this.store = options.store ?? new MemoryCacheStore();
   }
 
   /** Threads per engine actually in use (1 unless the page is cross-origin isolated). */
@@ -284,9 +334,16 @@ export class EnginePool {
     return this.engines.length;
   }
 
-  /** Positions currently remembered. Exposed for tests and diagnostics. */
-  get cached(): number {
-    return this.cache.size;
+  /**
+   * Searches currently in flight. Exposed for tests and diagnostics.
+   *
+   * Note this is *not* "positions remembered", which is what the old `cached`
+   * getter meant: entries now leave this map as soon as their search settles,
+   * because remembering moved to the `CacheStore`. Asking the store how much it
+   * holds would be an async round-trip to IndexedDB, which no caller needs.
+   */
+  get inFlightCount(): number {
+    return this.inFlight.size;
   }
 
   private acquire(): Promise<Engine> {
@@ -306,29 +363,48 @@ export class EnginePool {
    *
    * Satisfies the same `Analyser` seam as `Engine`, so callers cannot tell the
    * difference apart from throughput.
+   *
+   * Two layers, doing different jobs. `inFlight` collapses concurrent callers
+   * asking for the same position so they share one search rather than racing
+   * two — it holds promises, and cannot be replaced by the store, whose entries
+   * only exist once a search has finished. The store then persists the result
+   * beyond this page load.
+   *
+   * Sound only because `Engine.analyse` sends `ucinewgame`: a result that
+   * depended on the searching engine's history would not be safe to hand to a
+   * later caller, let alone a later session.
    */
   analyse(fen: string, multipv: number = MULTI_PV): Promise<Candidate[]> {
     // Keyed by width as well as position: a multipv-1 result cannot satisfy a
     // caller that needs the full candidate list, though the reverse would be
     // safe. Keeping them separate is the simpler correctness story, and the
     // narrow entries are the cheap ones anyway.
-    const key = `${multipv} ${fen}`;
-    const hit = this.cache.get(key);
-    if (hit) return hit;
+    const key = cacheKey(fen, multipv);
+    const pending = this.inFlight.get(key);
+    if (pending) return pending;
 
-    const search = (async () => {
+    // A hit is a call that never reached the search callback, which is where
+    // `misses` is counted — so the two can be told apart without threading a
+    // flag back out of `readThrough`.
+    const missesBefore = this.misses;
+    const search = readThrough(this.store, fen, multipv, async () => {
+      this.misses += 1;
       const engine = await this.acquire();
       try {
         return await engine.analyse(fen, multipv);
       } finally {
         this.release(engine);
       }
-    })();
+    }).then((value) => {
+      this.inFlight.delete(key);
+      if (this.misses === missesBefore) this.hits += 1;
+      return value;
+    });
 
     // A failed search must not be remembered as the answer, or one transient
     // error would poison this position for the rest of the session.
-    this.cache.set(key, search);
-    search.catch(() => this.cache.delete(key));
+    this.inFlight.set(key, search);
+    search.catch(() => this.inFlight.delete(key));
     return search;
   }
 

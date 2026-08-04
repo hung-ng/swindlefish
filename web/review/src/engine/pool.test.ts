@@ -112,31 +112,37 @@ describe("EnginePool scheduling", () => {
 });
 
 /**
- * The FEN cache, over the same checkout logic plus EnginePool's memoisation.
+ * In-flight collapsing, over the same checkout logic.
  *
- * Positions repeat across a player's games, so a search already done is a search
- * worth keeping. Sound only because `Engine.analyse` sends `ucinewgame` — a
- * result that depended on its engine's history could not be replayed to a later
- * caller.
+ * Mirrors `EnginePool.inFlight`: entries are held only while a search is
+ * running, so two callers racing for the same position share one search. They
+ * leave as soon as it settles — *remembering* a finished search is the
+ * `CacheStore`'s job now, and is covered by `persistence.test.ts`.
+ *
+ * Sound only because `Engine.analyse` sends `ucinewgame` — a result that
+ * depended on its engine's history could not be replayed to a later caller.
  */
 function cachingPoolOver(engines: FakeEngine[]) {
   const inner = poolOver(engines);
-  const cache = new Map<string, Promise<string>>();
+  const inFlight = new Map<string, Promise<string>>();
   return {
     analyse(fen: string): Promise<string> {
-      const hit = cache.get(fen);
-      if (hit) return hit;
-      const search = inner.analyse(fen);
-      cache.set(fen, search);
-      search.catch(() => cache.delete(fen));
+      const pending = inFlight.get(fen);
+      if (pending) return pending;
+      const search = inner.analyse(fen).then((value) => {
+        inFlight.delete(fen);
+        return value;
+      });
+      inFlight.set(fen, search);
+      search.catch(() => inFlight.delete(fen));
       return search;
     },
-    cached: () => cache.size,
+    inFlightCount: () => inFlight.size,
   };
 }
 
-describe("EnginePool caching", () => {
-  it("searches a repeated position only once", async () => {
+describe("EnginePool in-flight collapsing", () => {
+  it("drains in-flight entries once their searches settle", async () => {
     let searches = 0;
     const engine: FakeEngine = {
       concurrentCalls: 0,
@@ -150,8 +156,13 @@ describe("EnginePool caching", () => {
     await pool.analyse("a");
     await pool.analyse("a");
     await pool.analyse("b");
-    expect(searches).toBe(2);
-    expect(pool.cached()).toBe(2);
+    // Sequential awaits never overlap, so nothing is collapsed and each call
+    // searches. Repeat suppression across time is the store's job, not this
+    // map's — see `persistence.test.ts`.
+    expect(searches).toBe(3);
+    // A leaked entry would wrongly collapse a later, unrelated caller onto a
+    // settled promise.
+    expect(pool.inFlightCount()).toBe(0);
   });
 
   it("shares one search between callers that race for the same position", async () => {
@@ -188,7 +199,7 @@ describe("EnginePool caching", () => {
     await expect(pool.analyse("a")).rejects.toThrow("transient");
     // A poisoned entry would make one transient failure permanent.
     await expect(pool.analyse("a")).resolves.toBe("a!");
-    expect(pool.cached()).toBe(1);
+    expect(pool.inFlightCount()).toBe(0);
   });
 });
 

@@ -49,11 +49,14 @@ export class MemoryCacheStore implements CacheStore {
  * as they are today.
  */
 export class NullCacheStore implements CacheStore {
-  async get(): Promise<Candidate[] | null> {
+  // Parameters are declared but unused: omitting them satisfies `implements
+  // CacheStore` but not a direct call, so callers passing arguments would fail
+  // to typecheck against the concrete class.
+  async get(_key: string): Promise<Candidate[] | null> {
     return null;
   }
 
-  async set(): Promise<void> {
+  async set(_key: string, _value: Candidate[]): Promise<void> {
     // Intentionally empty.
   }
 }
