@@ -83,6 +83,27 @@ function parseEval(text: string): number {
   return Math.round(Number(text) * 100);
 }
 
+/** Last non-empty path segment of a URL, e.g. ".../game/live/123" -> "123". */
+function lastPathSegment(url: string): string | null {
+  const segments = url.split("/").filter(Boolean);
+  return segments.length > 0 ? segments[segments.length - 1] : null;
+}
+
+/**
+ * A stable per-game identifier.
+ *
+ * Lichess supplies `GameId` and a `Site` URL ending in the same id. chess.com's
+ * `Site` is the bare string "Chess.com" and the identifying URL lives in `Link`,
+ * so without that fallback every chess.com game would share one id — colliding
+ * as a React key and making the report's "worst game" meaningless.
+ */
+function gameIdFrom(headers: Record<string, string>): string {
+  if (headers.GameId) return headers.GameId;
+  const site = headers.Site ?? "";
+  if (site.includes("/")) return lastPathSegment(site) ?? "unknown";
+  return lastPathSegment(headers.Link ?? "") ?? site ?? "unknown";
+}
+
 export function parsePgn(pgn: string): ParsedGame {
   const headers = parseHeaders(pgn);
   const declaredClock = initialClockFrom(headers.TimeControl ?? "");
@@ -137,10 +158,8 @@ export function parsePgn(pgn: string): ParsedGame {
     };
   });
 
-  const siteParts = (headers.Site ?? "").split("/");
-
   return {
-    id: headers.GameId ?? siteParts[siteParts.length - 1] ?? "unknown",
+    id: gameIdFrom(headers),
     white: headers.White ?? "?",
     black: headers.Black ?? "?",
     whiteRating: Number(headers.WhiteElo ?? 1500),

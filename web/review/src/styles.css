@@ -22,6 +22,7 @@ h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
 .tagline { color: var(--muted); margin: 0 0 2rem; }
 
 .entry { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.entry select { padding: 0.5rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; }
 .entry input { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
 .entry button { padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; }
 .entry button:disabled { opacity: 0.5; cursor: default; }

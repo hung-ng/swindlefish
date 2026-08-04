@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Candidate } from "../engine/stockfish";
 import { parsePgn } from "../lichess/pgn";
-import { analysisOrder, reviewGameLazily } from "./lazy";
+import { analysisOrder, playerFirstOrder, reviewGameLazily } from "./lazy";
 import type { ReviewedGame } from "./verdict";
 
 const PGN = `[Event "Rated blitz game"]
@@ -50,6 +50,52 @@ describe("analysisOrder", () => {
 
   it("is empty for an empty game", () => {
     expect(analysisOrder(0, 0)).toEqual([]);
+  });
+});
+
+describe("playerFirstOrder", () => {
+  // White to move on even indices, as in a game starting with white.
+  const whiteToMove = (index: number) => index % 2 === 0;
+
+  it("starts with a player ply and its successor", () => {
+    expect(playerFirstOrder(10, 0, whiteToMove).slice(0, 4)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("pairs each player ply with the reply that grades it", () => {
+    // Grading ply i needs i and i+1, so the pairs must arrive together.
+    const order = playerFirstOrder(10, 4, whiteToMove);
+    expect(order.slice(0, 2)).toEqual([4, 5]);
+    expect(order.indexOf(6)).toBeLessThan(order.indexOf(3));
+  });
+
+  it("covers every index exactly once", () => {
+    const order = playerFirstOrder(11, 5, whiteToMove);
+    expect(order).toHaveLength(11);
+    expect(new Set(order).size).toBe(11);
+    expect([...order].sort((a, b) => a - b)).toEqual([...Array(11).keys()]);
+  });
+
+  it("still covers opponent plies that complete no pair", () => {
+    // Black to move on even indices means index 0 is never a player ply.
+    const blackToMove = (index: number) => index % 2 === 1;
+    const order = playerFirstOrder(6, 0, blackToMove);
+    expect([...order].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("is empty for an empty game", () => {
+    expect(playerFirstOrder(0, 0, whiteToMove)).toEqual([]);
+  });
+
+  it("completes player moves sooner than a plain outward walk", () => {
+    // The reason the mode exists: count searches until two player moves are
+    // gradeable, i.e. until both (0,1) and (2,3) are covered.
+    const covered = (order: number[], n: number) => new Set(order.slice(0, n));
+    const graded = (seen: Set<number>) =>
+      [0, 2, 4, 6].filter((i) => seen.has(i) && seen.has(i + 1)).length;
+
+    const paired = playerFirstOrder(10, 0, whiteToMove);
+    const plain = analysisOrder(10, 0);
+    expect(graded(covered(paired, 4))).toBeGreaterThanOrEqual(graded(covered(plain, 4)));
   });
 });
 

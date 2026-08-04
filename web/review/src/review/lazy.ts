@@ -31,12 +31,57 @@ export function analysisOrder(total: number, from: number): number[] {
   return order.slice(0, total);
 }
 
+/**
+ * Analysis order that completes the reviewed player's moves soonest.
+ *
+ * Grading the player's move at ply *i* needs searches at both *i* and *i+1* —
+ * the move's cost is the change across it, and *i+1* is the opponent's reply.
+ * So the opponent's plies cannot simply be skipped; what can be changed is the
+ * order they arrive in.
+ *
+ * Walking outward one ply at a time completes a player move only every *second*
+ * search. Walking outward in (player ply, successor) pairs completes one per two
+ * searches from the very first pair, which halves the time to each new grade on
+ * a source like chess.com where nothing is pre-seeded. Total work is unchanged;
+ * every index still appears exactly once.
+ */
+export function playerFirstOrder(
+  total: number,
+  from: number,
+  isPlayerPly: (index: number) => boolean,
+): number[] {
+  const seen = new Set<number>();
+  const order: number[] = [];
+  const push = (index: number) => {
+    if (index < 0 || index >= total || seen.has(index)) return;
+    seen.add(index);
+    order.push(index);
+  };
+
+  // Pairs first, expanding outward from the visible ply.
+  for (const index of analysisOrder(total, from)) {
+    if (!isPlayerPly(index)) continue;
+    push(index);
+    push(index + 1);
+  }
+  // Then whatever is left — trailing opponent plies that completed no pair.
+  for (const index of analysisOrder(total, from)) push(index);
+
+  return order;
+}
+
 export interface LazyReviewOptions {
   game: ParsedGame;
   playerIsWhite: boolean;
   analyser: Analyser;
   /** Ply index to expand outward from. Defaults to the start of the game. */
   from?: number;
+  /**
+   * Prioritise completing the player's own moves over a plain outward walk.
+   * Worth setting when nothing is pre-seeded (chess.com ships no `%eval`), and
+   * harmless when it is.
+   */
+  playerMovesFirst?: boolean;
   /** Called with a fresh review after every completed search. */
   onUpdate: (review: ReviewedGame, done: number, total: number) => void;
   /** Checked before each search; returning true stops the run. */
@@ -56,7 +101,15 @@ export interface LazyReviewOptions {
  * is "between searches".
  */
 export async function reviewGameLazily(options: LazyReviewOptions): Promise<ReviewedGame> {
-  const { game, playerIsWhite, analyser, from = 0, onUpdate, shouldStop } = options;
+  const {
+    game,
+    playerIsWhite,
+    analyser,
+    from = 0,
+    playerMovesFirst = false,
+    onUpdate,
+    shouldStop,
+  } = options;
 
   const analyses: Array<Candidate[] | null> = game.positions.map(() => null);
   const total = game.positions.length;
@@ -77,7 +130,11 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
     total,
   );
 
-  for (const index of analysisOrder(total, from)) {
+  const order = playerMovesFirst
+    ? playerFirstOrder(total, from, (i) => game.positions[i].stmIsWhite === playerIsWhite)
+    : analysisOrder(total, from);
+
+  for (const index of order) {
     if (shouldStop?.()) break;
     analyses[index] = await analyser.analyse(game.positions[index].fen);
     done += 1;

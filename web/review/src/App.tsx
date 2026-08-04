@@ -4,8 +4,9 @@ import { Board } from "./components/Board";
 import { GameReport } from "./components/GameReport";
 import { MoveList } from "./components/MoveList";
 import { PracticalBar } from "./components/PracticalBar";
+import { fetchRecentGames as fetchChesscomGames } from "./chesscom/api";
 import { Engine } from "./engine/stockfish";
-import { fetchRecentGames } from "./lichess/api";
+import { fetchRecentGames as fetchLichessGames } from "./lichess/api";
 import type { ParsedGame } from "./lichess/pgn";
 import { practicalScore } from "./model/winprob";
 import { reviewGameLazily } from "./review/lazy";
@@ -13,6 +14,13 @@ import { accountReport } from "./review/report";
 import type { ReviewedGame } from "./review/verdict";
 
 type Phase = "idle" | "fetching" | "picking" | "reviewing" | "done";
+
+/**
+ * Where the games come from. The difference that matters is not the API but the
+ * data: Lichess ships `%eval` in the PGN, so a review is graded the instant it
+ * loads; chess.com ships none, so every position needs a real engine search.
+ */
+type Site = "lichess" | "chesscom";
 
 /**
  * Which side the named player had. Lichess usernames are case-insensitive, so
@@ -28,6 +36,7 @@ export function playerSide(game: ParsedGame, username: string): "white" | "black
 
 export function App() {
   const [username, setUsername] = useState("");
+  const [site, setSite] = useState<Site>("lichess");
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [games, setGames] = useState<ParsedGame[]>([]);
@@ -45,7 +54,8 @@ export function App() {
     setError(null);
     setPhase("fetching");
     try {
-      const fetched = await fetchRecentGames(username, 10);
+      const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
+      const fetched = await fetch(username, 10);
       setGames(fetched);
       if (fetched.length === 0) {
         setError(`No games with clocks found for "${username}".`);
@@ -84,6 +94,9 @@ export function App() {
         game,
         playerIsWhite: side === "white",
         analyser: engine.current,
+        // Nothing is pre-seeded on chess.com, so completing the player's own
+        // moves first is what makes grades appear at twice the rate.
+        playerMovesFirst: site === "chesscom",
         onUpdate: (review, done, total) => {
           if (activeRun.current !== run) return;
           setReviewed(review);
@@ -129,7 +142,22 @@ export function App() {
       </header>
 
       <section className="entry">
-        <label htmlFor="username">Lichess username</label>
+        <label htmlFor="site">Site</label>
+        <select
+          id="site"
+          value={site}
+          onChange={(event) => {
+            setSite(event.target.value as Site);
+            setGames([]);
+            setReviewed(null);
+            setCurrent(null);
+            setPhase("idle");
+          }}
+        >
+          <option value="lichess">Lichess</option>
+          <option value="chesscom">chess.com</option>
+        </select>
+        <label htmlFor="username">Username</label>
         <input
           id="username"
           value={username}
@@ -142,6 +170,13 @@ export function App() {
           {phase === "fetching" ? "Fetching…" : "Fetch games"}
         </button>
       </section>
+      {site === "chesscom" ? (
+        <p className="method-note">
+          chess.com does not publish evaluations, so every position has to be searched
+          here — expect a few minutes per game, with your own moves graded first.
+          Lichess games are graded instantly from the evals it ships.
+        </p>
+      ) : null}
 
       {error ? <p className="error">{error}</p> : null}
 
@@ -151,6 +186,18 @@ export function App() {
             <li key={game.id}>
               <button type="button" onClick={() => void review(game)}>
                 {game.white} vs {game.black} — {game.timeControl} — {game.result}
+                {/*
+                  Only shown for chess.com: a Lichess game is graded instantly
+                  from its own evals, so its length costs the reader nothing.
+                */}
+                {site === "chesscom" ? (
+                  <span className="move-narrow">
+                    {" "}
+                    · {Math.round(game.positions.length / 2)} moves, ≈
+                    {Math.max(1, Math.round((game.positions.length * 4) / 60))} min to
+                    analyse
+                  </span>
+                ) : null}
               </button>
             </li>
           ))}
@@ -159,11 +206,14 @@ export function App() {
 
       {phase === "reviewing" ? (
         <p className="status">
-          Grades below come from Lichess's own evaluations. Refining them at depth 12
-          with twenty candidates
-          {progress ? ` — ${progress.done} of ${progress.total}` : ""}, starting from
-          the move you are looking at; narrow badges appear as each position is
-          searched.
+          {site === "lichess"
+            ? "Grades below come from Lichess's own evaluations. Refining them"
+            : "Searching every position, your own moves first. Analysing"}{" "}
+          at depth 12 with twenty candidates
+          {progress ? ` — ${progress.done} of ${progress.total}` : ""}
+          {site === "lichess"
+            ? ", starting from the move you are looking at; narrow badges appear as each position is searched."
+            : "; moves appear as each pair completes."}
         </p>
       ) : null}
 
