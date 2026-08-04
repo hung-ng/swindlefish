@@ -60,3 +60,32 @@ export class NullCacheStore implements CacheStore {
     // Intentionally empty.
   }
 }
+
+/**
+ * A store that is usable before its backing store exists.
+ *
+ * Engines are spawned synchronously so their two seconds of wasm startup hide
+ * behind the network call that fetches games, but opening IndexedDB is
+ * asynchronous. Rather than delaying one for the other, the pool is built with
+ * this immediately and the real store is awaited per operation.
+ *
+ * Awaiting inside `get`/`set` rather than buffering keeps ordering simple: an
+ * early write completes once the backing store is ready, and nothing is dropped.
+ * A backing store that never opens degrades every operation to a miss.
+ */
+export class SwappableCacheStore implements CacheStore {
+  private backing: Promise<CacheStore>;
+
+  constructor(backing: Promise<CacheStore>) {
+    // Absorbed here so a rejection cannot surface as an unhandled rejection.
+    this.backing = backing.catch(() => new NullCacheStore());
+  }
+
+  async get(key: string): Promise<Candidate[] | null> {
+    return (await this.backing).get(key);
+  }
+
+  async set(key: string, value: Candidate[]): Promise<void> {
+    return (await this.backing).set(key, value);
+  }
+}

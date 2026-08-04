@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { fetchRecentGames as fetchChesscomGames } from "./chesscom/api";
+import { SwappableCacheStore } from "./engine/cacheStore";
+import { openCacheStore } from "./engine/idbCacheStore";
 import { EnginePool } from "./engine/stockfish";
 import { fetchRecentGames as fetchLichessGames } from "./lichess/api";
 import type { ParsedGame } from "./lichess/pgn";
@@ -27,6 +29,13 @@ export function useReview() {
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const engine = useRef<EnginePool | null>(null);
+  /**
+   * One store for the session, opened once and shared by every pool.
+   *
+   * Held in a ref rather than created per pool so that switching sites cannot
+   * open a second connection to the same database and block on the version.
+   */
+  const store = useRef<SwappableCacheStore | null>(null);
   /** Identity of the review currently allowed to update state. */
   const activeRun = useRef<object | null>(null);
 
@@ -47,7 +56,9 @@ export function useReview() {
       const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
       // Spawn engines while the network call is in flight. Each costs about two
       // seconds of wasm startup, which would otherwise become visible latency.
-      engine.current ??= new EnginePool();
+      // The cache opens alongside rather than before, so neither waits.
+      store.current ??= new SwappableCacheStore(openCacheStore());
+      engine.current ??= new EnginePool({ store: store.current });
       const fetched = await fetch(username, 10);
       setGames(fetched);
       if (fetched.length === 0) {
@@ -79,7 +90,8 @@ export function useReview() {
     setSelectedPly(null);
     setPhase("reviewing");
     setProgress({ done: 0, total: game.positions.length });
-    engine.current ??= new EnginePool();
+    store.current ??= new SwappableCacheStore(openCacheStore());
+    engine.current ??= new EnginePool({ store: store.current });
 
     try {
       await reviewGameLazily({
