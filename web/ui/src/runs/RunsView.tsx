@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { Board } from "@swindlefish/shared";
 import { api } from "../api";
-import { Board } from "../board/Board";
 import { AnalysisPanel } from "../panels/AnalysisPanel";
 import type { Analysis, AnalysisRequest, Baseline, RunPosition, RunSummary } from "../types";
 
+/**
+ * Free-baseline AUCs from ADR 011, shown beside every score so the reader can
+ * see what the pipeline is competing with. Clock advantage alone separates
+ * escapes from severity-matched controls at 0.808, against 0.822 for the full
+ * pipeline.
+ */
 const AUC = {
   clock_advantage: 0.808,
   ply: 0.59,

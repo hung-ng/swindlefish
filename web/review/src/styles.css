@@ -1,73 +1,385 @@
-:root {
-  color-scheme: light dark;
-  --ink: #1b1b1f;
-  --muted: #6b6b76;
-  --practical: #2f6f4f;
-  --engine: #4a5568;
-  --line: #d8d8e0;
+/*
+ * Practical Review. Shared tokens load first from @swindlefish/shared.
+ * The divergence track is the one bold element; everything else stays quiet.
+ */
+
+.app {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-5);
 }
 
-* { box-sizing: border-box; }
+.masthead {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-6);
+}
 
-body {
+.masthead h1 {
+  font-size: var(--step-3);
+  margin: 0 0 var(--space-2);
+}
+
+.tagline {
+  color: var(--muted);
   margin: 0;
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  max-width: 52ch;
+}
+
+.entry {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.entry label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.entry select,
+.entry input {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--ink);
-  line-height: 1.5;
 }
 
-.app { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+.entry button {
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
 
-h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
-.tagline { color: var(--muted); margin: 0 0 2rem; }
+.entry button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
 
-.entry { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-.entry select { padding: 0.5rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; }
-.entry input { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
-.entry button { padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; }
-.entry button:disabled { opacity: 0.5; cursor: default; }
+.entry button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
-.error { color: #a33; }
-.status { color: var(--muted); }
+.error {
+  color: var(--danger);
+}
 
-.game-picker { list-style: none; padding: 0; margin: 1.5rem 0; }
+.status,
+.method-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  max-width: 68ch;
+}
+
+.game-picker {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-5) 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
 .game-picker button {
-  width: 100%; text-align: left; padding: 0.6rem 0.8rem; margin-bottom: 0.4rem;
-  border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer;
+  width: 100%;
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  flex-wrap: wrap;
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
 }
 
-.review { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(300px, 1fr); gap: 2rem; margin-top: 2rem; }
-@media (max-width: 800px) { .review { grid-template-columns: 1fr; } }
+.game-picker button:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
 
-.board { width: 100%; aspect-ratio: 1; }
+.game-players {
+  flex: 1 1 16rem;
+}
 
-.bars { margin-top: 1rem; }
-.bar-pair { display: flex; gap: 1.5rem; }
-.bar-column { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
-.bar-track { width: 34px; height: 150px; border: 1px solid var(--line); border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
-.bar-fill { width: 100%; }
-.bar-fill.practical { background: var(--practical); }
-.bar-fill.engine { background: var(--engine); }
-.bar-label { font-size: 0.8rem; color: var(--muted); }
+.game-meta,
+.game-cost {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
 
-.narrow-badge { font-size: 0.85rem; color: #8a5a00; margin: 0.75rem 0 0; }
-.disagreement { font-size: 0.9rem; margin: 0.4rem 0 0; }
+.review {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr);
+  gap: var(--space-7);
+  margin-top: var(--space-6);
+}
 
-.headline { font-size: 1.05rem; margin: 0 0 0.3rem; }
-.secondary { margin: 0 0 0.6rem; }
-.method-note { font-size: 0.82rem; color: var(--muted); }
+.board-column,
+.side-column {
+  min-width: 0;
+}
 
-.game-report ul { padding-left: 1.1rem; }
+.board {
+  width: 100%;
+  aspect-ratio: 1;
+}
 
-.move-list { list-style: none; padding: 0; margin: 1rem 0 0; max-height: 420px; overflow-y: auto; }
+/* ---- The divergence track: the one bold element ---- */
+
+.divergence {
+  margin-top: var(--space-5);
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.track {
+  position: relative;
+  height: 220px;
+  display: flex;
+  flex-direction: column-reverse;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.cell {
+  flex: 1;
+  border-top: 1px solid var(--canvas);
+}
+
+.cell.is-filled {
+  background: var(--practical);
+}
+
+/* Agreement makes the slate span vanish. Amber remains exclusive to k. */
+.tint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--engine);
+  opacity: 0.26;
+  transition: bottom 220ms ease, height 220ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.engine-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--engine);
+  transition: bottom 220ms ease;
+  z-index: 2;
+}
+
+.readings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.reading {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.bar-value {
+  font-size: var(--step-2);
+  line-height: 1;
+}
+
+.reading.practical .bar-value {
+  color: var(--practical);
+}
+
+.reading.engine .bar-value {
+  color: var(--engine);
+}
+
+.reading-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.disagreement,
+.reason {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.reason {
+  color: var(--muted);
+}
+
+/* ---- Report ---- */
+
+.account-report {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-5);
+}
+
+.headline {
+  margin: 0 0 var(--space-3);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.headline-figure {
+  font-family: var(--font-display);
+  font-size: var(--step-4);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.headline-label {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.8125rem;
+}
+
+.secondary {
+  margin: 0 0 var(--space-2);
+}
+
+.game-report h3 {
+  font-size: var(--step-1);
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+.game-report ul {
+  padding-left: 1.1rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+.game-report li {
+  margin-bottom: var(--space-2);
+}
+
+/* ---- Move list ---- */
+
+.move-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-5) 0 0;
+  max-height: 460px;
+  overflow-y: auto;
+}
+
 .move-list button {
-  display: flex; gap: 0.6rem; align-items: baseline; width: 100%; text-align: left;
-  padding: 0.35rem 0.5rem; border: none; background: none; cursor: pointer; border-radius: 4px;
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-left: 2px solid transparent;
+  background: none;
+  cursor: pointer;
 }
-.move-list button.selected { background: rgba(47, 111, 79, 0.12); }
-.move-ply { color: var(--muted); min-width: 2rem; }
-.move-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
-.move-label.costly { color: #8a5a00; }
-.move-label.decisive { color: #a33; }
-.move-cost { color: var(--muted); }
-.move-narrow { font-size: 0.8rem; color: var(--muted); }
+
+.move-list button:hover {
+  background: var(--surface);
+}
+
+.move-list button.selected {
+  background: var(--surface-raised);
+  border-left-color: var(--practical);
+}
+
+.move-ply {
+  color: var(--faint);
+  min-width: 2.5rem;
+}
+
+.move-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-width: 4.5rem;
+  color: var(--muted);
+}
+
+.move-label.costly {
+  color: var(--ink);
+}
+
+.move-label.decisive {
+  color: var(--danger);
+}
+
+.move-cost {
+  color: var(--muted);
+  min-width: 3rem;
+}
+
+/* Amber appears here and nowhere else: this is k. */
+.move-narrow {
+  color: var(--narrow);
+  font-size: 0.8125rem;
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .review {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .app {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .entry {
+    align-items: stretch;
+  }
+
+  .entry label {
+    flex-basis: 100%;
+  }
+
+  .entry input,
+  .entry select,
+  .entry button {
+    min-height: 44px;
+  }
+
+  .divergence {
+    gap: var(--space-4);
+  }
+
+  /* Chessground's file coordinates sit 24px beyond the board edge. */
+  .board {
+    width: calc(100% - 24px);
+  }
+
+  .move-list button {
+    gap: var(--space-2);
+  }
+
+  .move-label {
+    min-width: 3.8rem;
+  }
+}

@@ -1,30 +1,35 @@
 import type { AccountReport as Report } from "../review/report";
 
-/**
- * "2.3 points" invites the question "out of what?", and the honest answer is on
- * the same line: one game is worth one point, so N games is the denominator.
- */
 function headline(report: Report): string {
   const games = `${report.games} game${report.games === 1 ? "" : "s"}`;
   if (report.clockTax >= 0) {
-    return `${report.clockTax.toFixed(1)} of ${games} lost to the clock`;
+    return `${report.clockTax.toFixed(1)} of ${games} lost to your own clock`;
   }
-  return `${Math.abs(report.clockTax).toFixed(1)} of ${games} gained on the clock`;
+  return `${Math.abs(report.clockTax).toFixed(1)} of ${games} gained on your own clock`;
 }
 
 export function AccountReport({ report }: { report: Report }) {
   return (
     <section className="account-report" aria-label="Account report">
       <p className="headline">
-        <strong>Clock Tax:</strong> {headline(report)}
+        <span className="headline-figure num">{Math.abs(report.clockTax).toFixed(1)}</span>
+        <span className="headline-label">Clock Tax</span>
       </p>
-      <p className="secondary">Thrown narrow wins: {report.thrownNarrowWins}</p>
+      <p className="secondary">{headline(report)}</p>
+      <p className="secondary">
+        Thrown narrow wins: <span className="num">{report.thrownNarrowWins}</span>
+      </p>
       <p className="method-note">
-        Clock Tax is what the clock alone cost you: the same fitted curve read twice
-        per position, once at your actual time and once at the time you started with,
-        with the evaluation and both ratings held fixed. It does not count points lost
-        to the moves themselves — those are in the move list. A game is worth one
-        point, so the figure is directly comparable to your score.
+        Clock Tax is what your <strong>own</strong> clock cost you: the same fitted
+        curve read twice per position, once at your actual time and once at the time
+        you started with, holding the position, both ratings and your opponent's clock
+        fixed. It is not the whole gap between the two readings — it is one channel of
+        it. Points lost to the moves themselves are in the move list. A game is worth
+        one point, so the figure is directly comparable to your score.
+      </p>
+      <p className="method-note">
+        This figure inherits the curve's calibration rather than having been tested
+        directly.
       </p>
     </section>
   );

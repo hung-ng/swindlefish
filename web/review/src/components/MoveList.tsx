@@ -6,6 +6,7 @@ interface MoveListProps {
   onSelect: (ply: number) => void;
 }
 
+/** The only position-level surface where narrowness (k) appears. */
 export function MoveList({ positions, selectedPly, onSelect }: MoveListProps) {
   return (
     <ol className="move-list" aria-label="Reviewed moves">
@@ -21,8 +22,11 @@ export function MoveList({ positions, selectedPly, onSelect }: MoveListProps) {
               {position.graded.label}
             </span>
             <span className="move-cost">−{(position.graded.cost * 100).toFixed(0)}</span>
-            {position.graded.narrowNote ? (
-              <span className="move-narrow">{position.graded.narrowNote}</span>
+            {position.graded.narrowNote && position.graded.k !== null ? (
+              <span className="move-narrow" title={position.graded.narrowNote}>
+                <span aria-hidden="true">▲</span> narrow {position.graded.k}/
+                {position.graded.candidateCount}
+              </span>
             ) : null}
           </button>
         </li>

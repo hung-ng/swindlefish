@@ -1,9 +1,9 @@
 import { useState } from "react";
+import { WinProbCurve } from "@swindlefish/shared";
 import type { Analysis, Baseline } from "../types";
 import { BaselineStrip } from "./BaselineStrip";
 import { Candidates } from "./Candidates";
 import { Replies } from "./Replies";
-import { WinProbCurve } from "./WinProbCurve";
 
 interface AnalysisPanelProps {
   baselines: Baseline[];

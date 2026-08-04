@@ -1,4 +1,4 @@
-import { practicalScore, type PracticalInput } from "./winprob";
+import { practicalScore, type PracticalInput } from "@swindlefish/shared";
 
 export interface TaxedPosition {
   input: PracticalInput;

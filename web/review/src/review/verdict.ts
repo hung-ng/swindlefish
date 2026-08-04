@@ -1,4 +1,4 @@
-import { practicalScore, type PracticalInput } from "../model/winprob";
+import { practicalScore, type PracticalInput } from "@swindlefish/shared";
 import type { GradedMove } from "./grade";
 
 export interface ReviewedPosition {

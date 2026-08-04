@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { playerSide } from "./App";
 import { parsePgn } from "./lichess/pgn";
+import { playerSide } from "./playerSide";
 
 const PGN = `[Event "Rated blitz game"]
 [Site "https://lichess.org/abcd1234"]

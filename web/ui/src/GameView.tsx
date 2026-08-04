@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { Board } from "@swindlefish/shared";
 import { api } from "./api";
-import { Board } from "./board/Board";
 import { AnalysisPanel } from "./panels/AnalysisPanel";
 import type { Analysis, AnalysisRequest, Baseline, GameDetail } from "./types";
 

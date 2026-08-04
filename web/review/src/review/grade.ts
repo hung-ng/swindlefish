@@ -1,6 +1,6 @@
 import { countWinPreserving, isNarrow } from "../engine/narrowness";
 import type { Candidate } from "../engine/stockfish";
-import { practicalScore, type PracticalInput } from "../model/winprob";
+import { practicalScore, type PracticalInput } from "@swindlefish/shared";
 
 /**
  * Three tiers, in expected points. Deliberately not the blunder taxonomy: the
