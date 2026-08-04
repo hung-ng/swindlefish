@@ -80,9 +80,7 @@ PIECE_VALUE = {
 }
 
 
-def _natural_reply(
-    board: chess.Board, engine: StockfishEngine, depth: int
-) -> chess.Move | None:
+def _natural_reply(board: chess.Board, engine: StockfishEngine, depth: int) -> chess.Move | None:
     """The move a club player reaches for: the biggest capture on offer.
 
     Not the engine's best. A trap is a move whose *natural* reply loses, so modelling
@@ -266,21 +264,26 @@ def main() -> int:
 
     print("\nTWO-MOVE TRAP PROBE")
     print(f"  positions scanned:        {scanned}")
-    print(f"  with a real choice (>={MIN_LEGAL_MOVES} legal): {choiceful} "
-          f"({choiceful / scanned:.1%})" if scanned else "")
+    print(
+        f"  with a real choice (>={MIN_LEGAL_MOVES} legal): {choiceful} ({choiceful / scanned:.1%})"
+        if scanned
+        else ""
+    )
     print(f"  mean candidates examined: {statistics.fmean(candidates_seen):.1f}")
     print(f"  traps found:              {total_traps}")
-    print(f"\n  prevalence, choiceful positions: {with_trap_choiceful}/{choiceful} "
-          f"({prevalence:.1%})   <- headline")
-    print(f"  prevalence, all positions:       {with_trap}/{scanned} "
-          f"({prevalence_all:.1%})")
+    print(
+        f"\n  prevalence, choiceful positions: {with_trap_choiceful}/{choiceful} "
+        f"({prevalence:.1%})   <- headline"
+    )
+    print(f"  prevalence, all positions:       {with_trap}/{scanned} ({prevalence_all:.1%})")
 
     if total_traps:
         print(f"\n  {'rank':>6}{'traps':>8}{'share':>9}")
         for rank in sorted(ranks):
             print(f"  {rank:>6}{ranks[rank]:>8}{ranks[rank] / total_traps:>9.1%}")
-        print(f"\n  outside Stockfish's top 5: {outside_top5}/{total_traps} "
-              f"({outside_fraction:.1%})")
+        print(
+            f"\n  outside Stockfish's top 5: {outside_top5}/{total_traps} ({outside_fraction:.1%})"
+        )
         mates = sum(t["mate"] for t in all_traps)
         print(f"  traps that are forced mate: {mates}")
 

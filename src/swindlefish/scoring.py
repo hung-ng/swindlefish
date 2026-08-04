@@ -202,9 +202,7 @@ def _score_move(
     if probability_sum <= 0:
         practical = _predict(winprob, engine_score.scalar, ctx, ctx.ply + 1)
         return MoveScore(move, practical, {}, 0.0, engine_score)
-    replies = {
-        reply: probability / probability_sum for reply, probability in legal_replies.items()
-    }
+    replies = {reply: probability / probability_sum for reply, probability in legal_replies.items()}
 
     total = 0.0
     scores_by_reply: dict[chess.Move, float] = {}
@@ -242,9 +240,7 @@ def _score_move(
         for reply, probability in replies.items()
         if scores_by_reply[reply] - floor >= TRAP_MASS_THRESHOLD
     )
-    return MoveScore(
-        move, total, replies, trap_value, engine_score, trap_ev, trap_mass
-    )
+    return MoveScore(move, total, replies, trap_value, engine_score, trap_ev, trap_mass)
 
 
 def rank_moves(

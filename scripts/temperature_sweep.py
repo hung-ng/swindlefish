@@ -184,8 +184,14 @@ def main() -> int:
                 top_k=args.top_k,
                 depth=args.depth,
             )
-            results.append({"multiplier": multiplier, "base_cp": params["base_cp"],
-                            "held_out_ll": cost, **ranking})
+            results.append(
+                {
+                    "multiplier": multiplier,
+                    "base_cp": params["base_cp"],
+                    "held_out_ll": cost,
+                    **ranking,
+                }
+            )
             elapsed = (time.monotonic() - started) / 60
             print(
                 f"  x{multiplier:<5} base_cp {params['base_cp']:>7.1f}  "
@@ -215,10 +221,14 @@ def main() -> int:
     winners = [r for r in affordable if r["margin"] >= MARGIN_REQUIRED]
     best_margin = max(results, key=lambda r: r["margin"])
 
-    print(f"\n  pre-registered read: margin >= {MARGIN_REQUIRED:+.0%} "
-          f"at cost < {MAX_NATS_COST} nats/move")
-    print(f"  best margin anywhere on the curve: {best_margin['margin']:+.1%} "
-          f"at x{best_margin['multiplier']} (cost {best_margin['nats_cost']:.4f} nats)")
+    print(
+        f"\n  pre-registered read: margin >= {MARGIN_REQUIRED:+.0%} "
+        f"at cost < {MAX_NATS_COST} nats/move"
+    )
+    print(
+        f"  best margin anywhere on the curve: {best_margin['margin']:+.1%} "
+        f"at x{best_margin['multiplier']} (cost {best_margin['nats_cost']:.4f} nats)"
+    )
 
     if winners:
         pick = max(winners, key=lambda r: r["margin"])

@@ -52,9 +52,7 @@ def test_set_option_is_sent(fake_engine_path):
 
 
 def test_options_applied_at_construction(fake_engine_path):
-    with UCIEngine(
-        [sys.executable, str(fake_engine_path)], options={"MultiPV": "3"}
-    ) as engine:
+    with UCIEngine([sys.executable, str(fake_engine_path)], options={"MultiPV": "3"}) as engine:
         assert engine.is_alive
 
 

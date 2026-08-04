@@ -135,9 +135,7 @@ def best_traps(
     )
     if not ranked:
         return None
-    return {
-        metric: max(getattr(item, metric) for item in ranked) for metric in METRICS
-    }
+    return {metric: max(getattr(item, metric) for item in ranked) for metric in METRICS}
 
 
 def main() -> int:
@@ -160,8 +158,7 @@ def main() -> int:
         raise SystemExit("no escape positions found")
 
     print(
-        f"{frame.height} escapes, reply width {args.narrow} vs {args.wide}, "
-        f"depth {args.depth}",
+        f"{frame.height} escapes, reply width {args.narrow} vs {args.wide}, depth {args.depth}",
         file=sys.stderr,
     )
 
@@ -217,8 +214,7 @@ def main() -> int:
                 rate = index / (time.monotonic() - started)
                 remaining = (frame.height - index) / rate if rate else 0.0
                 print(
-                    f"  {index}/{frame.height} ({rate:.2f}/s, "
-                    f"~{remaining / 60:.0f} min left)",
+                    f"  {index}/{frame.height} ({rate:.2f}/s, ~{remaining / 60:.0f} min left)",
                     file=sys.stderr,
                 )
 
@@ -229,8 +225,7 @@ def main() -> int:
 
     print("\nTRAP REPRESENTABILITY — max value per escape position")
     header = (
-        f"{'metric':<12}{'width':<8}{'n':>5}{'mean':>9}"
-        f"{'median':>9}{'IQR':>9}{'p90':>9}{'max':>9}"
+        f"{'metric':<12}{'width':<8}{'n':>5}{'mean':>9}{'median':>9}{'IQR':>9}{'p90':>9}{'max':>9}"
     )
     print(header)
     for metric in METRICS:
@@ -292,9 +287,11 @@ def main() -> int:
             "  Write an ADR and re-diagnose; do not try a third metric variant here."
         )
 
-    improved = sum(
-        pair["wide"] > pair["narrow"] + 1e-9 for pair in paired
-    ) / len(paired) if paired else 0.0
+    improved = (
+        sum(pair["wide"] > pair["narrow"] + 1e-9 for pair in paired) / len(paired)
+        if paired
+        else 0.0
+    )
 
     summary = {
         "n": frame.height,

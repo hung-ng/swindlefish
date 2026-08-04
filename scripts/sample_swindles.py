@@ -15,10 +15,7 @@ from swindlefish.data.extract import parse_headers
 from swindlefish.data.stream import iter_games
 from swindlefish.delta import pressure
 
-DEFAULT_SOURCE = (
-    "https://database.lichess.org/standard/"
-    "lichess_db_standard_rated_2025-01.pgn.zst"
-)
+DEFAULT_SOURCE = "https://database.lichess.org/standard/lichess_db_standard_rated_2025-01.pgn.zst"
 LOSING_THRESHOLD_CP = -400
 PRIMARY_MIN_PRESSURE = 0.5
 PRIMARY_MIN_CLOCK_SECONDS = 120.0
@@ -247,8 +244,7 @@ def matches_regime(row: dict, regime: str) -> bool:
         return True
     if regime == "primary":
         return (
-            row["pressure"] > PRIMARY_MIN_PRESSURE
-            and row["stm_clock"] > PRIMARY_MIN_CLOCK_SECONDS
+            row["pressure"] > PRIMARY_MIN_PRESSURE and row["stm_clock"] > PRIMARY_MIN_CLOCK_SECONDS
         )
     if regime == "secondary":
         return row["pressure"] < SECONDARY_MAX_PRESSURE
@@ -261,9 +257,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=400, help="rows per group")
     parser.add_argument("--min-rating", type=int, default=1300)
     parser.add_argument("--max-rating", type=int, default=1700)
-    parser.add_argument(
-        "--regime", choices=("all", "primary", "secondary"), default="all"
-    )
+    parser.add_argument("--regime", choices=("all", "primary", "secondary"), default="all")
     parser.add_argument("--out", default="data/swindles.parquet")
     parser.add_argument(
         "--no-match",

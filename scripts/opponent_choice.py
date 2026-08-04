@@ -22,9 +22,7 @@ DEFAULT_OPPONENT = "stockfish-noise"
 UNTRUNCATED_TOP_K = 256
 
 
-def build_opponent(
-    name: str, engine: StockfishEngine, params: dict[str, float]
-) -> OpponentModel:
+def build_opponent(name: str, engine: StockfishEngine, params: dict[str, float]) -> OpponentModel:
     """`params` are the fitted temperature parameters; Maia has none to fit.
 
     Callers must `close()` the result: the Stockfish-backed models share `engine`

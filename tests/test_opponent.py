@@ -21,8 +21,7 @@ from swindlefish.opponent import (
 )
 
 needs_maia = pytest.mark.skipif(
-    shutil.which("lc0") is None
-    or not (Path(DEFAULT_WEIGHTS_DIR) / "maia-1500.pb.gz").exists(),
+    shutil.which("lc0") is None or not (Path(DEFAULT_WEIGHTS_DIR) / "maia-1500.pb.gz").exists(),
     reason="requires lc0 on PATH and Maia weights",
 )
 
@@ -222,9 +221,7 @@ class TestTemperature:
     def test_finite_at_zero_clock(self):
         # The scramble factor is reciprocal in remaining time resource, so without
         # SCRAMBLE_FLOOR this would diverge and the softmax would be undefined.
-        assert math.isfinite(
-            temperature(1500, clock=0.0, base_seconds=60.0, increment=0.0)
-        )
+        assert math.isfinite(temperature(1500, clock=0.0, base_seconds=60.0, increment=0.0))
 
     def test_bullet_and_blitz_scrambles_are_distinguishable(self):
         """The Plan 003 defect: a bounded scramble factor collapsed these together.
@@ -246,9 +243,7 @@ class TestTemperature:
 
     def test_fitted_parameters_override_the_hand_set_defaults(self):
         default = temperature(1500, clock=10.0, base_seconds=60.0, increment=0.0)
-        gentler = temperature(
-            1500, clock=10.0, base_seconds=60.0, increment=0.0, scramble_gain=0.1
-        )
+        gentler = temperature(1500, clock=10.0, base_seconds=60.0, increment=0.0, scramble_gain=0.1)
         assert gentler < default
 
 
@@ -258,9 +253,7 @@ class TestSoftmaxOverLosses:
         assert distribution["a"] > distribution["b"]
 
     def test_sums_to_one(self):
-        distribution = softmax_over_losses(
-            {"a": 0, "b": 150, "c": 400}, temperature=120.0
-        )
+        distribution = softmax_over_losses({"a": 0, "b": 150, "c": 400}, temperature=120.0)
         assert sum(distribution.values()) == pytest.approx(1.0)
 
     def test_high_temperature_flattens(self):

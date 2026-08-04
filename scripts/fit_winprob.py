@@ -46,9 +46,7 @@ CHECK_CLOCKS = (1.0, 5.0, 15.0, 60.0, 300.0, 1800.0)
 
 def load_dataset(path: Path) -> pl.DataFrame:
     if not path.exists():
-        raise SystemExit(
-            f"{path} not found — run scripts/extract_dataset.py first."
-        )
+        raise SystemExit(f"{path} not found — run scripts/extract_dataset.py first.")
     return pl.read_parquet(path)
 
 
@@ -92,13 +90,11 @@ def check_monotonic_and_sane(model: FittedWinProb) -> tuple[bool, list[str]]:
             # and a won position must not be worse. Sanity, not calibration.
             if curve[0] > 0.5:
                 problems.append(
-                    f"-10 pawns predicts {curve[0]:.1%} (>50%) at "
-                    f"rating={rating}, clock={clock}s"
+                    f"-10 pawns predicts {curve[0]:.1%} (>50%) at rating={rating}, clock={clock}s"
                 )
             if curve[-1] < 0.5:
                 problems.append(
-                    f"+10 pawns predicts {curve[-1]:.1%} (<50%) at "
-                    f"rating={rating}, clock={clock}s"
+                    f"+10 pawns predicts {curve[-1]:.1%} (<50%) at rating={rating}, clock={clock}s"
                 )
 
     return monotonic, problems
@@ -201,8 +197,10 @@ def main() -> int:
     print("\n" + "=" * 66)
     print("ACCEPTANCE — monotonicity and extrapolation")
     print("=" * 66)
-    print(f"  monotonic in eval across {len(CHECK_RATINGS)}x{len(CHECK_CLOCKS)} "
-          f"rating/clock grid: {'PASS' if monotonic else 'FAIL'}")
+    print(
+        f"  monotonic in eval across {len(CHECK_RATINGS)}x{len(CHECK_CLOCKS)} "
+        f"rating/clock grid: {'PASS' if monotonic else 'FAIL'}"
+    )
     if problems:
         for problem in problems[:10]:
             print(f"    - {problem}")
@@ -259,7 +257,8 @@ def write_plot(model: FittedWinProb, path: Path) -> bool:
 
     ax = axes[1]
     for rating, colour in zip(
-        CHECK_RATINGS, ("#8c564b", "#d62728", "#ff7f0e", "#2ca02c", "#1f77b4", "#9467bd"),
+        CHECK_RATINGS,
+        ("#8c564b", "#d62728", "#ff7f0e", "#2ca02c", "#1f77b4", "#9467bd"),
         strict=False,
     ):
         ax.plot(
@@ -274,8 +273,12 @@ def write_plot(model: FittedWinProb, path: Path) -> bool:
     for ax in axes:
         ax.plot(pawns, [lichess.predict(e) for e in evals], "k--", linewidth=2, label="Lichess")
         ax.plot(
-            pawns, [stockfish.predict(e) for e in evals], ":", color="crimson",
-            linewidth=2, label="Stockfish WDL",
+            pawns,
+            [stockfish.predict(e) for e in evals],
+            ":",
+            color="crimson",
+            linewidth=2,
+            label="Stockfish WDL",
         )
         ax.set_xlabel("evaluation (pawns, side-to-move POV)")
         ax.grid(alpha=0.3)

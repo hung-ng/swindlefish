@@ -82,10 +82,7 @@ def limit_per_group(frame: pl.DataFrame, limit: int | None) -> pl.DataFrame:
     """Limit without dropping controls merely because escapes are stored first."""
     if limit is None:
         return frame
-    groups = [
-        frame.filter(pl.col("group") == group).head(limit)
-        for group in ("escape", "control")
-    ]
+    groups = [frame.filter(pl.col("group") == group).head(limit) for group in ("escape", "control")]
     return pl.concat(groups) if groups else frame.head(0)
 
 
@@ -148,9 +145,7 @@ def main() -> int:
                 **temperature_params,
             )
 
-            engine_candidates = engine.candidates(
-                board, multipv=args.multipv, depth=args.depth
-            )
+            engine_candidates = engine.candidates(board, multipv=args.multipv, depth=args.depth)
             ranked = rank_moves(
                 board,
                 ctx,
@@ -179,17 +174,14 @@ def main() -> int:
             trap_ev_by_group[group].append(max(item.trap_ev for item in ranked))
             trap_mass_by_group[group].append(max(item.trap_mass for item in ranked))
 
-            bucket = per_time_control.setdefault(
-                row["time_control"], {"escape": [], "control": []}
-            )
+            bucket = per_time_control.setdefault(row["time_control"], {"escape": [], "control": []})
             bucket[group].append(best_practical)
 
             if index % 25 == 0:
                 rate = index / (time.monotonic() - started)
                 remaining = (frame.height - index) / rate if rate else 0.0
                 print(
-                    f"  {index}/{frame.height} ({rate:.2f}/s, "
-                    f"~{remaining / 60:.0f} min left)",
+                    f"  {index}/{frame.height} ({rate:.2f}/s, ~{remaining / 60:.0f} min left)",
                     file=sys.stderr,
                 )
 

@@ -114,9 +114,7 @@ def softmax_over_losses(losses: dict[K, float], temperature: float) -> dict[K, f
         return {}
     smallest = min(losses.values())
     scale = max(temperature, 1e-6)
-    weights = {
-        key: math.exp(-(loss - smallest) / scale) for key, loss in losses.items()
-    }
+    weights = {key: math.exp(-(loss - smallest) / scale) for key, loss in losses.items()}
     total = sum(weights.values())
     if total <= 0:
         return {}

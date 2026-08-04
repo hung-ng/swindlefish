@@ -121,9 +121,7 @@ def main() -> int:
         # of it. Consumers must treat the key as optional.
         rows = [
             {"fen": r["fen"], "move": r["move"], "probe_rank": r["rank"], "depth2_rank": None}
-            for r in load_positions(
-                source, args.limit, outside_top5=not args.all_ranks
-            )
+            for r in load_positions(source, args.limit, outside_top5=not args.all_ranks)
         ]
     else:
         source = Path(args.sanity)
@@ -135,8 +133,7 @@ def main() -> int:
 
     params = load_temperature_params(Path(args.temperature))
     print(
-        f"{len(rows)} trap positions, opponent {args.opponent}, "
-        f"truncated top_k {args.top_k}",
+        f"{len(rows)} trap positions, opponent {args.opponent}, truncated top_k {args.top_k}",
         file=sys.stderr,
     )
 
@@ -171,16 +168,10 @@ def main() -> int:
                 ):
                     distribution = opponent.replies(after, 1500, 300.0, top_k=top_k)
                     total = sum(distribution.values())
-                    weight = (
-                        distribution.get(natural, 0.0) / total if total > 0 else 0.0
-                    )
+                    weight = distribution.get(natural, 0.0) / total if total > 0 else 0.0
                     ranked = sorted(distribution.items(), key=lambda item: -item[1])
                     place = next(
-                        (
-                            i
-                            for i, (move, _) in enumerate(ranked, start=1)
-                            if move == natural
-                        ),
+                        (i for i, (move, _) in enumerate(ranked, start=1) if move == natural),
                         None,
                     )
                     measured[label] = {
@@ -251,9 +242,7 @@ def main() -> int:
             "starved": sum(1 for w in weights if w < STARVED_THRESHOLD),
             "calibration_pass": low <= median_weight <= high,
             "calibration_position": (
-                "below" if median_weight < low
-                else "above" if median_weight > high
-                else "in band"
+                "below" if median_weight < low else "above" if median_weight > high else "in band"
             ),
         }
 
@@ -264,30 +253,44 @@ def main() -> int:
         print(f"\n  [{label}]  mean support size {view['mean_support_size']:.1f}")
         print(f"    mean weight on the trap reply: {view['mean_weight']:.4f}")
         print(f"    median:                        {view['median_weight']:.4f}")
-        print(f"    min / max:                     "
-              f"{view['min_weight']:.4f} / {view['max_weight']:.4f}")
-        print(f"    reply in support:              {view['in_support']}/"
-              f"{view['positions']} ({view['support_rate']:.1%})  [descriptive]")
-        print(f"    starved (<{STARVED_THRESHOLD}):                 "
-              f"{view['starved']}/{view['positions']} "
-              f"({view['starved'] / view['positions']:.1%})")
-        print(f"    CALIBRATION ({CALIBRATION_BAND[0]}–{CALIBRATION_BAND[1]}):        "
-              f"{'PASS' if view['calibration_pass'] else 'FAIL'} "
-              f"({view['calibration_position']})")
+        print(
+            f"    min / max:                     "
+            f"{view['min_weight']:.4f} / {view['max_weight']:.4f}"
+        )
+        print(
+            f"    reply in support:              {view['in_support']}/"
+            f"{view['positions']} ({view['support_rate']:.1%})  [descriptive]"
+        )
+        print(
+            f"    starved (<{STARVED_THRESHOLD}):                 "
+            f"{view['starved']}/{view['positions']} "
+            f"({view['starved'] / view['positions']:.1%})"
+        )
+        print(
+            f"    CALIBRATION ({CALIBRATION_BAND[0]}–{CALIBRATION_BAND[1]}):        "
+            f"{'PASS' if view['calibration_pass'] else 'FAIL'} "
+            f"({view['calibration_position']})"
+        )
 
     divergent = sum(1 for r in records if r["divergent"])
     high_mass = sum(1 for r in records if r["weight"] >= HUMAN_BAIT_RATE)
 
     print(f"\nTRAP-REPLY WEIGHT DIAGNOSTIC — opponent {args.opponent}")
     print(f"  positions: {len(records)}")
-    print(f"\n  DIVERGENCE (Plan 012) — bait mass >= {HUMAN_BAIT_RATE} "
-          f"AND engine rank > {DIVERGENCE_ENGINE_RANK}")
+    print(
+        f"\n  DIVERGENCE (Plan 012) — bait mass >= {HUMAN_BAIT_RATE} "
+        f"AND engine rank > {DIVERGENCE_ENGINE_RANK}"
+    )
     print(f"    high-mass:  {high_mass}/{len(records)} ({high_mass / len(records):.1%})")
-    print(f"    divergent:  {divergent}/{len(records)} "
-          f"({divergent / len(records):.1%})   <- the population Plan 012 needs")
+    print(
+        f"    divergent:  {divergent}/{len(records)} "
+        f"({divergent / len(records):.1%})   <- the population Plan 012 needs"
+    )
     if high_mass:
-        print(f"    convergent: {high_mass - divergent}/{high_mass} of high-mass "
-              f"({(high_mass - divergent) / high_mass:.1%}) — engine likes the bait too")
+        print(
+            f"    convergent: {high_mass - divergent}/{high_mass} of high-mass "
+            f"({(high_mass - divergent) / high_mass:.1%}) — engine likes the bait too"
+        )
     report("untruncated — Phase 1 criteria", primary)
     report(f"truncated to top {args.top_k} — diagnostic", views["truncated"])
 
@@ -296,9 +299,7 @@ def main() -> int:
     # "fairness" can reimpose exactly the starvation ADR 014 diagnosed. Only actionable
     # for a model that passes calibration untruncated: where the untruncated policy
     # already fails on mass, width is not what is wrong with it.
-    truncation_harms = (
-        primary["calibration_pass"] and not views["truncated"]["calibration_pass"]
-    )
+    truncation_harms = primary["calibration_pass"] and not views["truncated"]["calibration_pass"]
 
     if primary["calibration_pass"]:
         verdict = (

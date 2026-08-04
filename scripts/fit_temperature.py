@@ -60,9 +60,7 @@ SLOPE_GRID = (0.0, 0.00025, 0.0005, 0.001, 0.002, 0.003, 0.005)
 GAIN_GRID = (0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 2.5, 4.0)
 
 
-def collect(
-    frame: pl.DataFrame, engine: StockfishEngine, depth: int, top_k: int
-) -> list[dict]:
+def collect(frame: pl.DataFrame, engine: StockfishEngine, depth: int, top_k: int) -> list[dict]:
     """Extract per-position centipawn losses and the played move's index.
 
     This is the only engine-bound stage. Everything downstream is arithmetic over
@@ -122,9 +120,7 @@ def log_likelihood(
         if index is None:
             total += math.log(OUT_OF_SET_FLOOR)
             continue
-        distribution = softmax_over_losses(
-            dict(enumerate(row["losses"])), temperature=temp
-        )
+        distribution = softmax_over_losses(dict(enumerate(row["losses"])), temperature=temp)
         total += math.log(max(distribution.get(index, 0.0), OUT_OF_SET_FLOOR))
     return total / len(rows)
 
@@ -243,9 +239,7 @@ def main() -> int:
 
     values = list(regime_temps.values())
     distinguishable = all(
-        abs(a - b) / min(a, b) > 0.10
-        for i, a in enumerate(values)
-        for b in values[i + 1 :]
+        abs(a - b) / min(a, b) > 0.10 for i, a in enumerate(values) for b in values[i + 1 :]
     )
     print(f"  three regimes distinguishable (>10% apart): {distinguishable}")
     print(f"  held-out likelihood beats hand-set: {improvement > 0}")

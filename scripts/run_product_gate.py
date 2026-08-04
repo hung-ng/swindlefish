@@ -167,9 +167,7 @@ def check_calibration(fitted: np.ndarray, actual: np.ndarray) -> Criterion:
     )
 
 
-def check_disagreement(
-    fitted: np.ndarray, lichess: np.ndarray, actual: np.ndarray
-) -> Criterion:
+def check_disagreement(fitted: np.ndarray, lichess: np.ndarray, actual: np.ndarray) -> Criterion:
     """Criterion 2 — fitted beats Lichess where the two disagree by >=10pp."""
     region = np.abs(fitted - lichess) >= (DISAGREEMENT_PP / 100.0)
     n_region = int(region.sum())
@@ -306,9 +304,7 @@ def check_narrowness(rows: list[dict]) -> Criterion:
     )
 
 
-def gather_narrowness(
-    moves: pl.DataFrame, checkpoint: Path, *, engine_command: str
-) -> list[dict]:
+def gather_narrowness(moves: pl.DataFrame, checkpoint: Path, *, engine_command: str) -> list[dict]:
     """Search fresh positions until both k-groups clear their sample floor.
 
     Checkpointed per position: the run costs hours, and a crash or a Ctrl-C two
@@ -358,9 +354,7 @@ def gather_narrowness(
             if played not in board.legal_moves:
                 continue
 
-            candidates = engine.candidates(
-                board, multipv=SEARCH_MULTIPV, depth=SEARCH_DEPTH
-            )
+            candidates = engine.candidates(board, multipv=SEARCH_MULTIPV, depth=SEARCH_DEPTH)
             searched += 1
 
             verdict = classify_position(board, played, candidates)

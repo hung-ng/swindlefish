@@ -151,22 +151,17 @@ def main() -> int:
             candidate_counts[group].append(float(len(scores)))
             legal_counts[group].append(float(board.legal_moves.count()))
 
-            resource = pressure(
-                row["stm_clock"], row["base_seconds"], row["increment"]
-            )
+            resource = pressure(row["stm_clock"], row["base_seconds"], row["increment"])
             for low, high in CLOCK_BUCKETS:
                 if low <= resource < high:
-                    by_clock.setdefault(f"{low}-{high}", []).append(
-                        statistics.pstdev(scores)
-                    )
+                    by_clock.setdefault(f"{low}-{high}", []).append(statistics.pstdev(scores))
                     break
 
             if index % 50 == 0:
                 rate = index / (time.monotonic() - started)
                 remaining = (frame.height - index) / rate if rate else 0.0
                 print(
-                    f"  {index}/{frame.height} ({rate:.2f}/s, "
-                    f"~{remaining / 60:.0f} min left)",
+                    f"  {index}/{frame.height} ({rate:.2f}/s, ~{remaining / 60:.0f} min left)",
                     file=sys.stderr,
                 )
 
@@ -186,9 +181,7 @@ def main() -> int:
     print("\n  within-position spread (sd of practical score across candidates):")
     for group in ("escape", "control"):
         stats = summarise(spreads[group])
-        print(
-            f"    {group:<9} mean {stats['mean']:.4f}  median {stats['median']:.4f}"
-        )
+        print(f"    {group:<9} mean {stats['mean']:.4f}  median {stats['median']:.4f}")
 
     print("\n  candidate-count confound:")
     for group in ("escape", "control"):
@@ -209,9 +202,7 @@ def main() -> int:
     reproduces = abs(between_auc - whole_auc) <= REPRODUCES_WITHIN
     has_within = centred_auc >= CENTRED_AUC_THRESHOLD
     if reproduces and has_within:
-        verdict = (
-            "H1+H2 — position-level signal dominates, real move-level signal on top"
-        )
+        verdict = "H1+H2 — position-level signal dominates, real move-level signal on top"
     elif reproduces:
         verdict = "H1 — signal is between-position; ranking is the wrong objective"
     elif has_within:
@@ -219,8 +210,10 @@ def main() -> int:
     else:
         verdict = "H3 — neither; audit the AUC itself before building on it"
     print(f"\nVERDICT: {verdict}")
-    print(f"  between reproduces whole (<={REPRODUCES_WITHIN}): {reproduces} "
-          f"(gap {abs(between_auc - whole_auc):.3f})")
+    print(
+        f"  between reproduces whole (<={REPRODUCES_WITHIN}): {reproduces} "
+        f"(gap {abs(between_auc - whole_auc):.3f})"
+    )
     print(f"  centred AUC >= {CENTRED_AUC_THRESHOLD}: {has_within} ({centred_auc:.3f})")
 
     summary = {
@@ -236,12 +229,8 @@ def main() -> int:
         "candidates": {
             group: statistics.fmean(candidate_counts[group]) for group in candidate_counts
         },
-        "legal_moves": {
-            group: statistics.fmean(legal_counts[group]) for group in legal_counts
-        },
-        "spread_by_clock": {
-            name: statistics.fmean(values) for name, values in by_clock.items()
-        },
+        "legal_moves": {group: statistics.fmean(legal_counts[group]) for group in legal_counts},
+        "spread_by_clock": {name: statistics.fmean(values) for name, values in by_clock.items()},
         "verdict": verdict,
         "cache_hits": cache.hits,
         "cache_misses": cache.misses,

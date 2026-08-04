@@ -200,11 +200,7 @@ def main() -> int:
             # a "capture losing >=100cp" is usually an unsound book pawn grab rather
             # than a swindle. Pooling them would let the opening dominate a headline
             # that is supposed to describe middlegame and endgame traps.
-            phase = (
-                "opening" if row["ply"] < 20
-                else "middlegame" if row["ply"] < 60
-                else "endgame"
-            )
+            phase = "opening" if row["ply"] < 20 else "middlegame" if row["ply"] < 60 else "endgame"
             by_phase[phase] += 1
             if took:
                 by_phase_taken[phase] += 1
@@ -249,10 +245,11 @@ def main() -> int:
     print(f"  moves scanned:            {frame.height}")
     print(f"  bait offered:             {offered}")
     print(f"  bait taken:               {taken}  ({overall:.1%})   <- headline")
-    print(f"  severe bait (>={SEVERE_BAIT_LOSS_CP}cp):  "
-          f"{severe_taken}/{severe_offered} ({severe:.1%})")
-    print(f"  in scramble:              "
-          f"{scramble_taken}/{scramble_offered} ({scramble:.1%})")
+    print(
+        f"  severe bait (>={SEVERE_BAIT_LOSS_CP}cp):  "
+        f"{severe_taken}/{severe_offered} ({severe:.1%})"
+    )
+    print(f"  in scramble:              {scramble_taken}/{scramble_offered} ({scramble:.1%})")
     if losses_taken:
         print(f"  median loss when taken:   {statistics.median(losses_taken):.0f}cp")
     if losses_declined:
@@ -307,9 +304,7 @@ def main() -> int:
                 "scramble_offered": scramble_offered,
                 "scramble_taken": scramble_taken,
                 "scramble_rate": scramble,
-                "median_loss_taken": (
-                    statistics.median(losses_taken) if losses_taken else None
-                ),
+                "median_loss_taken": (statistics.median(losses_taken) if losses_taken else None),
                 "median_loss_declined": (
                     statistics.median(losses_declined) if losses_declined else None
                 ),

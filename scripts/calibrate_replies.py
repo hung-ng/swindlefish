@@ -78,9 +78,7 @@ def calibrate(rows: list[dict], params: dict) -> dict:
             rating_slope=params["rating_slope"],
             scramble_gain=params["scramble_gain"],
         )
-        distribution = softmax_over_losses(
-            dict(enumerate(row["losses"])), temperature=temp
-        )
+        distribution = softmax_over_losses(dict(enumerate(row["losses"])), temperature=temp)
         # Every modelled reply is a prediction, not just the one that was played:
         # a model claiming 0.6 for a move nobody plays is miscalibrated too.
         for index, probability in distribution.items():
@@ -163,9 +161,7 @@ def main() -> int:
         raise SystemExit("no positions produced candidates")
 
     for row in rows:
-        row["pressure"] = pressure(
-            row["clock"], row["base_seconds"], row["increment"]
-        )
+        row["pressure"] = pressure(row["clock"], row["base_seconds"], row["increment"])
 
     comfortable = [r for r in rows if r["pressure"] > COMFORTABLE_MIN_PRESSURE]
     scramble = [r for r in rows if r["pressure"] < SCRAMBLE_MAX_PRESSURE]
@@ -187,14 +183,8 @@ def main() -> int:
     print("TEST 0 — reply-distribution calibration")
     for name in ("all", "comfortable", "scramble"):
         report(name, results[name])
-    print(
-        f"\n  hand-set baseline ECE (all): "
-        f"{baseline['expected_calibration_error']:.4f}"
-    )
-    print(
-        f"  fitted ECE (all):            "
-        f"{results['all']['expected_calibration_error']:.4f}"
-    )
+    print(f"\n  hand-set baseline ECE (all): {baseline['expected_calibration_error']:.4f}")
+    print(f"  fitted ECE (all):            {results['all']['expected_calibration_error']:.4f}")
 
     summary = {
         "n_positions": len(rows),

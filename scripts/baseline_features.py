@@ -62,9 +62,7 @@ FREE_FEATURES: dict[str, object] = {
 QUARTILES = (0.25, 0.5, 0.75)
 
 
-def pooled_within_strata(
-    rows: list[dict], value: str, stratify: str
-) -> tuple[float, list[dict]]:
+def pooled_within_strata(rows: list[dict], value: str, stratify: str) -> tuple[float, list[dict]]:
     """AUC of ``value`` pooled across strata of ``stratify``.
 
     Pooling is weighted by each stratum's escape x control pair count, so a stratum
@@ -75,9 +73,7 @@ def pooled_within_strata(
         return 0.5, []
     cuts = [ordered[int(q * (len(ordered) - 1))] for q in QUARTILES]
 
-    buckets: dict[int, dict[str, list[float]]] = defaultdict(
-        lambda: {"escape": [], "control": []}
-    )
+    buckets: dict[int, dict[str, list[float]]] = defaultdict(lambda: {"escape": [], "control": []})
     for row in rows:
         index = sum(row[stratify] > cut for cut in cuts)
         buckets[index][row["group"]].append(row[value])
@@ -178,9 +174,7 @@ def main() -> int:
             scored.append(
                 {
                     "group": row["group"],
-                    "practical": statistics.fmean(
-                        item.practical_score for item in ranked
-                    ),
+                    "practical": statistics.fmean(item.practical_score for item in ranked),
                     "confound": FREE_FEATURES[best_free](row),
                 }
             )

@@ -207,9 +207,7 @@ def test_trap_value_is_diluted_rather_than_raised_by_a_wider_reply_set():
     # `best_for_opponent` shifts to an equally-good alternative.
     assert narrow.trap_value == pytest.approx(0.20)
     assert wide.trap_value == pytest.approx(0.20)
-    assert wide.replies[chess.Move.from_uci("g8f6")] < narrow.replies[
-        chess.Move.from_uci("g8f6")
-    ]
+    assert wide.replies[chess.Move.from_uci("g8f6")] < narrow.replies[chess.Move.from_uci("g8f6")]
 
 
 class TestProbabilityWeightedTrapMetrics:

@@ -75,17 +75,13 @@ class TestBuildFeatures:
 
     def test_negative_clock_does_not_produce_nan(self):
         # Clocks can go slightly negative in the source data on the flagging move.
-        features = build_features(
-            np.array([0]), *(np.array([1600]),) * 2, *(np.array([-5.0]),) * 2
-        )
+        features = build_features(np.array([0]), *(np.array([1600]),) * 2, *(np.array([-5.0]),) * 2)
         assert np.all(np.isfinite(features))
 
     def test_equal_players_with_equal_clocks_have_no_level_shift(self):
         # The asymmetry terms are differences, so a symmetric position must give
         # exactly 0 for both — otherwise an even position would not be 50%.
-        features = build_features(
-            np.array([0]), *(np.array([1500]),) * 2, *(np.array([30.0]),) * 2
-        )
+        features = build_features(np.array([0]), *(np.array([1500]),) * 2, *(np.array([30.0]),) * 2)
         panic = FEATURE_NAMES.index("panic")
         clock_level = FEATURE_NAMES.index("clock_level")
         rating_diff = FEATURE_NAMES.index("rating_diff")

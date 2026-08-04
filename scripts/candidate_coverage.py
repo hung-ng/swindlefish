@@ -46,9 +46,7 @@ def main() -> int:
         for index, row in enumerate(frame.iter_rows(named=True), start=1):
             board = chess.Board(row["fen"])
             played = chess.Move.from_uci(row["played_uci"])
-            candidates = engine.candidates(
-                board, multipv=max(CHECK_WIDTHS), depth=args.depth
-            )
+            candidates = engine.candidates(board, multipv=max(CHECK_WIDTHS), depth=args.depth)
             moves = [move for move, _ in candidates]
             found_at.append(moves.index(played) + 1 if played in moves else None)
             if index % 25 == 0:

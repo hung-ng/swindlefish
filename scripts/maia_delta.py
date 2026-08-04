@@ -95,8 +95,7 @@ def evaluate(frame: pl.DataFrame, pool: MaiaPool, progress_every: int = 500) -> 
             rate = index / elapsed
             remaining = (total - index) / rate if rate else 0
             print(
-                f"  {index:,}/{total:,} positions  "
-                f"({rate:.1f}/s, ~{remaining / 60:.1f} min left)",
+                f"  {index:,}/{total:,} positions  ({rate:.1f}/s, ~{remaining / 60:.1f} min left)",
                 file=sys.stderr,
             )
 
@@ -227,19 +226,13 @@ def report(results: dict, out_json: Path) -> dict:
             if rating == best_rating(acc):
                 marker += " <-top1"
             print(f"    {rating:>6} {ll[rating]:>13.4f} {acc[rating]:>8.1%}{marker}")
-        print(
-            f"    best-fit rating: {ll_peak:>7.0f} (loglik)  "
-            f"{acc_peak:>7.0f} (top-1)"
-        )
+        print(f"    best-fit rating: {ll_peak:>7.0f} (loglik)  {acc_peak:>7.0f} (top-1)")
         print(
             f"    Delta:           {ll_peak - actual:>+7.0f} (loglik)  "
             f"{acc_peak - actual:>+7.0f} (top-1)"
         )
         verdict = "significant" if significant else "NOT distinguishable"
-        print(
-            f"    peak vs maia-{reference}: t={t_stat:+.2f} "
-            f"({gap:+.4f} nats) — {verdict}"
-        )
+        print(f"    peak vs maia-{reference}: t={t_stat:+.2f} ({gap:+.4f} nats) — {verdict}")
 
     print()
     print("=" * 74)

@@ -160,9 +160,7 @@ def split_by_game(
     n_test = int(len(shuffled) * test_fraction)
     test_games = set(shuffled[:n_test].tolist())
 
-    is_test = np.fromiter(
-        (int(g) in test_games for g in game_id), dtype=bool, count=len(game_id)
-    )
+    is_test = np.fromiter((int(g) in test_games for g in game_id), dtype=bool, count=len(game_id))
     return ~is_test, is_test
 
 

@@ -244,8 +244,7 @@ def main() -> int:
 
     print(f"streaming from {args.source}", file=sys.stderr)
     print(
-        f"ratings {args.min_rating}-{args.max_rating}, "
-        f"{args.per_bucket:,} per clock bucket\n",
+        f"ratings {args.min_rating}-{args.max_rating}, {args.per_bucket:,} per clock bucket\n",
         file=sys.stderr,
     )
 

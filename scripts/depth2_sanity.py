@@ -70,9 +70,7 @@ def main() -> int:
     if not probe.exists():
         raise SystemExit(f"{probe} not found — run scripts/trap_probe.py first")
 
-    positions = load_positions(
-        probe, args.limit, outside_top5=not args.all_ranks
-    )
+    positions = load_positions(probe, args.limit, outside_top5=not args.all_ranks)
     if not positions:
         raise SystemExit("no positions survived the filter")
 
@@ -85,8 +83,12 @@ def main() -> int:
     params = load_temperature_params(Path(args.temperature))
     winprob = FittedWinProb.load()
     ctx_template = dict(
-        stm_rating=1500, opp_rating=1500, stm_clock=300.0, opp_clock=300.0,
-        base_seconds=300.0, increment=0.0,
+        stm_rating=1500,
+        opp_rating=1500,
+        stm_clock=300.0,
+        opp_clock=300.0,
+        base_seconds=300.0,
+        increment=0.0,
     )
 
     hits = {1: 0, 2: 0}
@@ -151,9 +153,7 @@ def main() -> int:
                                 )
                                 total = sum(distribution.values())
                                 if total > 0:
-                                    bait_probability = (
-                                        distribution.get(natural, 0.0) / total
-                                    )
+                                    bait_probability = distribution.get(natural, 0.0) / total
                         # The comparison is against the best *alternative*, excluding
                         # the trap itself. Comparing against `ranked[0]` — which is the
                         # trap whenever the trap wins — makes the margin <= 0 by
@@ -195,21 +195,17 @@ def main() -> int:
     improved = sum(
         1
         for row in rows
-        if row["depth1_rank"] and row["depth2_rank"]
-        and row["depth2_rank"] < row["depth1_rank"]
+        if row["depth1_rank"] and row["depth2_rank"] and row["depth2_rank"] < row["depth1_rank"]
     )
     worsened = sum(
         1
         for row in rows
-        if row["depth1_rank"] and row["depth2_rank"]
-        and row["depth2_rank"] > row["depth1_rank"]
+        if row["depth1_rank"] and row["depth2_rank"] and row["depth2_rank"] > row["depth1_rank"]
     )
 
     # The economics bound: how many positions the trap wins on this model's own terms.
     baits = [r["bait_probability"] for r in rows if r.get("bait_probability") is not None]
-    favourable = sum(
-        1 for r in rows if r.get("score_margin") is not None and r["score_margin"] > 0
-    )
+    favourable = sum(1 for r in rows if r.get("score_margin") is not None and r["score_margin"] > 0)
     scored = sum(1 for r in rows if r.get("score_margin") is not None)
 
     print("\nDEPTH-2 SANITY CHECK (trap-bearing positions)")
@@ -225,10 +221,14 @@ def main() -> int:
         print(f"    bait probability, median:  {statistics.median(baits):.4f}")
         print(f"    bait probability, mean:    {statistics.fmean(baits):.4f}")
     if scored:
-        print(f"    trap outscores every alternative: {favourable}/{scored} "
-              f"({favourable / scored:.1%})")
-        print("    (a trap ranking outside this set cannot be the correct "
-              "recommendation under this model, however well ranking works)")
+        print(
+            f"    trap outscores every alternative: {favourable}/{scored} "
+            f"({favourable / scored:.1%})"
+        )
+        print(
+            "    (a trap ranking outside this set cannot be the correct "
+            "recommendation under this model, however well ranking works)"
+        )
 
     summary = {
         "opponent": args.opponent,

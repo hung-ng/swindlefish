@@ -89,6 +89,7 @@ class MaiaEngine(UCIEngine):
             return {}
         return {move: p / total for move, p in distribution.items()}
 
+
 class MaiaPool:
     """Warm `MaiaEngine` per rating, loaded on first use.
 

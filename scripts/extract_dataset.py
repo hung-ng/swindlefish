@@ -119,8 +119,7 @@ def build(source: str, limit_positions: int, out_path: Path, flush_every: int) -
             elapsed = time.monotonic() - started
             rate = positions / elapsed if elapsed else 0
             print(
-                f"  {games_seen:,} games -> {positions:,} positions "
-                f"({rate:,.0f}/s)",
+                f"  {games_seen:,} games -> {positions:,} positions ({rate:,.0f}/s)",
                 file=sys.stderr,
             )
 

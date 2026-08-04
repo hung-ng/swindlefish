@@ -115,9 +115,7 @@ class TestAgainstRealEngine:
         assert low != high
 
     def test_handles_a_midgame_position(self):
-        board = chess.Board(
-            "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
-        )
+        board = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3")
         with MaiaPool() as pool:
             distribution = pool.policy(board, 1500)
         assert distribution

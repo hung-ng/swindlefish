@@ -158,8 +158,7 @@ def collect(source: str, limit_positions: int, max_games: int | None) -> dict:
 
         if games_seen % 20000 == 0:
             print(
-                f"  {games_seen:,} games -> {positions:,} positions "
-                f"(gate cell n={gate.count:,})",
+                f"  {games_seen:,} games -> {positions:,} positions (gate cell n={gate.count:,})",
                 file=sys.stderr,
             )
 
@@ -256,9 +255,7 @@ def report(stats: dict) -> dict:
     # defending lost positions. The two have different consequences for scoring.
     gate_by_termination: dict[str, Bucket] = stats["gate_by_termination"]
     print("\n  breakdown by termination:")
-    for name, bucket in sorted(
-        gate_by_termination.items(), key=lambda kv: -kv[1].count
-    ):
+    for name, bucket in sorted(gate_by_termination.items(), key=lambda kv: -kv[1].count):
         if bucket.count >= 30:
             share = bucket.count / gate.count
             print(

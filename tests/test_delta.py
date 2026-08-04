@@ -45,9 +45,7 @@ class TestDelta:
     def test_positive_uplift_when_practical_move_scores_better(self):
         engine_best = chess.Move.from_uci("e2e4")
         ranked = [
-            MoveScore(
-                chess.Move.from_uci("h2h4"), 0.31, {}, 0.20, Score.from_cp(-800)
-            ),
+            MoveScore(chess.Move.from_uci("h2h4"), 0.31, {}, 0.20, Score.from_cp(-800)),
             MoveScore(engine_best, 0.03, {}, 0.0, Score.from_cp(-620)),
         ]
         assert delta(ranked, engine_best) == pytest.approx(0.28)
@@ -57,11 +55,7 @@ class TestDelta:
 
     def test_missing_engine_move_uses_conservative_worst_scored_move(self):
         ranked = [
-            MoveScore(
-                chess.Move.from_uci("h2h4"), 0.31, {}, 0.20, Score.from_cp(-800)
-            ),
-            MoveScore(
-                chess.Move.from_uci("a2a4"), 0.10, {}, 0.0, Score.from_cp(-900)
-            ),
+            MoveScore(chess.Move.from_uci("h2h4"), 0.31, {}, 0.20, Score.from_cp(-800)),
+            MoveScore(chess.Move.from_uci("a2a4"), 0.10, {}, 0.0, Score.from_cp(-900)),
         ]
         assert delta(ranked, chess.Move.from_uci("e2e4")) == pytest.approx(0.21)
