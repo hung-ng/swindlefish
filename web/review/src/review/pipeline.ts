@@ -4,9 +4,15 @@ import type { ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
 import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
-/** The engine seam. `Engine` satisfies this; tests substitute a fake. */
+/**
+ * The engine seam. `Engine` and `EnginePool` satisfy this; tests substitute a fake.
+ *
+ * `multipv` narrows the search when the caller only needs the position's best
+ * eval rather than the whole candidate list. Optional so that a fake analyser
+ * can ignore it entirely.
+ */
 export interface Analyser {
-  analyse(fen: string): Promise<Candidate[]>;
+  analyse(fen: string, multipv?: number): Promise<Candidate[]>;
 }
 
 function bestEval(candidates: Candidate[]): number {
@@ -24,6 +30,9 @@ function bestEval(candidates: Candidate[]): number {
  * Positions are analysed in order, one search at a time. The engine wrapper
  * queues internally, so awaiting sequentially costs nothing extra and keeps the
  * eval of position i+1 available as the "after" eval for move i.
+ *
+ * This whole-game path stays serial on purpose; `reviewGameLazily` is the one
+ * the product drives, and the one that spreads searches across an `EnginePool`.
  */
 /**
  * A search result per ply, or null where the engine has not reached yet.

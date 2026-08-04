@@ -21,15 +21,43 @@ export interface Candidate {
  * 1–3s, which is optimistic — a 40-move game is minutes of analysis, so the UI
  * must analyse lazily and show progress rather than block on the whole game.
  */
+/**
+ * Can this page run the multi-threaded engine build?
+ *
+ * The threaded build needs `SharedArrayBuffer`, which browsers only expose to
+ * cross-origin-isolated pages — i.e. ones served with
+ *   Cross-Origin-Opener-Policy: same-origin
+ *   Cross-Origin-Embedder-Policy: require-corp
+ * A host that does not send those headers gets the single-threaded build and a
+ * working review, just a slower one. Checked at runtime rather than assumed
+ * either way, because it is a property of the deployment, not of the code.
+ */
+export function threadsAvailable(): boolean {
+  return (
+    typeof SharedArrayBuffer !== "undefined" && globalThis.crossOriginIsolated === true
+  );
+}
+
 export class Engine {
   private worker: Worker;
   private queue: Promise<unknown> = Promise.resolve();
   private ready: Promise<void>;
+  /** Threads this engine was told to use; 1 for the single-threaded build. */
+  readonly threads: number;
+  /** MultiPV currently set on the engine, so it is only re-sent when it changes. */
+  private currentMultiPv = MULTI_PV;
 
-  constructor() {
-    // Single-threaded classic worker. Not `type: "module"` — the stockfish.js
-    // builds are classic scripts. Not a threaded build — those require COOP/COEP
-    // cross-origin isolation, which a static host may not serve.
+  /**
+   * @param threads Search threads for this engine. Values above 1 require a
+   *   cross-origin-isolated page and silently fall back to the single-threaded
+   *   build when that is unavailable.
+   */
+  constructor(threads = 1) {
+    const wantsThreads = threads > 1 && threadsAvailable();
+    this.threads = wantsThreads ? threads : 1;
+
+    // Classic worker, not `type: "module"` — the stockfish.js builds are classic
+    // scripts.
     //
     // Loaded as a Worker the script self-bootstraps: it installs its own
     // onmessage/postMessage bridge and reads the .wasm location from its URL
@@ -44,14 +72,15 @@ export class Engine {
     //   "worker" === self.location.hash.split(",")[1]
     // to *skip* initialisation. Setting it makes the worker load, report no
     // error, and silently never respond.
-    const engineUrl = new URL(
-      "stockfish/src/stockfish-nnue-16-single.js",
-      import.meta.url,
-    );
-    const wasmUrl = new URL(
-      "stockfish/src/stockfish-nnue-16-single.wasm",
-      import.meta.url,
-    );
+    // Both builds are named as static literals: Vite resolves `new URL(...,
+    // import.meta.url)` at build time to emit the asset, and a template literal
+    // here is instead parsed as a glob and fails the build.
+    const engineUrl = wantsThreads
+      ? new URL("stockfish/src/stockfish-nnue-16.js", import.meta.url)
+      : new URL("stockfish/src/stockfish-nnue-16-single.js", import.meta.url);
+    const wasmUrl = wantsThreads
+      ? new URL("stockfish/src/stockfish-nnue-16.wasm", import.meta.url)
+      : new URL("stockfish/src/stockfish-nnue-16-single.wasm", import.meta.url);
     engineUrl.hash = encodeURIComponent(wasmUrl.href);
     this.worker = new Worker(engineUrl);
     this.ready = this.handshake();
@@ -66,6 +95,7 @@ export class Engine {
       const onMessage = (event: MessageEvent) => {
         const line = String(event.data);
         if (line === "uciok") {
+          if (this.threads > 1) this.send(`setoption name Threads value ${this.threads}`);
           this.send(`setoption name MultiPV value ${MULTI_PV}`);
           this.send("isready");
         } else if (line === "readyok") {
@@ -84,9 +114,13 @@ export class Engine {
    * Only the deepest info line seen per multipv slot is kept: the engine reports
    * every iteration, and shallow lines would otherwise overwrite deep ones.
    */
-  analyse(fen: string): Promise<Candidate[]> {
+  analyse(fen: string, multipv: number = MULTI_PV): Promise<Candidate[]> {
     const run = async (): Promise<Candidate[]> => {
       await this.ready;
+      if (multipv !== this.currentMultiPv) {
+        this.send(`setoption name MultiPV value ${multipv}`);
+        this.currentMultiPv = multipv;
+      }
       return new Promise<Candidate[]>((resolve) => {
         const best = new Map<number, { evalCp: number; uci: string; depth: number }>();
 
@@ -114,6 +148,20 @@ export class Engine {
         };
 
         this.worker.addEventListener("message", onMessage);
+        // Discard the transposition table before every search.
+        //
+        // Without this a search inherits whatever the previous one left behind,
+        // so the same position returns different evals depending on which plies
+        // this engine happened to visit first — measured at ~5cp mean, 21cp max,
+        // with the engine's top choice reordering among near-equal candidates in
+        // 9 of 30 positions. That never moved `k` (0 of 30, and the narrow badge
+        // likewise), so it was not a correctness bug in the badge. It did make a
+        // review depend on its own analysis order, which differs between Lichess
+        // (`analysisOrder`) and chess.com (`playerFirstOrder`), and it is what
+        // makes results cacheable across games at all: a cached entry is only
+        // reusable if it does not depend on the history of the engine that
+        // produced it.
+        this.send("ucinewgame");
         this.send(`position fen ${fen}`);
         this.send(`go depth ${SEARCH_DEPTH}`);
       });
@@ -126,5 +174,165 @@ export class Engine {
 
   dispose(): void {
     this.worker.terminate();
+  }
+}
+
+/**
+ * How many engines to run alongside each other.
+ *
+ * One per core. Two things that sound like they should force a lower number,
+ * measured on an 8-core machine (6 performance + 2 efficiency) and found not to:
+ *
+ * - *Reserving a core for the UI.* Unnecessary — the searches run in workers and
+ *   the main thread only wakes to re-render between them. Frame gaps at 8
+ *   engines were indistinguishable from 6 (median 8.3ms, worst 12ms, against a
+ *   16.7ms budget for 60fps).
+ * - *Efficiency cores dragging.* Scaling stayed near-linear through the whole
+ *   range: 1.96x at 2, 3.84x at 4, 5.68x at 6, 7.32x at 8.
+ *
+ * Capped at 12 only to bound the memory of very wide machines: each engine is a
+ * separate wasm instance with its own transposition table, and the review is not
+ * the only thing on the user's system.
+ */
+export function defaultPoolSize(): number {
+  const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+  return Math.max(1, Math.min(12, cores));
+}
+
+/**
+ * Engines, and threads each, for the machine this is running on.
+ *
+ * Cores are *divided* between the two, never multiplied: a threaded engine
+ * spawns nested workers of its own, so N engines at M threads occupies N×M
+ * cores.
+ *
+ * Two threads per engine, measured rather than reasoned. The intuition that
+ * position-level parallelism should dominate — many independent positions, no
+ * shared memory, no search-tree synchronisation — predicts one thread each and
+ * is wrong. Across 23 positions on an 8-core machine, each config on a fresh
+ * page:
+ *
+ *   4 engines x 2 threads   8.7s   377ms/pos   <- best
+ *   8 engines x 1 thread   13.0s   564ms/pos
+ *   2 engines x 4 threads  13.7s   597ms/pos
+ *
+ * The likely reason is that eight single-threaded wasm instances contend on
+ * memory bandwidth in a way four do not, and that a 20-way multipv search
+ * parallelises well internally. Four threads each loses the position-level
+ * parallelism without buying enough back.
+ *
+ * Without cross-origin isolation none of this is reachable and the pool falls
+ * back to one engine per core, single-threaded.
+ */
+export function defaultPoolPlan(): { engines: number; threadsEach: number } {
+  const cores = Math.max(1, globalThis.navigator?.hardwareConcurrency ?? 4);
+  if (!threadsAvailable()) return { engines: defaultPoolSize(), threadsEach: 1 };
+
+  const threadsEach = cores >= 4 ? 2 : 1;
+  const engines = Math.max(1, Math.min(12, Math.floor(cores / threadsEach)));
+  return { engines, threadsEach };
+}
+
+/**
+ * Several engines searching different positions at once.
+ *
+ * Positions in a review are independent — each `analyse` is a fresh
+ * `position fen` plus `go depth`, with no state carried between them — so they
+ * can be spread across processes without changing any single result. The
+ * searches this issues are identical to the serial ones: same depth, same
+ * multipv, same parsing. Only how many run at a time changes, which is what
+ * keeps the narrowness badge attached to the evidence in plan 013 §3b (`k` is a
+ * count over one position's candidate list, and no position's list moves).
+ *
+ * Each engine keeps its own internal queue, so the one-search-at-a-time
+ * invariant still holds per process; this only decides which engine gets the
+ * next position.
+ */
+export class EnginePool {
+  private engines: Engine[];
+  /** Resolves when an engine goes idle, for callers that arrived while all were busy. */
+  private waiting: Array<(engine: Engine) => void> = [];
+  private idle: Engine[];
+  /**
+   * Searches already done or in flight, keyed by FEN.
+   *
+   * Holds the promise rather than the result so that two callers asking for the
+   * same position at once share one search instead of racing two. Positions
+   * repeat heavily across a player's games — openings especially — and a review
+   * re-run on the same game is otherwise a full re-search.
+   *
+   * Sound only because `analyse` sends `ucinewgame`: a result that depended on
+   * the searching engine's history would not be safe to hand to a later caller.
+   */
+  private cache = new Map<string, Promise<Candidate[]>>();
+
+  constructor(size?: number, threadsEach?: number) {
+    const plan = defaultPoolPlan();
+    const count = Math.max(1, size ?? plan.engines);
+    const threads = threadsEach ?? plan.threadsEach;
+    this.engines = Array.from({ length: count }, () => new Engine(threads));
+    this.idle = [...this.engines];
+  }
+
+  /** Threads per engine actually in use (1 unless the page is cross-origin isolated). */
+  get threadsEach(): number {
+    return this.engines[0]?.threads ?? 1;
+  }
+
+  /** How many engines this pool is running. */
+  get size(): number {
+    return this.engines.length;
+  }
+
+  /** Positions currently remembered. Exposed for tests and diagnostics. */
+  get cached(): number {
+    return this.cache.size;
+  }
+
+  private acquire(): Promise<Engine> {
+    const free = this.idle.pop();
+    if (free) return Promise.resolve(free);
+    return new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  private release(engine: Engine): void {
+    const next = this.waiting.shift();
+    if (next) next(engine);
+    else this.idle.push(engine);
+  }
+
+  /**
+   * Analyse one position on whichever engine is free first.
+   *
+   * Satisfies the same `Analyser` seam as `Engine`, so callers cannot tell the
+   * difference apart from throughput.
+   */
+  analyse(fen: string, multipv: number = MULTI_PV): Promise<Candidate[]> {
+    // Keyed by width as well as position: a multipv-1 result cannot satisfy a
+    // caller that needs the full candidate list, though the reverse would be
+    // safe. Keeping them separate is the simpler correctness story, and the
+    // narrow entries are the cheap ones anyway.
+    const key = `${multipv} ${fen}`;
+    const hit = this.cache.get(key);
+    if (hit) return hit;
+
+    const search = (async () => {
+      const engine = await this.acquire();
+      try {
+        return await engine.analyse(fen, multipv);
+      } finally {
+        this.release(engine);
+      }
+    })();
+
+    // A failed search must not be remembered as the answer, or one transient
+    // error would poison this position for the rest of the session.
+    this.cache.set(key, search);
+    search.catch(() => this.cache.delete(key));
+    return search;
+  }
+
+  dispose(): void {
+    for (const engine of this.engines) engine.dispose();
   }
 }

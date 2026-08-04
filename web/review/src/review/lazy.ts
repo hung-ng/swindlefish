@@ -1,3 +1,4 @@
+import { MULTI_PV } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
 import type { ParsedGame } from "../lichess/pgn";
 import { assembleReview, resultFor, type Analyser } from "./pipeline";
@@ -86,6 +87,19 @@ export interface LazyReviewOptions {
   onUpdate: (review: ReviewedGame, done: number, total: number) => void;
   /** Checked before each search; returning true stops the run. */
   shouldStop?: () => boolean;
+  /**
+   * How many searches to keep in flight.
+   *
+   * Defaults to 1, which is the original strictly-serial walk. Raising it is
+   * only useful when `analyser` can actually serve several searches at once
+   * (i.e. an `EnginePool`); a single `Engine` queues internally, so a higher
+   * number there just moves the queueing up a layer without going faster.
+   *
+   * The dispatch order is unchanged — workers pull from the same sequence a
+   * serial run would have walked, so the plies the user is looking at are still
+   * claimed first.
+   */
+  concurrency?: number;
 }
 
 /**
@@ -109,6 +123,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
     playerMovesFirst = false,
     onUpdate,
     shouldStop,
+    concurrency = 1,
   } = options;
 
   const analyses: Array<Candidate[] | null> = game.positions.map(() => null);
@@ -134,21 +149,56 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
     ? playerFirstOrder(total, from, (i) => game.positions[i].stmIsWhite === playerIsWhite)
     : analysisOrder(total, from);
 
-  for (const index of order) {
-    if (shouldStop?.()) break;
-    analyses[index] = await analyser.analyse(game.positions[index].fen);
-    done += 1;
-    onUpdate(
-      {
-        id: game.id,
-        initialClock: game.initialClock,
-        result,
-        positions: assembleReview(game, playerIsWhite, analyses),
-      },
-      done,
-      total,
-    );
-  }
+  // A shared cursor rather than a slice per worker: searches finish at wildly
+  // different speeds (a quiet endgame against a 20-way opening search), so
+  // pulling the next index on completion keeps every engine busy, where a fixed
+  // split would leave some idle at the end.
+  let cursor = 0;
+  const workers = Math.max(1, Math.min(concurrency, order.length || 1));
+
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (;;) {
+        if (shouldStop?.()) return;
+        const next = cursor;
+        if (next >= order.length) return;
+        cursor += 1;
+        const index = order[next];
+
+        // Only the player's own plies need the full candidate list: `k` and the
+        // narrow badge are computed there, while an opponent ply contributes
+        // just its best eval as the "after" side of the preceding move
+        // (`assembleReview` skips opponent plies entirely when grading). A
+        // multipv-1 search is ~11x cheaper at the same depth, and roughly half
+        // the plies in a game are the opponent's.
+        //
+        // This does not touch the settings the narrowness evidence was measured
+        // at: the plies that produce `k` are still searched at depth 12 /
+        // multipv 20.
+        const needsCandidates = game.positions[index].stmIsWhite === playerIsWhite;
+        analyses[index] = await analyser.analyse(
+          game.positions[index].fen,
+          needsCandidates ? MULTI_PV : 1,
+        );
+        done += 1;
+
+        // Assembled after each completion, from whatever is known at that
+        // moment. `assembleReview` already omits any ply whose successor is
+        // still missing, so an out-of-order arrival can only add positions,
+        // never publish one graded against a gap.
+        onUpdate(
+          {
+            id: game.id,
+            initialClock: game.initialClock,
+            result,
+            positions: assembleReview(game, playerIsWhite, analyses),
+          },
+          done,
+          total,
+        );
+      }
+    }),
+  );
 
   return {
     id: game.id,

@@ -5,7 +5,7 @@ import { GameReport } from "./components/GameReport";
 import { MoveList } from "./components/MoveList";
 import { PracticalBar } from "./components/PracticalBar";
 import { fetchRecentGames as fetchChesscomGames } from "./chesscom/api";
-import { Engine } from "./engine/stockfish";
+import { EnginePool } from "./engine/stockfish";
 import { fetchRecentGames as fetchLichessGames } from "./lichess/api";
 import type { ParsedGame } from "./lichess/pgn";
 import { practicalScore } from "./model/winprob";
@@ -44,7 +44,7 @@ export function App() {
   const [current, setCurrent] = useState<ParsedGame | null>(null);
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const engine = useRef<Engine | null>(null);
+  const engine = useRef<EnginePool | null>(null);
   /** Identity of the review currently allowed to update state. */
   const activeRun = useRef<object | null>(null);
 
@@ -55,6 +55,10 @@ export function App() {
     setPhase("fetching");
     try {
       const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
+      // Spawn the engines while the network call is in flight. Each costs ~2s of
+      // wasm init before it can answer anything, and that is pure latency if it
+      // is first paid after the user has already picked a game.
+      engine.current ??= new EnginePool();
       const fetched = await fetch(username, 10);
       setGames(fetched);
       if (fetched.length === 0) {
@@ -87,7 +91,7 @@ export function App() {
     setSelectedPly(null);
     setPhase("reviewing");
     setProgress({ done: 0, total: game.positions.length });
-    engine.current ??= new Engine();
+    engine.current ??= new EnginePool();
 
     try {
       await reviewGameLazily({
@@ -97,6 +101,9 @@ export function App() {
         // Nothing is pre-seeded on chess.com, so completing the player's own
         // moves first is what makes grades appear at twice the rate.
         playerMovesFirst: site === "chesscom",
+        // Spread the searches across the pool. chess.com ships no `%eval`, so
+        // every position is searched locally and this is where the wait is.
+        concurrency: engine.current.size,
         onUpdate: (review, done, total) => {
           if (activeRun.current !== run) return;
           setReviewed(review);

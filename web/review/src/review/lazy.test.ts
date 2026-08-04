@@ -235,3 +235,203 @@ describe("reviewGameLazily", () => {
     expect(final.positions).toEqual([]);
   });
 });
+
+describe("reviewGameLazily with concurrency", () => {
+  /**
+   * An analyser that finishes searches out of order, which is the whole point of
+   * a pool: a quiet endgame returns long before a 20-way opening search. Each
+   * position's result depends only on its own fen, exactly as the real engine's
+   * does.
+   */
+  function shuffledAnalyser(delayFor: (fen: string) => number) {
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const analyse = async (fen: string): Promise<Candidate[]> => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, delayFor(fen)));
+      inFlight -= 1;
+      // Encode the fen so a result landing in the wrong slot is detectable.
+      return [{ uci: fen.slice(0, 8), evalCp: fen.length, rank: 1 }];
+    };
+    return { analyse, peak: () => peakInFlight };
+  }
+
+  it("reaches the same review as the serial walk", async () => {
+    const game = parsePgn(PGN);
+    // Reverse-ordered delays, so completions arrive opposite to dispatch.
+    const delays = (fen: string) => (fen.length % 5) * 4;
+
+    const serialAnalyser = shuffledAnalyser(delays);
+    const serial = await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: serialAnalyser,
+      onUpdate: () => {},
+    });
+
+    const pooledAnalyser = shuffledAnalyser(delays);
+    const pooled = await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: pooledAnalyser,
+      concurrency: 4,
+      onUpdate: () => {},
+    });
+
+    // The invariant the whole change rests on: concurrency changes throughput,
+    // never a single graded result. If this drifts, `k` and the narrowness badge
+    // drift with it.
+    expect(pooled).toEqual(serial);
+    expect(serialAnalyser.peak()).toBe(1);
+    expect(pooledAnalyser.peak()).toBeGreaterThan(1);
+  });
+
+  it("actually runs several searches at once", async () => {
+    const game = parsePgn(PGN);
+    const spy = shuffledAnalyser(() => 5);
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: spy,
+      concurrency: 3,
+      onUpdate: () => {},
+    });
+    expect(spy.peak()).toBe(3);
+  });
+
+  it("searches every position exactly once", async () => {
+    const game = parsePgn(PGN);
+    const seen: string[] = [];
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: {
+        analyse: async (fen: string) => {
+          seen.push(fen);
+          return candidates([50]);
+        },
+      },
+      concurrency: 4,
+      onUpdate: () => {},
+    });
+    expect(seen).toHaveLength(game.positions.length);
+    expect(new Set(seen).size).toBe(game.positions.length);
+  });
+
+  it("never emits a position graded against missing analysis", async () => {
+    const game = parsePgn(PGN);
+    const seen: number[][] = [];
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: shuffledAnalyser((fen) => (fen.length % 3) * 6),
+      concurrency: 4,
+      onUpdate: (review) => seen.push(review.positions.map((p) => p.ply)),
+    });
+    // Out-of-order completion must not publish a ply whose successor is still
+    // missing — it may only ever add positions.
+    for (const plies of seen) {
+      expect(plies.every((ply) => [1, 3, 5].includes(ply))).toBe(true);
+    }
+  });
+
+  it("reports done counts that rise by one to the total", async () => {
+    const game = parsePgn(PGN);
+    const counts: number[] = [];
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: shuffledAnalyser((fen) => (fen.length % 4) * 5),
+      concurrency: 3,
+      onUpdate: (_review, done) => counts.push(done),
+    });
+    // The seeded 0 plus one update per search, monotonic — a progress bar that
+    // jumps around or repeats a number reads as a stall.
+    expect(counts).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("stops promptly when asked, without dispatching the whole game", async () => {
+    const game = parsePgn(PGN);
+    let searches = 0;
+    const final = await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: {
+        analyse: async () => {
+          searches += 1;
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          return candidates([50, 40, 30]);
+        },
+      },
+      concurrency: 2,
+      onUpdate: () => {},
+      shouldStop: () => searches >= 2,
+    });
+    // Two workers may each have one search in flight when the flag flips, so the
+    // honest bound is "stopped early", not an exact count.
+    expect(searches).toBeLessThan(game.positions.length);
+    expect(final.positions.length).toBeLessThanOrEqual(3);
+  });
+
+  it("searches the player's plies wide and the opponent's narrow", async () => {
+    const game = parsePgn(PGN);
+    const calls: Array<{ fen: string; multipv: number | undefined }> = [];
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: {
+        analyse: async (fen: string, multipv?: number) => {
+          calls.push({ fen, multipv });
+          return candidates([50, 40, 30]);
+        },
+      },
+      concurrency: 2,
+      onUpdate: () => {},
+    });
+
+    // `k` is only ever computed on the reviewed player's own plies, so those
+    // must keep the full multipv-20 search the narrowness evidence was measured
+    // at. Opponent plies contribute only their best eval.
+    for (const { fen, multipv } of calls) {
+      const position = game.positions.find((p) => p.fen === fen);
+      expect(position).toBeDefined();
+      expect(multipv).toBe(position!.stmIsWhite ? 20 : 1);
+    }
+    // Both kinds actually occurred, or the assertion above proves nothing.
+    expect(calls.some((c) => c.multipv === 20)).toBe(true);
+    expect(calls.some((c) => c.multipv === 1)).toBe(true);
+  });
+
+  it("searches black's plies wide when reviewing black", async () => {
+    const game = parsePgn(PGN);
+    const wide: boolean[] = [];
+    await reviewGameLazily({
+      game,
+      playerIsWhite: false,
+      analyser: {
+        analyse: async (fen: string, multipv?: number) => {
+          const position = game.positions.find((p) => p.fen === fen)!;
+          // Wide exactly when it is black to move.
+          wide.push(multipv === 20 && !position.stmIsWhite);
+          return candidates([50, 40, 30]);
+        },
+      },
+      onUpdate: () => {},
+    });
+    expect(wide.some(Boolean)).toBe(true);
+  });
+
+  it("treats concurrency above the game length as the game length", async () => {
+    const game = parsePgn(PGN);
+    const spy = shuffledAnalyser(() => 2);
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: spy,
+      concurrency: 99,
+      onUpdate: () => {},
+    });
+    expect(spy.peak()).toBeLessThanOrEqual(game.positions.length);
+  });
+});
