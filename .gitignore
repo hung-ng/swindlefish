@@ -1,6 +1,7 @@
 /DESIGN.md
 /STATUS.md
-/docs/
+.claude/
+.agents/
 
 # Scratch and working notes
 /notes/
@@ -53,8 +54,11 @@ htmlcov/
 .idea/
 
 # Web frontend build artifacts
+/node_modules/
 web/ui/node_modules/
 web/ui/dist/
 web/review/node_modules/
 web/review/dist/
+web/shared/node_modules/
+web/shared/dist/
 *.tsbuildinfo
