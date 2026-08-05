@@ -5,6 +5,14 @@ export interface ReviewedPosition {
   ply: number;
   input: PracticalInput;
   graded: GradedMove;
+  /** Which colour played this move. */
+  moverIsWhite: boolean;
+  /**
+   * Whether this is the reviewed player's own move. Opponent rows are context
+   * (018 §1) — whole-game reporting filters on this so Clock Tax and verdicts stay
+   * one player's, not a symmetric report card.
+   */
+  isReviewedPlayer: boolean;
   wasNarrowWin: boolean;
   threwNarrowWin: boolean;
 }

@@ -24,6 +24,49 @@ function fakeAnalyser(evals: number[]): Analyser {
   return { analyse: async () => candidates };
 }
 
+describe("grading both sides", () => {
+  const game = parsePgn(PGN);
+  const analyses = [
+    [{ uci: "e2e4", evalCp: 20, rank: 1 }],
+    [{ uci: "e7e5", evalCp: 15, rank: 1 }],
+    [{ uci: "g1f3", evalCp: 25, rank: 1 }],
+    [{ uci: "b8c6", evalCp: 30, rank: 1 }],
+  ];
+
+  it("grades the opponent's moves for cost and label", () => {
+    // Plan 018 §5.4: the opponent's evaluations are already computed — they are
+    // the "after" side of the reviewed player's moves. Grading both sides retains
+    // a value rather than computing a new one.
+    const positions = assembleReview(game, true, analyses);
+    expect(positions.map((p) => p.ply)).toContain(2);
+    const opponentMove = positions.find((p) => p.ply === 2);
+    expect(opponentMove?.graded.cost).toBeTypeOf("number");
+    expect(opponentMove?.graded.label).toBeTypeOf("string");
+  });
+
+  it("never gives an opponent move a k", () => {
+    // Narrowness needs the candidate list, which opponent plies are not searched
+    // for. It stays reviewed-player-only at unchanged settings (018 §5.4).
+    const positions = assembleReview(game, true, analyses);
+    expect(positions.find((p) => p.ply === 2)?.graded.k).toBeNull();
+  });
+
+  it("records whose move each row is", () => {
+    const positions = assembleReview(game, true, analyses);
+    expect(positions.find((p) => p.ply === 1)?.isReviewedPlayer).toBe(true);
+    expect(positions.find((p) => p.ply === 2)?.isReviewedPlayer).toBe(false);
+    expect(positions.find((p) => p.ply === 2)?.moverIsWhite).toBe(false);
+  });
+
+  it("states an opponent row's clocks from the opponent's own side", () => {
+    // Mover-relative, so an opponent row reports what *they* had and gave up.
+    const positions = assembleReview(game, true, analyses);
+    const opponentMove = positions.find((p) => p.ply === 2);
+    expect(opponentMove?.input.stmRating).toBe(1500);
+    expect(opponentMove?.input.stmClock).toBe(game.positions[1].blackClock);
+  });
+});
+
 describe("the final move", () => {
   it("grades a losing final move as costly, not cheap", () => {
     // Plan 018 §7.1: `afterEvalCp = -input.evalCp` makes scoreAfter equal
@@ -91,17 +134,23 @@ describe("evaluation point of view", () => {
 });
 
 describe("reviewGame", () => {
-  it("reviews only the requested player's moves", async () => {
+  it("grades every ply, marking which are the requested player's", async () => {
+    // 018 §5.4: both sides are graded now. Which player is being reviewed shows
+    // in `isReviewedPlayer`, not in which rows exist — white moved at 1 and 3.
     const game = parsePgn(PGN);
     const reviewed = await reviewGame(game, true, fakeAnalyser([50, 40, 30]));
-    // White moved at plies 1 and 3.
-    expect(reviewed.positions.map((p) => p.ply)).toEqual([1, 3]);
+    expect(reviewed.positions.map((p) => p.ply)).toEqual([1, 2, 3]);
+    expect(reviewed.positions.filter((p) => p.isReviewedPlayer).map((p) => p.ply)).toEqual(
+      [1, 3],
+    );
   });
 
-  it("reviews black's moves when asked", async () => {
+  it("marks black's moves as the reviewed player's when asked", async () => {
     const game = parsePgn(PGN);
     const reviewed = await reviewGame(game, false, fakeAnalyser([50, 40, 30]));
-    expect(reviewed.positions.map((p) => p.ply)).toEqual([2]);
+    expect(reviewed.positions.filter((p) => p.isReviewedPlayer).map((p) => p.ply)).toEqual(
+      [2],
+    );
   });
 
   it("carries the game result from the player's side", async () => {
@@ -159,7 +208,8 @@ describe("reviewGame", () => {
   it("tolerates an empty candidate list from the engine", async () => {
     const game = parsePgn(PGN);
     const reviewed = await reviewGame(game, true, { analyse: async () => [] });
-    expect(reviewed.positions).toHaveLength(2);
+    // Both sides are graded, so all three plies appear (018 §5.4).
+    expect(reviewed.positions).toHaveLength(3);
     expect(reviewed.positions[0].graded.k).toBeNull();
     expect(reviewed.positions[0].wasNarrowWin).toBe(false);
   });
@@ -216,10 +266,10 @@ describe("assembleReview seeding from Lichess evals", () => {
   it("grades a position with no search at all, using the PGN eval", () => {
     const game = parsePgn(EVAL_PGN);
     const positions = assembleReview(game, true, [null, null, null]);
-    // Plies 1 and 3 are white's, but ply 1 is played from state 0 — the initial
-    // position, which no annotation describes (018 §7) — so only ply 3 has an
-    // eval on both sides of it and can be graded from the PGN alone.
-    expect(positions.map((p) => p.ply)).toEqual([3]);
+    // Ply 1 is played from state 0 — the initial position, which no annotation
+    // describes (018 §7) — so it cannot be seeded. Plies 2 and 3 both have an
+    // eval on either side of them, and both sides are graded now (018 §5.4).
+    expect(positions.map((p) => p.ply)).toEqual([2, 3]);
   });
 
   it("reads the seeded eval from the mover's point of view", () => {

@@ -175,10 +175,10 @@ describe("reviewGameLazily", () => {
         firstUpdate ??= { done, graded: review.positions.length };
       },
     });
-    // Zero searches, and white's moves already graded — every one except the
-    // first, which is played from the initial position and so has no `%eval`
-    // describing the state it moved from (018 §7).
-    expect(firstUpdate).toEqual({ done: 0, graded: 2 });
+    // Zero searches, and both sides' moves already graded (018 §5.4) — every one
+    // except the first, which is played from the initial position and so has no
+    // `%eval` describing the state it moved from (018 §7).
+    expect(firstUpdate).toEqual({ done: 0, graded: 4 });
   });
 
   it("grades the position the user is looking at first", async () => {
@@ -209,7 +209,8 @@ describe("reviewGameLazily", () => {
         last = review;
       },
     });
-    expect(final.positions.map((p) => p.ply)).toEqual([1, 3, 5]);
+    // Both sides are graded (018 §5.4), so every ply appears.
+    expect(final.positions.map((p) => p.ply)).toEqual([1, 2, 3, 4, 5]);
     expect(last).not.toBeNull();
     expect(final.result).toBe("win");
   });
@@ -247,7 +248,7 @@ describe("reviewGameLazily", () => {
     // Every emitted set must be a prefix-consistent subset of the final set:
     // positions only ever appear, never change grade retroactively.
     for (const plies of seen) {
-      expect(plies.every((ply) => [1, 3, 5].includes(ply))).toBe(true);
+      expect(plies.every((ply) => [1, 2, 3, 4, 5].includes(ply))).toBe(true);
     }
   });
 
@@ -360,7 +361,7 @@ describe("reviewGameLazily with concurrency", () => {
     // Out-of-order completion must not publish a ply whose successor is still
     // missing — it may only ever add positions.
     for (const plies of seen) {
-      expect(plies.every((ply) => [1, 3, 5].includes(ply))).toBe(true);
+      expect(plies.every((ply) => [1, 2, 3, 4, 5].includes(ply))).toBe(true);
     }
   });
 

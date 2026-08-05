@@ -10,6 +10,8 @@ function position(stmClock: number, threwNarrowWin = false): ReviewedPosition {
     ply: 1,
     input: { evalCp: 200, stmRating: 1500, oppRating: 1500, stmClock, oppClock: 120 },
     graded: cheap,
+    moverIsWhite: true,
+    isReviewedPlayer: true,
     wasNarrowWin: threwNarrowWin,
     threwNarrowWin,
   };

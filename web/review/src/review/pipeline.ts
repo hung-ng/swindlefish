@@ -72,6 +72,12 @@ export function stateEval(game: ParsedGame, state: number): number | null {
  * Every graded ply needs the state after it, including the game's last: the real
  * final position is searched like any other. Nothing is graded against a
  * fabricated successor (018 §7.1).
+ *
+ * Both players' moves are graded for cost and label; narrowness stays
+ * reviewed-player-only, because only their plies are searched with a candidate
+ * list. This costs no additional analysis time — the opponent's evaluations were
+ * already computed as the "after" side of the reviewed player's moves, and were
+ * previously discarded (018 §5.4).
  */
 export function assembleReview(
   game: ParsedGame,
@@ -100,7 +106,8 @@ export function assembleReview(
 
   for (let i = 0; i < game.positions.length; i += 1) {
     const position = game.positions[i];
-    if (position.stmIsWhite !== playerIsWhite) continue;
+    const moverIsWhite = position.stmIsWhite;
+    const isReviewedPlayer = moverIsWhite === playerIsWhite;
 
     const evalCp = evalAt(i);
     if (evalCp === null) continue;
@@ -111,24 +118,26 @@ export function assembleReview(
     const afterEval = evalAt(i + 1);
     if (afterEval === null) continue;
 
-    const stmClock = playerIsWhite ? position.whiteClock : position.blackClock;
-    const oppClock = playerIsWhite ? position.blackClock : position.whiteClock;
+    // Mover-relative, so an opponent row reports what *they* had and gave up.
+    const stmClock = moverIsWhite ? position.whiteClock : position.blackClock;
+    const oppClock = moverIsWhite ? position.blackClock : position.whiteClock;
 
     // The adapter owns the fallbacks that `pgn.ts` used to bake in (018 §7.1),
     // including the existing `?? game.initialClock` precedence for a ply whose
     // clock the source never published.
     const input = toModelInput({
       evalCp,
-      stmRating: playerIsWhite ? game.whiteRating : game.blackRating,
-      oppRating: playerIsWhite ? game.blackRating : game.whiteRating,
+      stmRating: moverIsWhite ? game.whiteRating : game.blackRating,
+      oppRating: moverIsWhite ? game.blackRating : game.whiteRating,
       stmClock,
       oppClock,
       initialClock: game.initialClock,
     });
 
-    // Narrowness needs the candidate list, so it stays absent until this ply is
-    // actually searched. A seeded position is graded but carries no k.
-    const candidates = analyses[i] ?? [];
+    // Only the reviewed player's plies are searched at MULTI_PV, so only they
+    // have a candidate list — and so only they can carry k (018 §5.4). A seeded
+    // position is graded but carries no k either.
+    const candidates = isReviewedPlayer ? (analyses[i] ?? []) : [];
     const graded = gradeMove({ before: input, afterEvalCp: afterEval, candidates });
 
     const wasNarrowWin = isNarrow(candidates);
@@ -137,7 +146,15 @@ export function assembleReview(
     const stillWinning = -afterEval >= WIN_THRESHOLD_CP;
     const threwNarrowWin = wasNarrowWin && !stillWinning;
 
-    positions.push({ ply: position.ply, input, graded, wasNarrowWin, threwNarrowWin });
+    positions.push({
+      ply: position.ply,
+      input,
+      graded,
+      moverIsWhite,
+      isReviewedPlayer,
+      wasNarrowWin,
+      threwNarrowWin,
+    });
   }
 
   return positions;
