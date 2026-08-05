@@ -24,6 +24,7 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     candidateCount: null,
     narrowness: "pending",
     narrowNote: null,
+    wasNarrowWin: false,
     threwNarrowWin: false,
     ...overrides,
   };

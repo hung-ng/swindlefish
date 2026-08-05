@@ -25,6 +25,7 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     candidateCount: null,
     narrowness: ply % 2 === 1 ? "pending" : "inapplicable",
     narrowNote: null,
+    wasNarrowWin: false,
     threwNarrowWin: false,
     ...overrides,
   };
@@ -73,8 +74,14 @@ describe("MoveTable", () => {
             k: 2,
             candidateCount: 20,
             narrowness: "known",
+            wasNarrowWin: true,
           }),
-          frame(2, { label: "costly", cost: 0.2, narrowness: "inapplicable" }),
+          frame(2, {
+            label: "costly",
+            cost: 0.2,
+            narrowness: "inapplicable",
+            wasNarrowWin: true,
+          }),
         ]}
         selectedPly={null}
         onSelect={() => {}}
@@ -82,6 +89,30 @@ describe("MoveTable", () => {
     );
     const narrow = screen.getAllByText(/narrow/i);
     expect(narrow).toHaveLength(1);
+  });
+
+  it("does not badge a quiet position as narrow", () => {
+    // Regression, caught in the browser: `countWinPreserving` returns 0 in any
+    // position where nothing is winning, so gating the badge on `k <= 3` alone
+    // labelled every ordinary opening move "narrow 0/20". Narrowness requires a
+    // *winning* position, which is what `wasNarrowWin` carries.
+    render(
+      <MoveTable
+        frames={[
+          frame(1, {
+            label: "cheap",
+            cost: 0,
+            k: 0,
+            candidateCount: 20,
+            narrowness: "known",
+            wasNarrowWin: false,
+          }),
+        ]}
+        selectedPly={null}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.queryByText(/narrow/i)).not.toBeInTheDocument();
   });
 
   it("marks the selected move with state, not colour alone", () => {

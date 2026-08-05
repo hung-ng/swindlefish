@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { NARROW_MAX_K } from "../engine/narrowness";
 import type { MoveFrame } from "../review/timeline";
 
 interface MoveTableProps {
@@ -60,8 +59,12 @@ function MoveCell({
           Narrowness is reviewed-player-only and its absence on an opponent move
           is permanent, not pending (018 §5.1) — so an "inapplicable" frame
           renders nothing at all rather than a waiting state.
+
+          Gated on `wasNarrowWin`, not on `k` alone: `k` counts moves above the
+          hold threshold, which is 0 in any position nobody is winning, so a bare
+          `k <= NARROW_MAX_K` badges every quiet move "narrow 0/20".
         */}
-        {frame.narrowness === "known" && frame.k !== null && frame.k <= NARROW_MAX_K ? (
+        {frame.narrowness === "known" && frame.wasNarrowWin && frame.k !== null ? (
           <span className="move-narrow">
             <span aria-hidden="true">▲</span> narrow {frame.k}/{frame.candidateCount}
           </span>

@@ -42,6 +42,16 @@ export interface MoveFrame {
   candidateCount: number | null;
   narrowness: NarrownessState;
   narrowNote: string | null;
+  /**
+   * Whether the position was a *narrow win*: winning, with few moves holding it.
+   *
+   * `k` alone cannot say this. `countWinPreserving` returns 0 in any quiet
+   * position — nothing is above the hold threshold because nothing is winning —
+   * so a component testing `k <= NARROW_MAX_K` would badge every ordinary
+   * opening move "narrow 0/20". The badge belongs to this flag, which carries
+   * `isNarrow`'s winning-position requirement with it.
+   */
+  wasNarrowWin: boolean;
   threwNarrowWin: boolean;
 }
 
@@ -103,6 +113,7 @@ export function buildTimeline(args: {
       candidateCount: graded?.graded.candidateCount ?? null,
       narrowness,
       narrowNote: graded?.graded.narrowNote ?? null,
+      wasNarrowWin: graded?.wasNarrowWin ?? false,
       threwNarrowWin: graded?.threwNarrowWin ?? false,
     };
   });

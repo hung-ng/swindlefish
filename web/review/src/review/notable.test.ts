@@ -22,6 +22,7 @@ function frame(overrides: Partial<MoveFrame> & { ply: number }): MoveFrame {
     candidateCount: null,
     narrowness: "pending",
     narrowNote: null,
+    wasNarrowWin: false,
     threwNarrowWin: false,
     ...overrides,
   };
@@ -31,15 +32,40 @@ describe("isNotable", () => {
   it("stops on the reviewed player's costly, decisive, and narrow moves", () => {
     expect(isNotable(frame({ ply: 1, label: "costly" }))).toBe(true);
     expect(isNotable(frame({ ply: 2, label: "decisive" }))).toBe(true);
-    expect(isNotable(frame({ ply: 3, label: "cheap", k: 2, narrowness: "known" }))).toBe(
-      true,
-    );
+    expect(
+      isNotable(
+        frame({
+          ply: 3,
+          label: "cheap",
+          k: 2,
+          narrowness: "known",
+          wasNarrowWin: true,
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("skips ungraded and cheap non-narrow moves", () => {
     expect(isNotable(frame({ ply: 1 }))).toBe(false);
     expect(
       isNotable(frame({ ply: 2, label: "cheap", k: 12, narrowness: "known" })),
+    ).toBe(false);
+  });
+
+  it("does not treat a quiet position as a turning point", () => {
+    // Regression: `countWinPreserving` is 0 whenever nobody is winning, so a
+    // bare `k <= NARROW_MAX_K` test made every cheap opening move notable.
+    expect(
+      isNotable(
+        frame({
+          ply: 4,
+          label: "cheap",
+          k: 0,
+          candidateCount: 20,
+          narrowness: "known",
+          wasNarrowWin: false,
+        }),
+      ),
     ).toBe(false);
   });
 

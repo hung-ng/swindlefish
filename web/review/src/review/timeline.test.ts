@@ -61,12 +61,16 @@ describe("buildTimeline", () => {
           },
           moverIsWhite: true,
           isReviewedPlayer: true,
-          wasNarrowWin: false,
+          wasNarrowWin: true,
           threwNarrowWin: false,
         },
       ],
     };
     const frames = buildTimeline({ game, playerIsWhite: true, reviewed });
+    // `wasNarrowWin` carries `isNarrow`'s winning-position requirement to the
+    // view, which `k` alone cannot express.
+    expect(frames[2].wasNarrowWin).toBe(true);
+    expect(frames[0].wasNarrowWin).toBe(false);
     expect(frames[0].cost).toBeNull();
     expect(frames[2].cost).toBe(0.3);
     expect(frames[2].label).toBe("decisive");

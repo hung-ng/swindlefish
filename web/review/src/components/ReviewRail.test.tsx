@@ -39,6 +39,7 @@ const FRAME: MoveFrame = {
   candidateCount: 20,
   narrowness: "known",
   narrowNote: "narrow: 2 of 20 moves held the win here",
+  wasNarrowWin: true,
   threwNarrowWin: false,
 };
 
