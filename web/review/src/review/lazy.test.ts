@@ -100,6 +100,57 @@ describe("playerFirstOrder", () => {
   });
 });
 
+describe("a failed search", () => {
+  it("marks only that position unavailable and keeps going", async () => {
+    // Plan 018 §8: one bad position must not discard a review that is minutes
+    // into its analysis.
+    const game = parsePgn(PGN);
+    let call = 0;
+    const failing = {
+      analyse: async () => {
+        call += 1;
+        if (call === 1) throw new Error("search failed");
+        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+      },
+    };
+
+    const review = await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: failing,
+      onUpdate: () => {},
+    });
+
+    // The run completed rather than rejecting, and every other state was searched.
+    expect(call).toBe(game.positions.length + 1);
+    expect(review.positions.length).toBeGreaterThan(0);
+  });
+
+  it("never grades a move across an unknown state boundary", async () => {
+    // Plan 018 §8: partial rows never show a cost computed across an unknown
+    // boundary. `assembleReview` already omits a ply whose neighbour is missing;
+    // this pins that a *failed* state behaves like an unsearched one. This PGN
+    // carries no `%eval`, so nothing seeds the gap.
+    const game = parsePgn(PGN);
+    const failing = {
+      analyse: async (fen: string) => {
+        if (fen === game.positions[0].fen) throw new Error("search failed");
+        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+      },
+    };
+
+    const review = await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: failing,
+      onUpdate: () => {},
+    });
+
+    // Ply 1 moved from the failed state, so it has no honest grade.
+    expect(review.positions.find((p) => p.ply === 1)).toBeUndefined();
+  });
+});
+
 describe("opponent grading is free", () => {
   it("changes neither the number of searches nor the multipv of any ply", async () => {
     // Plan 018 §5.4: cost and label need only a best evaluation, which multipv 1

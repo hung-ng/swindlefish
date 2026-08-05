@@ -190,10 +190,19 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
         const movedFrom = game.positions[index];
         const needsCandidates =
           movedFrom !== undefined && movedFrom.stmIsWhite === playerIsWhite;
-        analyses[index] = await analyser.analyse(
-          stateFens[index],
-          needsCandidates ? MULTI_PV : 1,
-        );
+        // A failed search marks only this position unavailable. Letting it reject
+        // would abandon a run that may be minutes deep, discarding every grade
+        // already computed — and the engine is usually still usable for the rest
+        // (018 §8). The entry stays null, which `assembleReview` already treats as
+        // "not known yet", so no move is graded across the gap.
+        try {
+          analyses[index] = await analyser.analyse(
+            stateFens[index],
+            needsCandidates ? MULTI_PV : 1,
+          );
+        } catch {
+          analyses[index] = null;
+        }
         done += 1;
 
         // Assembled after each completion, from whatever is known at that
