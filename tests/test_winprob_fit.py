@@ -43,7 +43,7 @@ def _synthetic(n: int, seed: int = 0):
         eval_cp, stm_rating, opp_rating, stm_clock, opp_clock, is_mate
     )
     true = np.array(
-        [0.9, 0.5, 0.3, -0.2, 0.15, -0.6, 0.4, 0.8, 0.2, -0.3, 0.5, -0.1, 0.25]
+        [0.9, 0.5, 0.3, -0.2, 0.15, -0.6, 0.4, 0.8, 0.2, -0.3, 0.5, -0.1, 0.25, 0.1]
     )
     probabilities = _sigmoid(features @ true + 0.05)
     target = (rng.uniform(size=n) < probabilities).astype(float)
@@ -234,7 +234,7 @@ class TestScrambleAndMateFeatures:
     positional, so a reordering here is a silent cross-language corruption.
     """
 
-    def test_feature_names_are_thirteen_in_documented_order(self):
+    def test_feature_names_are_in_documented_order(self):
         assert FEATURE_NAMES == (
             "eval",
             "eval:clock",
@@ -249,6 +249,7 @@ class TestScrambleAndMateFeatures:
             "mate",
             "mate:panic",
             "mate:scramble",
+            "eval:rating2",
         )
 
     def test_design_matrix_width_matches_feature_names(self):
@@ -341,3 +342,35 @@ class TestFittedWinProbMateArgument:
         assert model.predict(-500, 1600, 1600, 60.0, 60.0) == model.predict(
             -500, 1600, 1600, 60.0, 60.0, is_mate=False
         )
+
+
+class TestRatingCurvature:
+    def test_feature_count_is_fourteen_with_rating_squared_last(self):
+        assert len(FEATURE_NAMES) == 14
+        assert FEATURE_NAMES[13] == "eval:rating2"
+
+    def test_rating_squared_is_symmetric_about_the_centre(self):
+        """1600 is the centre, so +-400 must give the same curvature term."""
+        low = build_features(
+            np.array([300]), np.array([1200]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        high = build_features(
+            np.array([300]), np.array([2000]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        assert low[0, 13] == pytest.approx(high[0, 13])
+
+    def test_rating_squared_vanishes_at_the_centre(self):
+        centred = build_features(
+            np.array([300]), np.array([1600]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        assert centred[0, 13] == pytest.approx(0.0)
+
+    def test_rating_curvature_is_a_slope_term_so_it_vanishes_at_zero_eval(self):
+        at_zero = build_features(
+            np.array([0]), np.array([2200]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        assert at_zero[0, 13] == pytest.approx(0.0)

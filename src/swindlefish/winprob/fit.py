@@ -82,6 +82,7 @@ FEATURE_NAMES = (
     "mate",
     "mate:panic",
     "mate:scramble",
+    "eval:rating2",
 )
 
 
@@ -142,6 +143,12 @@ def build_features(
     else:
         mate_sign = np.where(is_mate, np.sign(eval_cp.astype(np.float64)), 0.0)
 
+    # Rating curvature. Residuals against the v1 curve change sign at both ends of
+    # the rating range (-0.51pp under 1000, +0.74pp at 1300-1600, -1.15pp at
+    # 1900-2200), which a single linear term cannot represent. Entered as a slope
+    # term so it vanishes at ev = 0 and cannot disturb the symmetry guarantee.
+    rating_sq = stm_r**2
+
     return np.column_stack(
         [
             ev,
@@ -157,6 +164,7 @@ def build_features(
             mate_sign,
             mate_sign * panic,
             mate_sign * stm_scramble_level,
+            ev * rating_sq,
         ]
     )
 
