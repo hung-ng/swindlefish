@@ -126,8 +126,18 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
     concurrency = 1,
   } = options;
 
-  const analyses: Array<Candidate[] | null> = game.positions.map(() => null);
-  const total = game.positions.length;
+  /**
+   * States, not moves: state `i` is the position before move `i+1`, and the extra
+   * final entry is the position the last move produced. Grading ply `i` compares
+   * states `i` and `i+1`, so the final state has to be searched too (018 §7).
+   */
+  const stateFens = [
+    ...game.positions.map((position) => position.fen),
+    game.positions[game.positions.length - 1]?.fenAfter,
+  ].filter((fen): fen is string => fen !== undefined);
+
+  const analyses: Array<Candidate[] | null> = stateFens.map(() => null);
+  const total = stateFens.length;
   const result = resultFor(game, playerIsWhite);
   let done = 0;
 
@@ -146,7 +156,11 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
   );
 
   const order = playerMovesFirst
-    ? playerFirstOrder(total, from, (i) => game.positions[i].stmIsWhite === playerIsWhite)
+    ? playerFirstOrder(
+        total,
+        from,
+        (i) => game.positions[i]?.stmIsWhite === playerIsWhite,
+      )
     : analysisOrder(total, from);
 
   // A shared cursor rather than a slice per worker: searches finish at wildly
@@ -165,19 +179,19 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
         cursor += 1;
         const index = order[next];
 
-        // Only the player's own plies need the full candidate list: `k` and the
-        // narrow badge are computed there, while an opponent ply contributes
-        // just its best eval as the "after" side of the preceding move
-        // (`assembleReview` skips opponent plies entirely when grading). A
-        // multipv-1 search is ~11x cheaper at the same depth, and roughly half
-        // the plies in a game are the opponent's.
+        // Only the reviewed player's own plies need the full candidate list: `k`
+        // and the narrow badge are computed there. An opponent ply — and the
+        // trailing final state, which no one moves from — contributes only its
+        // best eval. A multipv-1 search is ~11x cheaper at the same depth.
         //
         // This does not touch the settings the narrowness evidence was measured
-        // at: the plies that produce `k` are still searched at depth 12 /
-        // multipv 20.
-        const needsCandidates = game.positions[index].stmIsWhite === playerIsWhite;
+        // at, and plan 018 §5.4 keeps this definition unchanged while grading
+        // both sides: cost and label need only a best eval, so they are free.
+        const movedFrom = game.positions[index];
+        const needsCandidates =
+          movedFrom !== undefined && movedFrom.stmIsWhite === playerIsWhite;
         analyses[index] = await analyser.analyse(
-          game.positions[index].fen,
+          stateFens[index],
           needsCandidates ? MULTI_PV : 1,
         );
         done += 1;

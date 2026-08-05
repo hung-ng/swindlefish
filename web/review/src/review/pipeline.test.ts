@@ -33,10 +33,10 @@ describe("the final move", () => {
     // One search per board state: three plies, so four states. The last entry is
     // the position the final move produced, catastrophic for the side to move.
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20 }],
-      [{ uci: "e7e5", evalCp: 20 }],
-      [{ uci: "g1f3", evalCp: 20 }],
-      [{ uci: "b8c6", evalCp: 900 }],
+      [{ uci: "e2e4", evalCp: 20, rank: 1 }],
+      [{ uci: "e7e5", evalCp: 20, rank: 1 }],
+      [{ uci: "g1f3", evalCp: 20, rank: 1 }],
+      [{ uci: "b8c6", evalCp: 900, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     const last = positions[positions.length - 1];
@@ -51,9 +51,9 @@ describe("the final move", () => {
     // cost identically zero. Absent beats wrong (018 §7.1).
     const game = parsePgn(PGN);
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20 }],
-      [{ uci: "e7e5", evalCp: 20 }],
-      [{ uci: "g1f3", evalCp: 20 }],
+      [{ uci: "e2e4", evalCp: 20, rank: 1 }],
+      [{ uci: "e7e5", evalCp: 20, rank: 1 }],
+      [{ uci: "g1f3", evalCp: 20, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     expect(positions.some((p) => p.ply === 3)).toBe(false);

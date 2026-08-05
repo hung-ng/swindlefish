@@ -99,6 +99,29 @@ describe("playerFirstOrder", () => {
   });
 });
 
+describe("final state coverage", () => {
+  it("searches the state after the last move so it can be graded", async () => {
+    // Plan 018 §7.1: without this the last ply has no successor state and is
+    // dropped — the honest alternative to grading it zero, but still a gap.
+    const game = parsePgn(PGN);
+    const searched: string[] = [];
+    const probe = {
+      analyse: async (fen: string) => {
+        searched.push(fen);
+        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+      },
+    };
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: probe,
+      onUpdate: () => {},
+    });
+    expect(searched).toContain(game.positions[game.positions.length - 1].fenAfter);
+    expect(searched).toHaveLength(game.positions.length + 1);
+  });
+});
+
 describe("reviewGameLazily", () => {
   const analyser = { analyse: async () => candidates([50, 40, 30]) };
 
@@ -111,14 +134,16 @@ describe("reviewGameLazily", () => {
       analyser,
       onUpdate: (_review, done, total) => updates.push([done, total]),
     });
-    // The leading [0, 5] is the seeded render, before any search has run.
+    // The leading [0, 6] is the seeded render, before any search has run. The
+    // total is one per board state: every ply plus the final position (018 §7).
     expect(updates).toEqual([
-      [0, 5],
-      [1, 5],
-      [2, 5],
-      [3, 5],
-      [4, 5],
-      [5, 5],
+      [0, 6],
+      [1, 6],
+      [2, 6],
+      [3, 6],
+      [4, 6],
+      [5, 6],
+      [6, 6],
     ]);
   });
 
@@ -317,8 +342,9 @@ describe("reviewGameLazily with concurrency", () => {
       concurrency: 4,
       onUpdate: () => {},
     });
-    expect(seen).toHaveLength(game.positions.length);
-    expect(new Set(seen).size).toBe(game.positions.length);
+    // Every board state, the final position included (018 §7).
+    expect(seen).toHaveLength(game.positions.length + 1);
+    expect(new Set(seen).size).toBe(game.positions.length + 1);
   });
 
   it("never emits a position graded against missing analysis", async () => {
@@ -350,7 +376,7 @@ describe("reviewGameLazily with concurrency", () => {
     });
     // The seeded 0 plus one update per search, monotonic — a progress bar that
     // jumps around or repeats a number reads as a stall.
-    expect(counts).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(counts).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 
   it("stops promptly when asked, without dispatching the whole game", async () => {
@@ -396,9 +422,10 @@ describe("reviewGameLazily with concurrency", () => {
     // must keep the full multipv-20 search the narrowness evidence was measured
     // at. Opponent plies contribute only their best eval.
     for (const { fen, multipv } of calls) {
+      // The trailing final state matches no `positions[i].fen`: nobody moves
+      // from it, so it needs no candidate list (018 §7).
       const position = game.positions.find((p) => p.fen === fen);
-      expect(position).toBeDefined();
-      expect(multipv).toBe(position!.stmIsWhite ? 20 : 1);
+      expect(multipv).toBe(position?.stmIsWhite ? 20 : 1);
     }
     // Both kinds actually occurred, or the assertion above proves nothing.
     expect(calls.some((c) => c.multipv === 20)).toBe(true);
@@ -434,6 +461,6 @@ describe("reviewGameLazily with concurrency", () => {
       concurrency: 99,
       onUpdate: () => {},
     });
-    expect(spy.peak()).toBeLessThanOrEqual(game.positions.length);
+    expect(spy.peak()).toBeLessThanOrEqual(game.positions.length + 1);
   });
 });
