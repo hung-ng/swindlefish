@@ -69,8 +69,9 @@ export function stateEval(game: ParsedGame, state: number): number | null {
  * analysed too, because the move's cost is the change across it; until then the
  * position has no honest grade and is better absent than shown wrong.
  *
- * The exception is the game's final ply, which has no successor by definition
- * and is graded against its own evaluation.
+ * Every graded ply needs the state after it, including the game's last: the real
+ * final position is searched like any other. Nothing is graded against a
+ * fabricated successor (018 §7.1).
  */
 export function assembleReview(
   game: ParsedGame,
@@ -104,9 +105,11 @@ export function assembleReview(
     const evalCp = evalAt(i);
     if (evalCp === null) continue;
 
-    const isLastPly = i === game.positions.length - 1;
+    // The state this move produced. For the last ply of the game that is the real
+    // final state — it is searched like any other, and graded against. The old
+    // `-input.evalCp` fallback made every final move cost exactly zero (018 §7.1).
     const afterEval = evalAt(i + 1);
-    if (afterEval === null && !isLastPly) continue;
+    if (afterEval === null) continue;
 
     const stmClock = playerIsWhite ? position.whiteClock : position.blackClock;
     const oppClock = playerIsWhite ? position.blackClock : position.whiteClock;
@@ -123,18 +126,15 @@ export function assembleReview(
       initialClock: game.initialClock,
     });
 
-    // The next position's evaluation is the opponent's view after our move.
-    const afterEvalCp = afterEval ?? -input.evalCp;
-
     // Narrowness needs the candidate list, so it stays absent until this ply is
     // actually searched. A seeded position is graded but carries no k.
     const candidates = analyses[i] ?? [];
-    const graded = gradeMove({ before: input, afterEvalCp, candidates });
+    const graded = gradeMove({ before: input, afterEvalCp: afterEval, candidates });
 
     const wasNarrowWin = isNarrow(candidates);
     // Thrown = the position was a narrow win and the move gave the win away.
-    // `-afterEvalCp` converts the opponent's view back to the mover's.
-    const stillWinning = -afterEvalCp >= WIN_THRESHOLD_CP;
+    // `-afterEval` converts the opponent's view back to the mover's.
+    const stillWinning = -afterEval >= WIN_THRESHOLD_CP;
     const threwNarrowWin = wasNarrowWin && !stillWinning;
 
     positions.push({ ply: position.ply, input, graded, wasNarrowWin, threwNarrowWin });
@@ -161,10 +161,17 @@ export async function reviewGame(
    */
   onProgress?: (done: number, total: number) => void,
 ): Promise<ReviewedGame> {
-  const analyses: Array<Candidate[] | null> = game.positions.map(() => null);
-  for (let i = 0; i < game.positions.length; i += 1) {
-    analyses[i] = await analyser.analyse(game.positions[i].fen);
-    onProgress?.(i + 1, game.positions.length);
+  // States, not moves: the extra final entry is the position the last move
+  // produced, which grading that move needs (018 §7).
+  const stateFens = [
+    ...game.positions.map((position) => position.fen),
+    game.positions[game.positions.length - 1]?.fenAfter,
+  ].filter((fen): fen is string => fen !== undefined);
+
+  const analyses: Array<Candidate[] | null> = stateFens.map(() => null);
+  for (let i = 0; i < stateFens.length; i += 1) {
+    analyses[i] = await analyser.analyse(stateFens[i]);
+    onProgress?.(i + 1, stateFens.length);
   }
 
   const positions = assembleReview(game, playerIsWhite, analyses);

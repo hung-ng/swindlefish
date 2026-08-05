@@ -24,6 +24,42 @@ function fakeAnalyser(evals: number[]): Analyser {
   return { analyse: async () => candidates };
 }
 
+describe("the final move", () => {
+  it("grades a losing final move as costly, not cheap", () => {
+    // Plan 018 §7.1: `afterEvalCp = -input.evalCp` makes scoreAfter equal
+    // scoreBefore and the cost identically zero, so every game's last reviewed
+    // move was reported "cheap" whatever it was — including a losing blunder.
+    const game = parsePgn(PGN);
+    // One search per board state: three plies, so four states. The last entry is
+    // the position the final move produced, catastrophic for the side to move.
+    const analyses = [
+      [{ uci: "e2e4", evalCp: 20 }],
+      [{ uci: "e7e5", evalCp: 20 }],
+      [{ uci: "g1f3", evalCp: 20 }],
+      [{ uci: "b8c6", evalCp: 900 }],
+    ];
+    const positions = assembleReview(game, true, analyses);
+    const last = positions[positions.length - 1];
+    expect(last.ply).toBe(3);
+    expect(last.graded.cost).toBeGreaterThan(0);
+    expect(last.graded.label).not.toBe("cheap");
+  });
+
+  it("omits the final ply rather than grading it against a fabricated successor", () => {
+    // The honest intermediate state: with no search of the state the last move
+    // produced there is nothing to grade against, and `-input.evalCp` made the
+    // cost identically zero. Absent beats wrong (018 §7.1).
+    const game = parsePgn(PGN);
+    const analyses = [
+      [{ uci: "e2e4", evalCp: 20 }],
+      [{ uci: "e7e5", evalCp: 20 }],
+      [{ uci: "g1f3", evalCp: 20 }],
+    ];
+    const positions = assembleReview(game, true, analyses);
+    expect(positions.some((p) => p.ply === 3)).toBe(false);
+  });
+});
+
 describe("evaluation point of view", () => {
   // Plan 018 §7: a fixture with a known sign is the cheapest guard against
   // flipping every reading by one ply. +300 for White must read +300 when White
@@ -134,10 +170,13 @@ describe("reviewGame", () => {
     await reviewGame(game, true, fakeAnalyser([50]), (done, total) => {
       seen.push([done, total]);
     });
+    // One search per board *state*: three plies means four states, the last
+    // being the position the final move produced (018 §7).
     expect(seen).toEqual([
-      [1, 3],
-      [2, 3],
-      [3, 3],
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
     ]);
   });
 
@@ -155,7 +194,8 @@ describe("reviewGame", () => {
         return [];
       },
     });
-    expect(seen).toHaveLength(game.positions.length);
+    // Every state, including the one after the last move (018 §7).
+    expect(seen).toHaveLength(game.positions.length + 1);
     expect(new Set(seen).size).toBe(seen.length);
   });
 });
