@@ -20,7 +20,7 @@ import numpy as np
 from swindlefish.winprob.fit import FitResult, build_features, predict
 from swindlefish.winprob.model import DEFAULT_COEFFICIENTS_PATH
 
-OUT_PATH = Path("web/review/src/model/goldens.json")
+OUT_PATH = Path("web/shared/src/model/goldens.json")
 
 EVALS = [-10000, -1000, -450, -120, 0, 35, 120, 450, 1000, 10000]
 RATINGS = [900, 1300, 1600, 2100]
@@ -38,10 +38,19 @@ def main() -> None:
             for opp_rating in RATINGS:
                 for stm_clock in CLOCKS:
                     for opp_clock in CLOCKS:
-                        rows.append((eval_cp, stm_rating, opp_rating, stm_clock, opp_clock))
+                        # Mate only where the eval is a mate score. A mate flag on a
+                        # +35cp row is not a position that can exist, and pinning
+                        # nonsense would make the goldens harder to reason about.
+                        mate_flags = (False, True) if abs(eval_cp) == 10000 else (False,)
+                        for is_mate in mate_flags:
+                            rows.append(
+                                (eval_cp, stm_rating, opp_rating, stm_clock, opp_clock, is_mate)
+                            )
 
     arr = np.array(rows, dtype=np.float64)
-    features = build_features(arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4])
+    features = build_features(
+        arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5].astype(bool)
+    )
     scores = predict(features, coefficients, intercept)
 
     cases = [
@@ -51,6 +60,7 @@ def main() -> None:
             "oppRating": int(row[2]),
             "stmClock": float(row[3]),
             "oppClock": float(row[4]),
+            "isMate": bool(row[5]),
             "expected": float(score),
         }
         for row, score in zip(rows, scores, strict=True)

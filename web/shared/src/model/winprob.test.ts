@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import goldens from "./goldens.json";
-import { COEFFICIENTS, INTERCEPT } from "./coefficients";
+import { COEFFICIENTS, FEATURE_NAMES, INTERCEPT } from "./coefficients";
 import { buildFeatures } from "./features";
 import { practicalScore } from "./winprob";
 
@@ -12,8 +12,8 @@ describe("committed coefficients", () => {
 });
 
 describe("buildFeatures", () => {
-  it("returns the eight features in fit.py order", () => {
-    expect(buildFeatures(0, 1600, 1600, 300, 300)).toHaveLength(8);
+  it("returns the fourteen features in fit.py order", () => {
+    expect(buildFeatures(0, 1600, 1600, 300, 300)).toHaveLength(FEATURE_NAMES.length);
   });
 
   it("clamps eval to +/-1000cp so mate scores cannot dominate", () => {
@@ -38,6 +38,7 @@ describe("practicalScore against Python goldens", () => {
         oppRating: c.oppRating,
         stmClock: c.stmClock,
         oppClock: c.oppClock,
+        isMate: c.isMate,
       });
       expect(Math.abs(actual - c.expected)).toBeLessThan(1e-9);
     }

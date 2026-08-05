@@ -1,8 +1,31 @@
-import { COEFFICIENTS, buildFeatures, type PracticalInput } from "@swindlefish/shared";
+import {
+  COEFFICIENTS,
+  FEATURE_NAMES,
+  buildFeatures,
+  type PracticalInput,
+} from "@swindlefish/shared";
 
-/** Indices into FEATURE_NAMES that are not purely evaluation-driven. */
-const CLOCK_FEATURES = [1, 3, 5, 6];
-const RATING_FEATURES = [2, 4, 7];
+/**
+ * Which features are clock-driven and which are rating-driven, derived from
+ * `FEATURE_NAMES` rather than written as literal indices.
+ *
+ * These were hardcoded as `[1, 3, 5, 6]` and `[2, 4, 7]` against the original
+ * eight-feature vector, and adding features in ADR 018 silently left the new
+ * clock terms out of the totals — the shares stayed plausible while being wrong.
+ * Deriving them means a future refit cannot reintroduce that.
+ */
+const clockIndices: number[] = [];
+const ratingIndices: number[] = [];
+FEATURE_NAMES.forEach((name, index) => {
+  // Mate terms are neither: they carry the mate indicator, not a clock or rating
+  // reading, even though two of them are multiplied by a clock transform.
+  if (name.startsWith("mate")) return;
+  if (name.includes("clock") || name.includes("panic") || name.includes("scramble")) {
+    clockIndices.push(index);
+  } else if (name.includes("rating")) {
+    ratingIndices.push(index);
+  }
+});
 
 /** A driver must carry this share of the non-eval contribution to be named. */
 const DOMINANCE = 0.6;
@@ -31,13 +54,14 @@ export function divergenceReason(input: PracticalInput): string | null {
     input.oppRating,
     input.stmClock,
     input.oppClock,
+    input.isMate ?? false,
   );
 
   const magnitude = (indices: number[]): number =>
     indices.reduce((sum, index) => sum + Math.abs(features[index] * COEFFICIENTS[index]), 0);
 
-  const clock = magnitude(CLOCK_FEATURES);
-  const rating = magnitude(RATING_FEATURES);
+  const clock = magnitude(clockIndices);
+  const rating = magnitude(ratingIndices);
   const total = clock + rating;
 
   if (total < MIN_CONTRIBUTION) return null;

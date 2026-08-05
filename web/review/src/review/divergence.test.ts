@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FEATURE_NAMES } from "@swindlefish/shared";
 import { divergenceReason, formatClock } from "./divergence";
 
 const EVEN = {
@@ -32,22 +33,27 @@ describe("divergenceReason", () => {
     expect(reason).toBe("Ahead on time — 1:02 against 0:14.");
   });
 
+  // 320 points, not 240: the v2 refit moved `rating_diff` from -0.3455 to
+  // -0.3020, which raised the gap needed to clear MIN_CONTRIBUTION from 232 to
+  // 265 points. 240 sat inside that band and is no longer named. Using a gap
+  // clear of the boundary keeps this test about *which driver is named* rather
+  // than about where the threshold happens to fall.
   it("names the rating gap when it dominates and clocks are level", () => {
     const reason = divergenceReason({
       ...EVEN,
-      stmRating: 1360,
+      stmRating: 1280,
       oppRating: 1600,
     });
-    expect(reason).toBe("Rated 240 below your opponent.");
+    expect(reason).toBe("Rated 320 below your opponent.");
   });
 
   it("names a rating advantage the same way", () => {
     const reason = divergenceReason({
       ...EVEN,
-      stmRating: 1840,
+      stmRating: 1920,
       oppRating: 1600,
     });
-    expect(reason).toBe("Rated 240 above your opponent.");
+    expect(reason).toBe("Rated 320 above your opponent.");
   });
 
   it("returns null when two inputs contribute near-equally", () => {
@@ -64,5 +70,29 @@ describe("divergenceReason", () => {
   it("never mentions the evaluation, which the engine bar already shows", () => {
     const reason = divergenceReason({ ...EVEN, evalCp: 900 });
     expect(reason).toBeNull();
+  });
+});
+
+describe("driver classification", () => {
+  // The indices used to be literals ([1,3,5,6] / [2,4,7]) against the original
+  // eight-feature vector. Adding features in ADR 018 left the new clock terms out
+  // of the totals silently -- the shares stayed plausible while being wrong. These
+  // tests fail if a future refit adds a feature that nothing classifies.
+  it("classifies every non-eval, non-mate feature as clock or rating", () => {
+    const unclassified = FEATURE_NAMES.filter(
+      (name) =>
+        name !== "eval" &&
+        !name.startsWith("mate") &&
+        !(name.includes("clock") || name.includes("panic") || name.includes("scramble")) &&
+        !name.includes("rating"),
+    );
+    expect(unclassified).toEqual([]);
+  });
+
+  it("counts the scramble clock terms as clock drivers", () => {
+    // eval:scramble contains "eval" but is clock-driven; scramble_level is a pure
+    // clock level. Both must land on the clock side or time trouble is understated.
+    const reason = divergenceReason({ ...EVEN, evalCp: 300, stmClock: 4, oppClock: 240 });
+    expect(reason).toContain("Behind on time");
   });
 });

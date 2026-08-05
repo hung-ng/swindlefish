@@ -9,6 +9,8 @@ export interface PracticalInput {
   /** Seconds remaining. */
   stmClock: number;
   oppClock: number;
+  /** Set when the evaluation is a forced mate rather than a centipawn score. */
+  isMate?: boolean;
 }
 
 /** Numerically stable logistic: exp() never sees a large positive argument. */
@@ -31,6 +33,7 @@ export function practicalScore(input: PracticalInput): number {
     input.oppRating,
     input.stmClock,
     input.oppClock,
+    input.isMate ?? false,
   );
   let z = INTERCEPT;
   for (let i = 0; i < features.length; i += 1) {
