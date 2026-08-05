@@ -13,7 +13,13 @@ describe("parseInfoLine", () => {
   it("reads a centipawn line", () => {
     const line =
       "info depth 12 seldepth 15 multipv 3 score cp 145 nodes 12345 pv e2e4 e7e5 g1f3";
-    expect(parseInfoLine(line)).toEqual({ multipv: 3, depth: 12, evalCp: 145, uci: "e2e4" });
+    expect(parseInfoLine(line)).toEqual({
+      multipv: 3,
+      depth: 12,
+      evalCp: 145,
+      isMate: false,
+      uci: "e2e4",
+    });
   });
 
   it("reads a negative centipawn line", () => {
@@ -51,5 +57,28 @@ describe("parseInfoLine", () => {
     expect(parseInfoLine("bestmove e2e4 ponder e7e5")).toBeNull();
     expect(parseInfoLine("readyok")).toBeNull();
     expect(parseInfoLine("info string NNUE evaluation using nn-5af11540bbfe.nnue")).toBeNull();
+  });
+});
+
+describe("parseInfoLine mate reporting", () => {
+  // The score is collapsed to +/-MATE_CP for the curve's eval input, but whether it
+  // was a mate is separate information the win-probability model now needs: mate and
+  // a ten-pawn deficit clamp to the same eval and score differently (ADR 018).
+  it("flags mate scores as mate", () => {
+    const info = parseInfoLine("info depth 12 multipv 1 score mate 1 pv e2e4");
+    expect(info?.isMate).toBe(true);
+    expect(info?.evalCp).toBe(10000);
+  });
+
+  it("flags negative mate scores as mate", () => {
+    const info = parseInfoLine("info depth 12 multipv 1 score mate -2 pv e2e4");
+    expect(info?.isMate).toBe(true);
+    expect(info?.evalCp).toBe(-10000);
+  });
+
+  it("does not flag centipawn scores", () => {
+    const info = parseInfoLine("info depth 12 multipv 1 score cp -450 pv e2e4");
+    expect(info?.isMate).toBe(false);
+    expect(info?.evalCp).toBe(-450);
   });
 });

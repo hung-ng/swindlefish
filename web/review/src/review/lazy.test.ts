@@ -17,7 +17,7 @@ const PGN = `[Event "Rated blitz game"]
 1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:02:58] } 2. Nf3 { [%clk 0:02:55] } 2... Nc6 { [%clk 0:02:50] } 3. Bb5 { [%clk 0:02:45] } 1-0`;
 
 function candidates(evals: number[]): Candidate[] {
-  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, rank: index + 1 }));
+  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1 }));
 }
 
 describe("analysisOrder", () => {
@@ -110,7 +110,7 @@ describe("a failed search", () => {
       analyse: async () => {
         call += 1;
         if (call === 1) throw new Error("search failed");
-        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+        return [{ uci: "e2e4", evalCp: 10, isMate: false, rank: 1 }];
       },
     };
 
@@ -135,7 +135,7 @@ describe("a failed search", () => {
     const failing = {
       analyse: async (fen: string) => {
         if (fen === game.positions[0].fen) throw new Error("search failed");
-        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+        return [{ uci: "e2e4", evalCp: 10, isMate: false, rank: 1 }];
       },
     };
 
@@ -163,7 +163,7 @@ describe("opponent grading is free", () => {
     const probe = {
       analyse: async (fen: string, multipv?: number) => {
         calls.push({ fen, multipv });
-        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+        return [{ uci: "e2e4", evalCp: 10, isMate: false, rank: 1 }];
       },
     };
 
@@ -195,7 +195,7 @@ describe("final state coverage", () => {
     const probe = {
       analyse: async (fen: string) => {
         searched.push(fen);
-        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+        return [{ uci: "e2e4", evalCp: 10, isMate: false, rank: 1 }];
       },
     };
     await reviewGameLazily({
@@ -367,7 +367,7 @@ describe("reviewGameLazily with concurrency", () => {
       await new Promise((resolve) => setTimeout(resolve, delayFor(fen)));
       inFlight -= 1;
       // Encode the fen so a result landing in the wrong slot is detectable.
-      return [{ uci: fen.slice(0, 8), evalCp: fen.length, rank: 1 }];
+      return [{ uci: fen.slice(0, 8), evalCp: fen.length, isMate: false, rank: 1 }];
     };
     return { analyse, peak: () => peakInFlight };
   }

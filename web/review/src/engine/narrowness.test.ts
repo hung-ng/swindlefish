@@ -3,7 +3,7 @@ import type { Candidate } from "./stockfish";
 import { countWinPreserving, isNarrow, isWinning } from "./narrowness";
 
 function candidates(evals: number[]): Candidate[] {
-  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, rank: index + 1 }));
+  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1 }));
 }
 
 describe("isWinning", () => {

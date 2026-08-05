@@ -50,12 +50,21 @@ export function gradeMove(args: {
   before: PracticalInput;
   /** Engine eval after the move, side-to-move view (i.e. the opponent's). */
   afterEvalCp: number;
+  /**
+   * Whether the after-position is a forced mate. Negating the eval flips whose
+   * mate it is but not *whether* it is one, so this passes through unnegated.
+   */
+  afterIsMate?: boolean;
   candidates: Candidate[];
 }): GradedMove {
-  const { before, afterEvalCp, candidates } = args;
+  const { before, afterEvalCp, afterIsMate = false, candidates } = args;
 
   const scoreBefore = practicalScore(before);
-  const scoreAfter = practicalScore({ ...before, evalCp: -afterEvalCp });
+  const scoreAfter = practicalScore({
+    ...before,
+    evalCp: -afterEvalCp,
+    isMate: afterIsMate,
+  });
   const cost = Math.max(0, scoreBefore - scoreAfter);
   const label = labelFor(cost);
 

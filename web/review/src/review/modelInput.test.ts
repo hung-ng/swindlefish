@@ -21,7 +21,23 @@ describe("toModelInput", () => {
       oppRating: 1790,
       stmClock: 44,
       oppClock: 91,
+      isMate: false,
     });
+  });
+
+  it("flags a mate score, and only a mate score", () => {
+    const base = {
+      stmRating: 1500,
+      oppRating: 1500,
+      stmClock: 60,
+      oppClock: 60,
+      initialClock: 180,
+    };
+    expect(toModelInput({ ...base, evalCp: 10000 }).isMate).toBe(true);
+    expect(toModelInput({ ...base, evalCp: -10000 }).isMate).toBe(true);
+    // The clamp boundary is a centipawn score, not a mate, and must not be flagged.
+    expect(toModelInput({ ...base, evalCp: 1000 }).isMate).toBe(false);
+    expect(toModelInput({ ...base, evalCp: -9999 }).isMate).toBe(false);
   });
 
   it("supplies the model's own fallbacks for unknown values", () => {

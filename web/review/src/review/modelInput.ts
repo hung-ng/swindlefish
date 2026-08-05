@@ -1,3 +1,4 @@
+import { MATE_CP } from "../engine/uci";
 import type { PracticalInput } from "@swindlefish/shared";
 
 /**
@@ -36,5 +37,10 @@ export function toModelInput(source: SourceInput): PracticalInput {
     oppRating: source.oppRating ?? MODEL_FALLBACK_RATING,
     stmClock: source.stmClock ?? clockFallback,
     oppClock: source.oppClock ?? clockFallback,
+    // Both sources collapse a forced mate to exactly +/-10000 before it reaches
+    // here (the engine in `uci.ts`, the PGN's `#` scores in `pgn.ts`), and no
+    // centipawn score ever lands on that value. Deriving it in the one place that
+    // builds a model input means every caller carries the flag (ADR 018).
+    isMate: Math.abs(source.evalCp) === MATE_CP,
   };
 }

@@ -13,6 +13,14 @@ export interface ParsedInfo {
   multipv: number;
   depth: number;
   evalCp: number;
+  /**
+   * Whether the score was a forced mate rather than a centipawn evaluation.
+   *
+   * `evalCp` collapses mate to +/-MATE_CP, which clamps to the same model input as
+   * a ten-pawn deficit — but the two score differently (ADR 018), so the curve
+   * needs the distinction preserved alongside the scalar.
+   */
+  isMate: boolean;
   /** First move of the principal variation. */
   uci: string;
 }
@@ -47,6 +55,7 @@ export function parseInfoLine(line: string): ParsedInfo | null {
     multipv: multipvMatch ? Number(multipvMatch[1]) : 1,
     depth: depthMatch ? Number(depthMatch[1]) : 0,
     evalCp,
+    isMate: mateMatch !== null,
     uci: pvMatch[1],
   };
 }

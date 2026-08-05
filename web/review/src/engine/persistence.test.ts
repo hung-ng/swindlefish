@@ -5,7 +5,7 @@ import { readThrough } from "./stockfish";
 import type { Candidate } from "./stockfish";
 
 const FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
-const result: Candidate[] = [{ uci: "e7e5", evalCp: 18, rank: 1 }];
+const result: Candidate[] = [{ uci: "e7e5", evalCp: 18, isMate: false, rank: 1 }];
 
 /** Counts how many times a search actually ran. */
 function countingSearch(value: Candidate[] = result) {

@@ -4,8 +4,10 @@ import { MULTI_PV, SEARCH_DEPTH, parseInfoLine } from "./uci";
 
 export interface Candidate {
   uci: string;
-  /** Side-to-move view, centipawns. */
+  /** Side-to-move view, centipawns. Mate is collapsed to +/-MATE_CP. */
   evalCp: number;
+  /** Whether `evalCp` came from a mate score rather than a centipawn one. */
+  isMate: boolean;
   /** 1 = engine's first choice. */
   rank: number;
 }
@@ -124,7 +126,10 @@ export class Engine {
         this.currentMultiPv = multipv;
       }
       return new Promise<Candidate[]>((resolve) => {
-        const best = new Map<number, { evalCp: number; uci: string; depth: number }>();
+        const best = new Map<
+          number,
+          { evalCp: number; isMate: boolean; uci: string; depth: number }
+        >();
 
         const onMessage = (event: MessageEvent) => {
           const line = String(event.data);
@@ -134,6 +139,7 @@ export class Engine {
             if (!existing || info.depth >= existing.depth) {
               best.set(info.multipv, {
                 evalCp: info.evalCp,
+                isMate: info.isMate,
                 uci: info.uci,
                 depth: info.depth,
               });
@@ -144,7 +150,12 @@ export class Engine {
             this.worker.removeEventListener("message", onMessage);
             const candidates = [...best.entries()]
               .sort((a, b) => a[0] - b[0])
-              .map(([rank, entry]) => ({ uci: entry.uci, evalCp: entry.evalCp, rank }));
+              .map(([rank, entry]) => ({
+                uci: entry.uci,
+                evalCp: entry.evalCp,
+                isMate: entry.isMate,
+                rank,
+              }));
             resolve(candidates);
           }
         };

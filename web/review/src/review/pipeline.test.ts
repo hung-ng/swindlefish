@@ -16,10 +16,7 @@ const PGN = `[Event "Rated blitz game"]
 
 /** Returns a fixed candidate list for every position. */
 function fakeAnalyser(evals: number[]): Analyser {
-  const candidates: Candidate[] = evals.map((evalCp, index) => ({
-    uci: `m${index}`,
-    evalCp,
-    rank: index + 1,
+  const candidates: Candidate[] = evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1,
   }));
   return { analyse: async () => candidates };
 }
@@ -27,10 +24,10 @@ function fakeAnalyser(evals: number[]): Analyser {
 describe("grading both sides", () => {
   const game = parsePgn(PGN);
   const analyses = [
-    [{ uci: "e2e4", evalCp: 20, rank: 1 }],
-    [{ uci: "e7e5", evalCp: 15, rank: 1 }],
-    [{ uci: "g1f3", evalCp: 25, rank: 1 }],
-    [{ uci: "b8c6", evalCp: 30, rank: 1 }],
+    [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
+    [{ uci: "e7e5", evalCp: 15, isMate: false, rank: 1 }],
+    [{ uci: "g1f3", evalCp: 25, isMate: false, rank: 1 }],
+    [{ uci: "b8c6", evalCp: 30, isMate: false, rank: 1 }],
   ];
 
   it("grades the opponent's moves for cost and label", () => {
@@ -76,10 +73,10 @@ describe("the final move", () => {
     // One search per board state: three plies, so four states. The last entry is
     // the position the final move produced, catastrophic for the side to move.
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20, rank: 1 }],
-      [{ uci: "e7e5", evalCp: 20, rank: 1 }],
-      [{ uci: "g1f3", evalCp: 20, rank: 1 }],
-      [{ uci: "b8c6", evalCp: 900, rank: 1 }],
+      [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "g1f3", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "b8c6", evalCp: 900, isMate: false, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     const last = positions[positions.length - 1];
@@ -94,9 +91,9 @@ describe("the final move", () => {
     // cost identically zero. Absent beats wrong (018 §7.1).
     const game = parsePgn(PGN);
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20, rank: 1 }],
-      [{ uci: "e7e5", evalCp: 20, rank: 1 }],
-      [{ uci: "g1f3", evalCp: 20, rank: 1 }],
+      [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "g1f3", evalCp: 20, isMate: false, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     expect(positions.some((p) => p.ply === 3)).toBe(false);
@@ -296,7 +293,7 @@ describe("assembleReview seeding from Lichess evals", () => {
 
   it("prefers the engine search over the seeded eval once it arrives", () => {
     const game = parsePgn(EVAL_PGN);
-    const searched: Candidate[] = [{ uci: "e2e4", evalCp: 640, rank: 1 }];
+    const searched: Candidate[] = [{ uci: "e2e4", evalCp: 640, isMate: false, rank: 1 }];
     const positions = assembleReview(game, true, [searched, null, null]);
     expect(positions[0].input.evalCp).toBe(640);
     expect(positions[0].graded.k).not.toBeNull();

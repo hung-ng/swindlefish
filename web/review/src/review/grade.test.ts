@@ -11,7 +11,7 @@ const before = {
 };
 
 function candidates(evals: number[]): Candidate[] {
-  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, rank: index + 1 }));
+  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1 }));
 }
 
 const wide = candidates([400, 390, 380, 370, 360]);

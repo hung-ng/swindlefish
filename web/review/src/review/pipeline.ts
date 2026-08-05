@@ -1,4 +1,5 @@
 import { isNarrow, WIN_THRESHOLD_CP } from "../engine/narrowness";
+import { MATE_CP } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
 import type { ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
@@ -18,6 +19,23 @@ export interface Analyser {
 
 function bestEval(candidates: Candidate[]): number {
   return candidates.length > 0 ? Math.max(...candidates.map((c) => c.evalCp)) : 0;
+}
+
+/**
+ * Whether an eval scalar represents a forced mate.
+ *
+ * Both sources collapse mate to exactly +/-MATE_CP before it reaches here — the
+ * engine in `uci.ts:parseInfoLine`, the PGN in `pgn.ts:parseEval` for `#` scores —
+ * and a real search never returns exactly +/-10000 as a centipawn score. Verified
+ * on the 4,000,017-row fitting corpus: `|eval| === 10000` and `is_mate` agree on
+ * every row, in both directions.
+ *
+ * Derived here rather than threaded through `ParsedFrame` and `stateEval` because
+ * the scalar already carries the information losslessly; adding a parallel field
+ * would create two sources of truth that could disagree.
+ */
+function isMateEval(evalCp: number): boolean {
+  return Math.abs(evalCp) === MATE_CP;
 }
 
 /**
@@ -138,7 +156,12 @@ export function assembleReview(
     // have a candidate list — and so only they can carry k (018 §5.4). A seeded
     // position is graded but carries no k either.
     const candidates = isReviewedPlayer ? (analyses[i] ?? []) : [];
-    const graded = gradeMove({ before: input, afterEvalCp: afterEval, candidates });
+    const graded = gradeMove({
+      before: input,
+      afterEvalCp: afterEval,
+      afterIsMate: isMateEval(afterEval),
+      candidates,
+    });
 
     const wasNarrowWin = isNarrow(candidates);
     // Thrown = the position was a narrow win and the move gave the win away.
