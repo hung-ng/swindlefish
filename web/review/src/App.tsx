@@ -1,10 +1,6 @@
-import { Board, practicalScore } from "@swindlefish/shared";
 import { estimateSeconds, formatEstimate } from "./engine/estimate";
 import { defaultPoolPlan } from "./engine/stockfish";
-import { AccountReport } from "./components/AccountReport";
-import { DivergenceBar } from "./components/DivergenceBar";
-import { GameReport } from "./components/GameReport";
-import { MoveList } from "./components/MoveList";
+import { ReviewWorkspace } from "./components/ReviewWorkspace";
 import { useReview } from "./useReview";
 
 export { playerSide } from "./playerSide";
@@ -20,8 +16,6 @@ export function App() {
     games,
     reviewed,
     current,
-    selectedPly,
-    setSelectedPly,
     progress,
     report,
     isComplete,
@@ -34,9 +28,26 @@ export function App() {
   // actually doing the work rather than a fixed worst case.
   const poolPlan = defaultPoolPlan();
 
-  const selected = reviewed?.positions.find((position) => position.ply === selectedPly) ?? null;
-  const currentPosition =
-    current?.positions.find((position) => position.ply === selectedPly) ?? null;
+  // Once a game is picked the masthead and import form collapse into the
+  // toolbar, which is what frees the vertical space the board needs (018 §4.1).
+  //
+  // `setSite(site)` is the existing invalidation path: 018 §5.3 requires that any
+  // path changing source, account, or game invalidate reviewed state the way
+  // `setSite` does, and reusing it rather than writing a new reset guarantees it.
+  if (current && (phase === "reviewing" || phase === "done")) {
+    return (
+      <ReviewWorkspace
+        game={current}
+        reviewed={reviewed}
+        report={report}
+        orientation={orientation}
+        isComplete={isComplete}
+        progress={progress}
+        site={site}
+        onBack={() => setSite(site)}
+      />
+    );
+  }
 
   return (
     <main className="app">
@@ -105,52 +116,11 @@ export function App() {
         </ul>
       ) : null}
 
-      {phase === "reviewing" ? (
-        <p className="status">
-          {site === "lichess"
-            ? "Grades below come from Lichess's own evaluations. Refining them"
-            : "Searching every position, your own moves first. Analysing"}{" "}
-          at depth 12 with twenty candidates
-          {progress ? ` — ${progress.done} of ${progress.total}` : ""}
-          {site === "lichess"
-            ? ", starting from the move you are looking at."
-            : "; moves appear as each pair completes."}
-        </p>
-      ) : null}
-
-      {reviewed && report ? (
-        <div className="review">
-          <div className="board-column">
-            {currentPosition ? (
-              <Board fen={currentPosition.fen} orientation={orientation} />
-            ) : null}
-            {selected ? (
-              <DivergenceBar
-                input={selected.input}
-                practical={practicalScore(selected.input)}
-              />
-            ) : null}
-          </div>
-          <div className="side-column">
-            {isComplete ? (
-              <>
-                <AccountReport report={report} />
-                <GameReport game={reviewed} />
-              </>
-            ) : (
-              <p className="method-note">
-                Clock Tax and the game summary cover the whole game, so they appear
-                once every move has been graded.
-              </p>
-            )}
-            <MoveList
-              positions={reviewed.positions}
-              selectedPly={selectedPly}
-              onSelect={setSelectedPly}
-            />
-          </div>
-        </div>
-      ) : null}
+      {/*
+        Analysis progress is reported by the workspace's own toolbar now: once a
+        game is picked this component has already returned above, so a status
+        line here would be unreachable.
+      */}
     </main>
   );
 }

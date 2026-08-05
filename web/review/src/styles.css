@@ -549,3 +549,177 @@
   color: inherit;
   cursor: pointer;
 }
+
+/*
+ * The fixed desktop workspace (018 §4). The page does not scroll; the board
+ * column is sized from what the toolbar and transport leave behind, and the move
+ * table is the only routine scrolling region.
+ */
+.review-workspace {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  grid-template-areas:
+    "toolbar toolbar"
+    "board rail";
+  height: 100dvh;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.game-toolbar {
+  grid-area: toolbar;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  /* Must not change height as analysis progresses (018 §4.1). */
+  height: 48px;
+  flex: 0 0 48px;
+}
+
+.toolbar-action {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  background: none;
+  border: 1px solid var(--edge, #3a4234);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.toolbar-matchup {
+  margin-right: auto;
+}
+
+.workspace-board {
+  grid-area: board;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+.board-and-rail {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+}
+
+/* The board takes its size from the height left over, and stays square. */
+.board-pane {
+  height: 100%;
+  aspect-ratio: 1;
+  min-height: 0;
+}
+
+.board-pane .board {
+  width: 100%;
+  height: 100%;
+}
+
+.review-rail {
+  grid-area: rail;
+}
+
+/*
+ * Below the desktop breakpoint the layout stacks and the page may scroll:
+ * preserving a legible board and usable touch targets matters more than forcing
+ * desktop density onto a narrow screen (018 §9). The board and transport stay
+ * one unit, with the rail after them.
+ */
+@media (max-width: 1279px) {
+  .review-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "toolbar"
+      "board"
+      "rail";
+    grid-template-rows: auto auto auto;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .board-pane {
+    height: auto;
+    width: min(100%, 70vh);
+  }
+}
+
+.move-table-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.move-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.move-number {
+  width: 2.5rem;
+  text-align: right;
+  padding-right: 0.5rem;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-cell {
+  padding: 0;
+}
+
+.move-cell-button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The reviewed player's own moves carry the weight; the opponent's are context. */
+.move-cell-button.is-opponent {
+  opacity: 0.7;
+}
+
+.move-cell-button.is-selected {
+  background: var(--selected, #3a4234);
+  outline: 2px solid var(--selected-edge, #8fa07c);
+  outline-offset: -2px;
+}
+
+.move-pending {
+  font-size: 0.75rem;
+  opacity: 0.5;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
