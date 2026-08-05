@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  MODEL_FALLBACK_CLOCK,
+  MODEL_FALLBACK_RATING,
+  toModelInput,
+} from "./modelInput";
+
+describe("toModelInput", () => {
+  it("passes known values through untouched", () => {
+    const input = toModelInput({
+      evalCp: 120,
+      stmRating: 1820,
+      oppRating: 1790,
+      stmClock: 44,
+      oppClock: 91,
+      initialClock: 180,
+    });
+    expect(input).toEqual({
+      evalCp: 120,
+      stmRating: 1820,
+      oppRating: 1790,
+      stmClock: 44,
+      oppClock: 91,
+    });
+  });
+
+  it("supplies the model's own fallbacks for unknown values", () => {
+    // Plan 018 §7.1: calculation still needs numbers, so the fallbacks survive —
+    // but they live here, not in the parser, so the view can still tell that the
+    // source said nothing.
+    const input = toModelInput({
+      evalCp: 0,
+      stmRating: null,
+      oppRating: null,
+      stmClock: null,
+      oppClock: null,
+      initialClock: null,
+    });
+    expect(input.stmRating).toBe(MODEL_FALLBACK_RATING);
+    expect(input.oppRating).toBe(MODEL_FALLBACK_RATING);
+    expect(input.stmClock).toBe(MODEL_FALLBACK_CLOCK);
+    expect(input.oppClock).toBe(MODEL_FALLBACK_CLOCK);
+  });
+
+  it("prefers the game's own starting clock over the flat fallback", () => {
+    // This preserves `pipeline.ts`'s existing `?? game.initialClock` precedence.
+    // A bullet game with a missing tag must not be scored as if it were 3+0.
+    const input = toModelInput({
+      evalCp: 0,
+      stmRating: 1800,
+      oppRating: 1800,
+      stmClock: null,
+      oppClock: null,
+      initialClock: 60,
+    });
+    expect(input.stmClock).toBe(60);
+    expect(input.oppClock).toBe(60);
+  });
+
+  it("falls back per field, not all or nothing", () => {
+    const input = toModelInput({
+      evalCp: 0,
+      stmRating: 2100,
+      oppRating: null,
+      stmClock: 12,
+      oppClock: null,
+      initialClock: null,
+    });
+    expect(input.stmRating).toBe(2100);
+    expect(input.oppRating).toBe(MODEL_FALLBACK_RATING);
+    expect(input.stmClock).toBe(12);
+    expect(input.oppClock).toBe(MODEL_FALLBACK_CLOCK);
+  });
+});

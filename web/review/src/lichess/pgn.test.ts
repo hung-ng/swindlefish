@@ -94,6 +94,37 @@ describe("parsePgn", () => {
   });
 });
 
+const NO_HEADERS_PGN = `[Event "Casual game"]
+[Site "https://lichess.org/nohdr123"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "-"]
+
+1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:02:58] } 1-0`;
+
+describe("nullable source metadata", () => {
+  it("reports missing ratings as null rather than inventing 1500", () => {
+    // Plan 018 §4.2: the interface must not expose fabricated ratings. A game
+    // with no Elo header has to stay distinguishable from a real 1500 game.
+    const game = parsePgn(NO_HEADERS_PGN);
+    expect(game.whiteRating).toBeNull();
+    expect(game.blackRating).toBeNull();
+  });
+
+  it("reports an unparseable TimeControl as a null clock", () => {
+    const game = parsePgn(NO_HEADERS_PGN);
+    expect(game.initialClock).toBeNull();
+  });
+
+  it("still reads ratings and clocks when the headers are present", () => {
+    const game = parsePgn(PGN);
+    expect(game.whiteRating).toBe(1523);
+    expect(game.blackRating).toBe(1488);
+    expect(game.initialClock).toBe(180);
+  });
+});
+
 // Captured from https://lichess.org/game/export/q7ZvsdUF — a real export, trimmed
 // to its first moves. White berserked: the TimeControl header says 300s, but white
 // actually started on 150s. Taken verbatim so the format is not idealised.

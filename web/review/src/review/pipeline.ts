@@ -2,6 +2,7 @@ import { isNarrow, WIN_THRESHOLD_CP } from "../engine/narrowness";
 import type { Candidate } from "../engine/stockfish";
 import type { ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
+import { toModelInput } from "./modelInput";
 import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
 /**
@@ -94,13 +95,17 @@ export function assembleReview(
     const stmClock = playerIsWhite ? position.whiteClock : position.blackClock;
     const oppClock = playerIsWhite ? position.blackClock : position.whiteClock;
 
-    const input = {
+    // The adapter owns the fallbacks that `pgn.ts` used to bake in (018 §7.1),
+    // including the existing `?? game.initialClock` precedence for a ply whose
+    // clock the source never published.
+    const input = toModelInput({
       evalCp,
       stmRating: playerIsWhite ? game.whiteRating : game.blackRating,
       oppRating: playerIsWhite ? game.blackRating : game.whiteRating,
-      stmClock: stmClock ?? game.initialClock,
-      oppClock: oppClock ?? game.initialClock,
-    };
+      stmClock,
+      oppClock,
+      initialClock: game.initialClock,
+    });
 
     // The next position's evaluation is the opponent's view after our move.
     const afterEvalCp = afterEval ?? -input.evalCp;

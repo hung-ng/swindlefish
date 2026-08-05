@@ -10,10 +10,17 @@ export interface AccountReport {
   worstGameId: string | null;
 }
 
-/** Clock Tax for one game, against its own starting clock. */
+/**
+ * Clock Tax for one game, against its own starting clock.
+ *
+ * A game with no known starting clock has no honest reference to tax against, so
+ * it contributes zero rather than being measured against a fabricated 180s.
+ */
 export function gameClockTax(game: ReviewedGame): number {
+  if (game.initialClock === null) return 0;
+  const reference = game.initialClock;
   return game.positions.reduce(
-    (sum, p) => sum + positionClockTax(p.input, game.initialClock),
+    (sum, p) => sum + positionClockTax(p.input, reference),
     0,
   );
 }

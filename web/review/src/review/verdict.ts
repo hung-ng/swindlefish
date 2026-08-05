@@ -11,8 +11,12 @@ export interface ReviewedPosition {
 
 export interface ReviewedGame {
   id: string;
-  /** Seconds on the clock at move one — the Clock Tax reference. */
-  initialClock: number;
+  /**
+   * Seconds on the clock at move one — the Clock Tax reference. Null when the
+   * source published no usable TimeControl (018 §7.1); `gameClockTax` reports
+   * zero rather than taxing against an invented reference.
+   */
+  initialClock: number | null;
   result: "win" | "loss" | "draw";
   positions: ReviewedPosition[];
 }

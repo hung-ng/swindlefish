@@ -19,11 +19,17 @@ export interface ParsedGame {
   id: string;
   white: string;
   black: string;
-  whiteRating: number;
-  blackRating: number;
-  timeControl: string;
-  /** Seconds on each clock at move one. */
-  initialClock: number;
+  /** Null when the PGN carried no Elo header. Never a fabricated default. */
+  whiteRating: number | null;
+  blackRating: number | null;
+  /** Null when the PGN carried no TimeControl header. */
+  timeControl: string | null;
+  /**
+   * Seconds on each clock at move one, or null when TimeControl was absent or
+   * unparseable. Plan 018 §4.2 forbids showing a fallback as if it were real;
+   * `toModelInput` supplies the model's own fallback instead.
+   */
+  initialClock: number | null;
   result: string;
   positions: GamePosition[];
 }
@@ -64,11 +70,21 @@ function clockToSeconds(text: string): number {
 
 /**
  * Lichess writes "180+2" for 3+2, and "-" for correspondence.
- * Falls back to 180s so a missing header cannot produce NaN clocks downstream.
+ *
+ * Returns null rather than 180 for an unparseable value: plan 018 §4.2 requires
+ * that an unknown clock stay distinguishable from a real 3+0 game all the way to
+ * the view. The model's fallback now lives in `toModelInput`.
  */
-function initialClockFrom(timeControl: string): number {
+function initialClockFrom(timeControl: string): number | null {
   const base = Number(timeControl.split("+")[0]);
-  return Number.isFinite(base) && base > 0 ? base : 180;
+  return Number.isFinite(base) && base > 0 ? base : null;
+}
+
+/** A numeric header, or null when absent or non-numeric. */
+function numericHeader(value: string | undefined): number | null {
+  if (value === undefined) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
@@ -126,12 +142,23 @@ export function parsePgn(pgn: string): ParsedGame {
    * from a berserk by size alone, and seeding the running clock from it would
    * report a future reading at earlier plies.
    */
-  const whiteStart = headers.WhiteBerserk === "true" ? declaredClock / 2 : declaredClock;
-  const blackStart = headers.BlackBerserk === "true" ? declaredClock / 2 : declaredClock;
-  const initialClock = Math.max(whiteStart, blackStart);
+  const whiteStart =
+    declaredClock === null
+      ? null
+      : headers.WhiteBerserk === "true"
+        ? declaredClock / 2
+        : declaredClock;
+  const blackStart =
+    declaredClock === null
+      ? null
+      : headers.BlackBerserk === "true"
+        ? declaredClock / 2
+        : declaredClock;
+  const initialClock =
+    whiteStart === null || blackStart === null ? null : Math.max(whiteStart, blackStart);
 
-  let whiteClock = whiteStart;
-  let blackClock = blackStart;
+  let whiteClock: number | null = whiteStart;
+  let blackClock: number | null = blackStart;
 
   const positions: GamePosition[] = history.map((move, index) => {
     const comment = comments[index] ?? "";
@@ -162,9 +189,9 @@ export function parsePgn(pgn: string): ParsedGame {
     id: gameIdFrom(headers),
     white: headers.White ?? "?",
     black: headers.Black ?? "?",
-    whiteRating: Number(headers.WhiteElo ?? 1500),
-    blackRating: Number(headers.BlackElo ?? 1500),
-    timeControl: headers.TimeControl ?? "",
+    whiteRating: numericHeader(headers.WhiteElo),
+    blackRating: numericHeader(headers.BlackElo),
+    timeControl: headers.TimeControl ?? null,
     initialClock,
     result: headers.Result ?? "*",
     positions,

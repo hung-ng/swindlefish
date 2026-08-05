@@ -1,0 +1,40 @@
+import type { PracticalInput } from "@swindlefish/shared";
+
+/**
+ * The values the fitted curve is evaluated with when the source told us nothing.
+ *
+ * These used to live in `pgn.ts`, which made a game with no Elo header
+ * indistinguishable downstream from a real 1500 game (plan 018 §7.1). The parser
+ * now emits null and the substitution happens here, at the model boundary — so
+ * calculation still has numbers to work with while the view can say "Unknown".
+ */
+export const MODEL_FALLBACK_RATING = 1500;
+export const MODEL_FALLBACK_CLOCK = 180;
+
+export interface SourceInput {
+  evalCp: number;
+  stmRating: number | null;
+  oppRating: number | null;
+  stmClock: number | null;
+  oppClock: number | null;
+  /** The game's own starting clock, preferred over the flat fallback. */
+  initialClock: number | null;
+}
+
+/**
+ * Fill unknown source values with the model's fallbacks, field by field.
+ *
+ * Clocks fall back to the game's own starting time before the flat 180s — the
+ * precedence `pipeline.ts` already had as `stmClock ?? game.initialClock`. A
+ * bullet game with one missing tag must not be scored as if it were 3+0.
+ */
+export function toModelInput(source: SourceInput): PracticalInput {
+  const clockFallback = source.initialClock ?? MODEL_FALLBACK_CLOCK;
+  return {
+    evalCp: source.evalCp,
+    stmRating: source.stmRating ?? MODEL_FALLBACK_RATING,
+    oppRating: source.oppRating ?? MODEL_FALLBACK_RATING,
+    stmClock: source.stmClock ?? clockFallback,
+    oppClock: source.oppClock ?? clockFallback,
+  };
+}
