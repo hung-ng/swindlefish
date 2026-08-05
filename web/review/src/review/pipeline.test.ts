@@ -54,7 +54,10 @@ describe("reviewGame", () => {
     const game = parsePgn(PGN);
     const reviewed = await reviewGame(game, true, fakeAnalyser([50]));
     const last = reviewed.positions[reviewed.positions.length - 1];
-    expect(last.input.stmClock).toBe(4);
+    // 018 §7.1: white reached ply 3 with the 180s that ply 1's tag left them and
+    // spent the game down to 0:00:04 *playing* it. The reading that belongs in
+    // the model is what they had while choosing, not what they had after.
+    expect(last.input.stmClock).toBe(180);
     expect(last.input.stmRating).toBe(1500);
   });
 

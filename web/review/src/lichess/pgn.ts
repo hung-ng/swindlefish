@@ -5,13 +5,22 @@ export interface GamePosition {
   ply: number;
   /** FEN *before* the move is played. */
   fen: string;
+  /** FEN *after* the move is played — the state the move produced. */
+  fenAfter: string;
   san: string;
   uci: string;
   stmIsWhite: boolean;
-  /** Seconds remaining, side-specific. Carried forward from the last known tag. */
+  /**
+   * Seconds remaining *before* the move, side-specific, carried forward from the
+   * last known tag. The mover's own reading here is what they had while
+   * choosing — see `whiteClockAfter` for the post-move value.
+   */
   whiteClock: number | null;
   blackClock: number | null;
-  /** Lichess's own eval, side-to-move view, if the PGN carried one. */
+  /** Seconds remaining *after* the move. The `%clk` tag's own reading. */
+  whiteClockAfter: number | null;
+  blackClockAfter: number | null;
+  /** Lichess's own eval, White's point of view, attached to `fenAfter`. */
   lichessEvalCp: number | null;
 }
 
@@ -164,6 +173,12 @@ export function parsePgn(pgn: string): ParsedGame {
     const comment = comments[index] ?? "";
     const stmIsWhite = move.color === "w";
 
+    // Captured before the tag is applied. A `%clk` written after the SAN move
+    // reports the state the move produced, so reading it into the frame first
+    // would hand the mover a clock they did not yet have (018 §7.1).
+    const whiteBefore = whiteClock;
+    const blackBefore = blackClock;
+
     const clkMatch = /\[%clk\s+([\d:.]+)\]/.exec(comment);
     if (clkMatch) {
       const seconds = clockToSeconds(clkMatch[1]);
@@ -176,11 +191,14 @@ export function parsePgn(pgn: string): ParsedGame {
     return {
       ply: index + 1,
       fen: move.before,
+      fenAfter: move.after,
       san: move.san,
       uci: `${move.from}${move.to}${move.promotion ?? ""}`,
       stmIsWhite,
-      whiteClock,
-      blackClock,
+      whiteClock: whiteBefore,
+      blackClock: blackBefore,
+      whiteClockAfter: whiteClock,
+      blackClockAfter: blackClock,
       lichessEvalCp: evalMatch ? parseEval(evalMatch[1]) : null,
     };
   });

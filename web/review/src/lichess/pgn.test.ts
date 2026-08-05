@@ -41,10 +41,15 @@ describe("parsePgn", () => {
 
   it("parses %clk tags into seconds and carries clocks forward", () => {
     const positions = parsePgn(PGN).positions;
-    // The clock tag after a move is the mover's remaining time.
+    // 018 §7.1: a %clk tag reports the state its move *produced*, so it lands on
+    // `*ClockAfter` and the frame's own clocks are the pre-move readings.
     expect(positions[0].whiteClock).toBe(180);
-    expect(positions[1].blackClock).toBe(178);
-    expect(positions[2].whiteClock).toBe(177);
+    expect(positions[0].whiteClockAfter).toBe(180);
+    expect(positions[1].blackClock).toBe(180);
+    expect(positions[1].blackClockAfter).toBe(178);
+    // Ply 3 is White again, now carrying what ply 1's tag left them.
+    expect(positions[2].whiteClock).toBe(180);
+    expect(positions[2].whiteClockAfter).toBe(177);
     // Black had not moved before ply 1, so black's clock is still the start value.
     expect(positions[0].blackClock).toBe(180);
   });
@@ -82,7 +87,8 @@ describe("parsePgn", () => {
 
   it("handles CRLF line endings, which Lichess actually serves", () => {
     const crlf = PGN.replace(/\n/g, "\r\n");
-    expect(parsePgn(crlf).positions[1].blackClock).toBe(178);
+    // The tag's own reading is the post-move one (018 §7.1).
+    expect(parsePgn(crlf).positions[1].blackClockAfter).toBe(178);
   });
 
   it("does not mistake a bracketed %clk tag for the end of the headers", () => {
@@ -91,6 +97,45 @@ describe("parsePgn", () => {
     // silently discards every clock and eval in the game.
     const positions = parsePgn(PGN).positions;
     expect(positions.some((p) => p.whiteClock !== 180 || p.blackClock !== 180)).toBe(true);
+  });
+});
+
+const THINK_PGN = `[Event "Rated blitz game"]
+[Site "https://lichess.org/think123"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteElo "1800"]
+[BlackElo "1800"]
+[TimeControl "180+0"]
+
+1. e4 { [%clk 0:02:50] } 1... e5 { [%clk 0:02:40] } 2. Nf3 { [%clk 0:02:30] } 1-0`;
+
+describe("clock alignment", () => {
+  // Plan 018 §7.1: the %clk tag follows the SAN move and describes the state
+  // *after* it. Pairing it with the pre-move FEN understated the mover's time by
+  // however long they thought — and that value is fed straight to practicalScore
+  // as stmClock, so it perturbed every cost, label, and Clock Tax figure.
+  it("gives the mover their pre-move clock, not their post-move clock", () => {
+    const game = parsePgn(THINK_PGN);
+    // White started on 180 and had 170 after 1. e4: the reading while choosing
+    // it was 180, not 170.
+    expect(game.positions[0].whiteClock).toBe(180);
+    expect(game.positions[0].whiteClockAfter).toBe(170);
+  });
+
+  it("carries the opponent's last known clock into the next frame", () => {
+    const game = parsePgn(THINK_PGN);
+    // At 2. Nf3 White has 170 left (spent on move 1) and Black has 160.
+    expect(game.positions[2].whiteClock).toBe(170);
+    expect(game.positions[2].blackClock).toBe(160);
+    expect(game.positions[2].whiteClockAfter).toBe(150);
+  });
+
+  it("stores both the before and after positions", () => {
+    const game = parsePgn(THINK_PGN);
+    expect(game.positions[0].fen).toContain(" w ");
+    expect(game.positions[0].fenAfter).toContain(" b ");
   });
 });
 

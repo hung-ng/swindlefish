@@ -51,9 +51,11 @@ describe("parsePgn on a real chess.com export", () => {
   });
 
   it("keeps decimal seconds", () => {
+    // The tag's own reading is the post-move clock (018 §7.1); the frame's
+    // `*Clock` is the pre-move value carried in from the previous tag.
     const last = game.positions[game.positions.length - 1];
-    expect(last.whiteClock).toBeCloseTo(172.4, 6);
-    expect(last.blackClock).toBeCloseTo(177, 6);
+    expect(last.whiteClockAfter).toBeCloseTo(172.4, 6);
+    expect(last.blackClock).toBeCloseTo(177.7, 6);
   });
 
   it("produces one position per ply with a legal FEN", () => {
