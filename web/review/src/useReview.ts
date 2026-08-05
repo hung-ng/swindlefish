@@ -6,6 +6,7 @@ import { EnginePool } from "./engine/stockfish";
 import { fetchRecentGames as fetchLichessGames } from "./lichess/api";
 import type { ParsedGame } from "./lichess/pgn";
 import { playerSide } from "./playerSide";
+import { isReviewComplete } from "./review/completion";
 import { reviewGameLazily } from "./review/lazy";
 import { accountReport } from "./review/report";
 import type { ReviewedGame } from "./review/verdict";
@@ -124,14 +125,14 @@ export function useReview() {
 
   const orientation = current ? (playerSide(current, username) ?? "white") : "white";
 
-  /** Whole-game figures are honest only once every player move has a grade. */
+  /**
+   * Whole-game figures are honest only once every reviewed-player move has a
+   * grade. `orientation` derives from `username`, so any path that changes
+   * source, account, or game must invalidate reviewed state the way `setSite`
+   * does — otherwise this can read stale (018 §5.3).
+   */
   const isComplete =
-    reviewed !== null &&
-    current !== null &&
-    reviewed.positions.length ===
-      current.positions.filter(
-        (position) => position.stmIsWhite === (orientation === "white"),
-      ).length;
+    current !== null && isReviewComplete(current, reviewed, orientation === "white");
 
   return {
     username,
