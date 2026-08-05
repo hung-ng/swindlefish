@@ -29,6 +29,9 @@ export default defineConfig({
           name: "dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx"],
+          // Testing Library's automatic per-test cleanup is keyed on `globals`;
+          // without it each `render` leaks into the next test's DOM.
+          globals: true,
           setupFiles: ["./src/testSetup.ts"],
         },
       },
