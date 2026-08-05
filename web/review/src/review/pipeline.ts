@@ -44,6 +44,24 @@ function bestEval(candidates: Candidate[]): number {
 export type Analyses = ReadonlyArray<Candidate[] | null>;
 
 /**
+ * The evaluation at a board *state*, in that state's side-to-move view.
+ *
+ * State `i` is the position after move `i`, which is the position move `i`'s
+ * `%eval` annotation describes (018 §7). State 0 is the initial position, which
+ * no annotation covers.
+ */
+export function stateEval(game: ParsedGame, state: number): number | null {
+  if (state === 0) return null;
+  const frame = game.positions[state - 1];
+  if (!frame || frame.lichessEvalCp === null) return null;
+  // Lichess writes from White's point of view. The side to move at this state is
+  // the *opposite* of the mover who produced it — using the mover's colour here
+  // flips the sign on every reading.
+  const whiteToMoveHere = !frame.stmIsWhite;
+  return whiteToMoveHere ? frame.lichessEvalCp : -frame.lichessEvalCp;
+}
+
+/**
  * Build the reviewable positions from however much analysis exists.
  *
  * Pure and synchronous — it can run after every completed search without
@@ -62,23 +80,21 @@ export function assembleReview(
   const positions: ReviewedPosition[] = [];
 
   /**
-   * Evaluation for a ply from the mover's point of view, preferring our own
-   * search and falling back to the eval Lichess shipped in the PGN.
+   * Evaluation at state `index`, mover's point of view, preferring our own search
+   * and falling back to the eval Lichess shipped in the PGN.
    *
-   * Plan 013 §6: Lichess evals "seed the bar instantly while WASM refines and
-   * adds multipv/narrowness". Most rated games carry `%eval` on every ply, so
-   * this is what makes the bar meaningful before a four-minute analysis
-   * finishes. The engine still supersedes it — and narrowness is never sourced
-   * from here, because a single eval cannot say how many moves held the win.
+   * Plan 013 §6: Lichess evals seed the bar instantly while WASM refines and adds
+   * multipv/narrowness. Narrowness is never sourced from here — a single eval
+   * cannot say how many moves held the win.
    */
   const evalAt = (index: number): number | null => {
     const searched = analyses[index];
     if (searched) return bestEval(searched);
-    const parsed = game.positions[index]?.lichessEvalCp;
-    if (parsed === null || parsed === undefined) return null;
-    // Lichess writes evals from White's point of view; the model wants the
-    // side to move.
-    return game.positions[index].stmIsWhite ? parsed : -parsed;
+    // `analyses[i]` is the search of `positions[i].fen`, the state *before* move
+    // `i+1` — which is state `i`. `stateEval` is indexed by state, so the two
+    // agree directly; the annotation it reads is the one on `positions[i - 1]`,
+    // the move that produced this state.
+    return stateEval(game, index);
   };
 
   for (let i = 0; i < game.positions.length; i += 1) {

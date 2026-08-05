@@ -150,8 +150,10 @@ describe("reviewGameLazily", () => {
         firstUpdate ??= { done, graded: review.positions.length };
       },
     });
-    // Zero searches, every one of white's moves already graded.
-    expect(firstUpdate).toEqual({ done: 0, graded: 3 });
+    // Zero searches, and white's moves already graded — every one except the
+    // first, which is played from the initial position and so has no `%eval`
+    // describing the state it moved from (018 §7).
+    expect(firstUpdate).toEqual({ done: 0, graded: 2 });
   });
 
   it("grades the position the user is looking at first", async () => {
