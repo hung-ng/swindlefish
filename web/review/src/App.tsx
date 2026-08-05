@@ -1,4 +1,6 @@
 import { Board, practicalScore } from "@swindlefish/shared";
+import { estimateSeconds, formatEstimate } from "./engine/estimate";
+import { defaultPoolPlan } from "./engine/stockfish";
 import { AccountReport } from "./components/AccountReport";
 import { DivergenceBar } from "./components/DivergenceBar";
 import { GameReport } from "./components/GameReport";
@@ -27,6 +29,10 @@ export function App() {
     loadGames,
     review,
   } = useReview();
+
+  // The same plan `EnginePool` will build, so the estimate reflects the machine
+  // actually doing the work rather than a fixed worst case.
+  const poolPlan = defaultPoolPlan();
 
   const selected = reviewed?.positions.find((position) => position.ply === selectedPly) ?? null;
   const currentPosition =
@@ -68,8 +74,9 @@ export function App() {
       {site === "chesscom" ? (
         <p className="method-note">
           chess.com does not publish evaluations, so every position has to be searched
-          here — expect a few minutes per game, with your own moves graded first.
-          Lichess games are graded instantly from the evals it ships.
+          here, with your own moves graded first — each game below shows what that
+          costs on this machine. Lichess games are graded instantly from the evals it
+          ships.
         </p>
       ) : null}
 
@@ -88,8 +95,8 @@ export function App() {
                 </span>
                 {site === "chesscom" ? (
                   <span className="game-cost num">
-                    {Math.round(game.positions.length / 2)} moves, ≈
-                    {Math.max(1, Math.round((game.positions.length * 4) / 60))} min
+                    {Math.round(game.positions.length / 2)} moves,{" "}
+                    {formatEstimate(estimateSeconds(game.positions.length, poolPlan))}
                   </span>
                 ) : null}
               </button>
