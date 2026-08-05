@@ -49,7 +49,10 @@ function percent(value: number): string {
  * what to play — the line ADR 017 draws and plan 013 §4 keeps.
  */
 export function gameVerdicts(game: ReviewedGame): string[] {
-  const { positions } = game;
+  // Reviewed-player rows only: the verdicts are about this player's game, and
+  // reading the opponent's practical scores into the same trajectory would
+  // interleave two different perspectives (018 §5.4).
+  const positions = game.positions.filter((p) => p.isReviewedPlayer);
   if (positions.length === 0) return [];
 
   const verdicts: string[] = [];

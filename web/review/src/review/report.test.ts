@@ -21,6 +21,71 @@ function game(id: string, positions: ReviewedPosition[]): ReviewedGame {
   return { id, initialClock: 180, result: "loss", positions };
 }
 
+/** A reviewed row with sensible defaults, overridable per test. */
+function reviewedRow(overrides: {
+  ply: number;
+  isReviewedPlayer: boolean;
+  stmClock?: number;
+  threwNarrowWin?: boolean;
+}): ReviewedPosition {
+  return {
+    ply: overrides.ply,
+    input: {
+      evalCp: 0,
+      stmRating: 1800,
+      oppRating: 1800,
+      stmClock: overrides.stmClock ?? 90,
+      oppClock: 90,
+    },
+    graded: {
+      cost: 0,
+      label: "cheap" as const,
+      k: null,
+      candidateCount: 0,
+      narrowNote: null,
+    },
+    moverIsWhite: overrides.isReviewedPlayer,
+    isReviewedPlayer: overrides.isReviewedPlayer,
+    wasNarrowWin: false,
+    threwNarrowWin: overrides.threwNarrowWin ?? false,
+  };
+}
+
+describe("opponent rows do not enter whole-game figures", () => {
+  it("computes Clock Tax from the reviewed player's moves only", () => {
+    // Plan 018 §5.4: opponent grades are context. Clock Tax is what the reviewed
+    // player's OWN clock cost them; taxing the opponent's clock into it would be
+    // meaningless.
+    const playerOnly = {
+      id: "g1",
+      initialClock: 180,
+      result: "loss" as const,
+      positions: [reviewedRow({ ply: 1, stmClock: 20, isReviewedPlayer: true })],
+    };
+    const withOpponent = {
+      ...playerOnly,
+      positions: [
+        ...playerOnly.positions,
+        reviewedRow({ ply: 2, stmClock: 5, isReviewedPlayer: false }),
+      ],
+    };
+    expect(gameClockTax(withOpponent)).toBe(gameClockTax(playerOnly));
+  });
+
+  it("counts thrown narrow wins from the reviewed player only", () => {
+    const g = {
+      id: "g1",
+      initialClock: 180,
+      result: "loss" as const,
+      positions: [
+        reviewedRow({ ply: 1, isReviewedPlayer: true, threwNarrowWin: true }),
+        reviewedRow({ ply: 2, isReviewedPlayer: false, threwNarrowWin: true }),
+      ],
+    };
+    expect(accountReport([g]).thrownNarrowWins).toBe(1);
+  });
+});
+
 describe("accountReport", () => {
   it("is empty for no games", () => {
     expect(accountReport([])).toEqual({
