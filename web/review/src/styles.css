@@ -452,3 +452,100 @@
   margin: 0;
   font-size: 0.75rem;
 }
+
+.review-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rail-tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex: 0 0 auto;
+}
+
+.rail-tab {
+  min-height: 44px;
+  padding: 0 1rem;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rail-tab.is-selected {
+  border-bottom-color: var(--selected-edge, #8fa07c);
+  font-weight: 600;
+}
+
+.rail-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.transport {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.transport-button {
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 1px solid var(--edge, #3a4234);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.transport-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.score-timeline {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 3rem;
+  flex: 0 0 auto;
+}
+
+.score-timeline .spark {
+  flex: 1;
+  min-width: 2px;
+  padding: 0;
+  background: var(--rail-practical, #d8dfd0);
+  border: 0;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.score-timeline .spark.is-selected {
+  opacity: 1;
+  background: var(--selected-edge, #8fa07c);
+}
+
+.notable-navigator {
+  display: flex;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.notable-navigator button {
+  min-height: 44px;
+  flex: 1;
+  background: none;
+  border: 1px solid var(--edge, #3a4234);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
