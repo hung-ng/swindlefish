@@ -268,6 +268,114 @@ def fit(
     return weights[:-1], float(weights[-1])
 
 
+# The rating x clock grid the no-inversion constraint is enforced on, and the eval
+# step it is enforced at. Mirrors the acceptance grid in `scripts/fit_winprob.py`
+# deliberately: the constraint and the acceptance check must not be able to drift
+# apart, or the fit would be optimising something the gate does not measure.
+MONOTONE_RATINGS = (800, 1200, 1600, 2000, 2400, 2800)
+MONOTONE_CLOCKS = (1.0, 5.0, 15.0, 60.0, 300.0, 1800.0)
+MONOTONE_EVAL_STEP_CP = 50
+
+# Penalty weight and the headroom each step must clear. The margin matters as much
+# as the weight: a squared hinge at margin ~0 stops pushing the moment a step is
+# barely positive, which leaves the coarser acceptance grid (100cp steps) still able
+# to dip. Both were chosen by sweep — 100/0.01 is the first pair that clears the
+# whole grid, at a held-out log-loss cost of 0.00013.
+MONOTONE_PENALTY = 100.0
+MONOTONE_MARGIN = 0.01
+
+
+def monotone_constraint_rows() -> np.ndarray:
+    """Feature *deltas* for one eval step, across the grid. Want `D @ w >= 0`.
+
+    Each row is `features(cp + step) - features(cp)` at fixed rating and clock, so a
+    non-negative dot product with the coefficients is exactly "the curve does not go
+    backwards here". Mate rows are excluded: the mate features are a step function in
+    a different variable, not part of the eval curve.
+    """
+    cps = np.arange(-1000, 1001, MONOTONE_EVAL_STEP_CP)
+    lower, upper = [], []
+    for rating in MONOTONE_RATINGS:
+        for clock in MONOTONE_CLOCKS:
+            n = len(cps)
+            block = build_features(
+                cps,
+                np.full(n, rating),
+                np.full(n, rating),
+                np.full(n, clock, dtype=np.float64),
+                np.full(n, clock, dtype=np.float64),
+                np.zeros(n, dtype=bool),
+            )
+            lower.append(block[:-1])
+            upper.append(block[1:])
+    return np.vstack(upper) - np.vstack(lower)
+
+
+def fit_monotone(
+    features: np.ndarray,
+    target: np.ndarray,
+    *,
+    penalty: float = MONOTONE_PENALTY,
+    margin: float = MONOTONE_MARGIN,
+    max_iter: int = 1500,
+) -> tuple[np.ndarray, float]:
+    """Fit under a **no-inversion** constraint. Returns `(coefficients, intercept)`.
+
+    This is not a shape constraint and deliberately not a smoothness one. Measured on
+    the fitting corpus, the outcome curve at <=1000 rated with <10s really is nearly
+    flat — 0.234 down ten pawns against 0.375 up ten pawns, n~5,900 — and the fit is
+    allowed to say so. What it may not do is *invert*: report a lost position as
+    better than a won one. The unconstrained 14-feature fit did exactly that at
+    sparse corners, predicting 69.6% when down ten pawns at rating 800 with 1s, on
+    0.24% support.
+
+    Implemented as a squared hinge on grid slopes rather than a hard constraint: the
+    objective stays smooth, so L-BFGS converges reliably and — unlike the stochastic
+    alternative — the result is exactly reproducible, which `coefficients.ts` and
+    `goldens.json` depend on.
+
+    Starts from the unconstrained Newton-IRLS solution, so when no constraint binds
+    it returns essentially that fit.
+    """
+    from scipy.optimize import minimize
+
+    n_samples = features.shape[0]
+    design = np.column_stack([features, np.ones(n_samples)])
+    constraint = monotone_constraint_rows()
+    # The intercept cancels in a difference of feature vectors, so it gets a zero
+    # column rather than being dropped — keeps the vector shapes aligned.
+    constraint = np.column_stack([constraint, np.zeros(len(constraint))])
+    n_constraints = len(constraint)
+
+    start_coefficients, start_intercept = fit(features, target)
+    start = np.concatenate([start_coefficients, [start_intercept]])
+
+    def objective(weights: np.ndarray) -> tuple[float, np.ndarray]:
+        p = _sigmoid(design @ weights)
+        clipped = np.clip(p, 1e-12, 1.0 - 1e-12)
+        loss = -np.mean(target * np.log(clipped) + (1.0 - target) * np.log(1.0 - clipped))
+        gradient = design.T @ (p - target) / n_samples
+
+        slack = constraint @ weights
+        violated = slack < margin
+        if violated.any():
+            shortfall = margin - slack[violated]
+            loss += penalty * np.sum(shortfall**2) / n_constraints
+            gradient -= (
+                2.0 * penalty * (constraint[violated].T @ shortfall) / n_constraints
+            )
+        return loss, gradient
+
+    result = minimize(
+        objective,
+        start,
+        jac=True,
+        method="L-BFGS-B",
+        options={"maxiter": max_iter, "ftol": 1e-14, "gtol": 1e-10},
+    )
+    return result.x[:-1], float(result.x[-1])
+
+
 def predict(features: np.ndarray, coefficients: np.ndarray, intercept: float) -> np.ndarray:
     """Expected score for each row."""
     return _sigmoid(features @ coefficients + intercept)

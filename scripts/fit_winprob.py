@@ -26,7 +26,7 @@ from swindlefish.winprob.fit import (
     FEATURE_NAMES,
     FitResult,
     build_features,
-    fit,
+    fit_monotone,
     log_loss,
     max_calibration_error,
     predict,
@@ -34,6 +34,8 @@ from swindlefish.winprob.fit import (
     split_by_game,
 )
 from swindlefish.winprob.model import FittedWinProb
+
+from scripts.regional_calibration import regional_report
 
 CALIBRATION_TOLERANCE_PP = 3.0
 
@@ -120,6 +122,7 @@ def main() -> int:
         frame["opp_rating"].to_numpy(),
         frame["stm_clock"].to_numpy(),
         frame["opp_clock"].to_numpy(),
+        frame["is_mate"].cast(pl.Boolean).to_numpy(),
     )
 
     train_mask, test_mask = split_by_game(game_id, args.test_fraction, args.seed)
@@ -130,7 +133,12 @@ def main() -> int:
         f"({n_train_games:,} / {n_test_games:,} games)"
     )
 
-    coefficients, intercept = fit(features[train_mask], target[train_mask])
+    # Constrained fit (ADR 018). The 14-feature design can fit the near-flat outcome
+    # curve that low-rated scrambles genuinely have, and unconstrained it overshoots
+    # that flattening into a sign inversion at sparse corners — 69.6% when down ten
+    # pawns at rating 800 with 1s, on 0.24% support. The constraint forbids the
+    # inversion without forcing the curve steep.
+    coefficients, intercept = fit_monotone(features[train_mask], target[train_mask])
 
     train_pred = predict(features[train_mask], coefficients, intercept)
     test_pred = predict(features[test_mask], coefficients, intercept)
@@ -173,6 +181,23 @@ def main() -> int:
         gap = (predicted - observed) * 100
         print(f"  {predicted:>9.1%} {observed:>10.1%} {gap:>+10.2f} {count:>10,}")
     calibrated = calibration_error <= CALIBRATION_TOLERANCE_PP
+
+    # --- Acceptance 3: per-region calibration (ADR 018) ------------------------
+    # Deciles of the predicted distribution cannot surface a subpopulation defined
+    # by a feature the model lacks: mate rows land in a decile dominated by
+    # well-calibrated non-mate rows and their error averages away. These slices are
+    # what the v2 features were added to fix, so they are reported explicitly.
+    print("\n" + "=" * 66)
+    print("ACCEPTANCE — per-region calibration on held-out games")
+    print("=" * 66)
+    print(f"  {'region':<20} {'n':>9} {'pred':>7} {'actual':>7} {'resid':>9}")
+    for stat in sorted(
+        regional_report(test_frame, test_pred), key=lambda s: -abs(s.residual_pp)
+    ):
+        print(
+            f"  {stat.name:<20} {stat.n:>9,} {stat.mean_predicted:>7.4f} "
+            f"{stat.mean_actual:>7.4f} {stat.residual_pp:>+8.2f}pp"
+        )
     print(
         f"\n  max |gap| = {calibration_error:.2f}pp "
         f"(tolerance {CALIBRATION_TOLERANCE_PP}pp) — "

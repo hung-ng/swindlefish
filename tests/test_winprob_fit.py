@@ -21,6 +21,7 @@ from swindlefish.winprob.fit import (
     _sigmoid,
     build_features,
     fit,
+    fit_monotone,
     log_loss,
     max_calibration_error,
     predict,
@@ -374,3 +375,96 @@ class TestRatingCurvature:
             np.array([60.0]), np.array([60.0]), np.array([False]),
         )
         assert at_zero[0, 13] == pytest.approx(0.0)
+
+
+class TestMonotoneFit:
+    """The no-inversion constraint.
+
+    Not a shape constraint. The empirical curve at <=1000 rated with <10s really is
+    nearly flat (0.234 down ten pawns against 0.375 up ten pawns, n~5,900), and the
+    fit is allowed to say so. What it may not do is invert -- report a lost position
+    as better than a won one -- which the unconstrained 14-feature fit did at sparse
+    corners, predicting 69.6% when down ten pawns at rating 800 with 1s.
+    """
+
+    def _grid_curves(self, coefficients, intercept, ratings=(800, 1600, 2800),
+                     clocks=(1.0, 15.0, 300.0)):
+        for rating in ratings:
+            for clock in clocks:
+                cps = np.arange(-1000, 1001, 100)
+                n = len(cps)
+                features = build_features(
+                    cps, np.full(n, rating), np.full(n, rating),
+                    np.full(n, clock, dtype=float), np.full(n, clock, dtype=float),
+                    np.zeros(n, dtype=bool),
+                )
+                yield rating, clock, predict(features, coefficients, intercept)
+
+    def test_constrained_fit_is_monotonic_where_unconstrained_is_not(self):
+        """A synthetic near-flat region reproduces the inversion, and the fit fixes it."""
+        rng = np.random.default_rng(0)
+        n = 40_000
+        eval_cp = rng.normal(0, 400, n)
+        # Half the rows are low-rated scrambles whose outcome barely depends on eval.
+        low = rng.uniform(size=n) < 0.5
+        stm_rating = np.where(low, rng.integers(600, 1000, n), rng.integers(1400, 2200, n))
+        stm_clock = np.where(low, rng.uniform(0.5, 8.0, n), rng.uniform(60.0, 600.0, n))
+        opp_clock = stm_clock.copy()
+        is_mate = np.zeros(n, dtype=bool)
+        features = build_features(
+            eval_cp, stm_rating, stm_rating, stm_clock, opp_clock, is_mate
+        )
+        # Flat truth for the scramble rows, sharp truth for the rest.
+        z = np.where(low, 0.02 * np.clip(eval_cp, -1000, 1000) / 100.0,
+                     1.2 * np.clip(eval_cp, -1000, 1000) / 100.0)
+        target = (rng.uniform(size=n) < _sigmoid(z)).astype(float)
+
+        coefficients, intercept = fit_monotone(features, target)
+        for rating, clock, curve in self._grid_curves(coefficients, intercept):
+            assert np.all(np.diff(curve) >= -1e-9), f"inverted at {rating}/{clock}s"
+
+    def test_constrained_fit_still_allows_a_flat_curve(self):
+        """Monotone must not mean steep: a genuinely flat region stays flat."""
+        rng = np.random.default_rng(1)
+        n = 30_000
+        eval_cp = rng.normal(0, 400, n)
+        stm_rating = np.full(n, 800)
+        stm_clock = rng.uniform(0.5, 8.0, n)
+        features = build_features(
+            eval_cp, stm_rating, stm_rating, stm_clock, stm_clock, np.zeros(n, dtype=bool)
+        )
+        target = (rng.uniform(size=n) < _sigmoid(0.02 * np.clip(eval_cp, -1000, 1000) / 100.0)).astype(float)
+        coefficients, intercept = fit_monotone(features, target)
+
+        cps = np.array([-1000, 1000])
+        flat = build_features(
+            cps, np.full(2, 800), np.full(2, 800),
+            np.full(2, 5.0), np.full(2, 5.0), np.zeros(2, dtype=bool),
+        )
+        curve = predict(flat, coefficients, intercept)
+        # The span across twenty pawns must stay small -- forcing steepness here
+        # would be overriding the data, which is exactly what we do not want.
+        assert curve[1] - curve[0] < 0.35
+
+    def test_is_deterministic(self):
+        """Same input, same coefficients -- goldens and coefficients.ts depend on it."""
+        rng = np.random.default_rng(2)
+        features = build_features(
+            rng.normal(0, 300, 5_000), rng.integers(800, 2200, 5_000),
+            rng.integers(800, 2200, 5_000), rng.uniform(1, 300, 5_000),
+            rng.uniform(1, 300, 5_000), np.zeros(5_000, dtype=bool),
+        )
+        target = (rng.uniform(size=5_000) < 0.5).astype(float)
+        a = fit_monotone(features, target)
+        b = fit_monotone(features, target)
+        assert np.array_equal(a[0], b[0])
+        assert a[1] == b[1]
+
+    def test_matches_unconstrained_when_no_constraint_binds(self):
+        """With an easy, already-monotone problem the penalty must not distort the fit."""
+        features, target, _, _ = _synthetic(20_000)
+        plain = fit(features, target)
+        constrained = fit_monotone(features, target)
+        assert log_loss(target, predict(features, *constrained)) <= log_loss(
+            target, predict(features, *plain)
+        ) + 5e-3
