@@ -11,7 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Centipawn value a forced mate is clamped to when a scalar eval is required.
-# Crude — whether mate positions belong in the fit at all is still unresolved.
+#
+# Resolved in ADR 018: mate positions *do* belong in the fit, but need their own
+# features rather than this scalar alone. Collapsing mate to ±10000 and then clamping
+# to ±1000 made it the same model input as a ten-pawn deficit, which scores
+# differently (0.091 actual against 0.133 predicted when mated against). The signed
+# `is_mate` indicator and its clock interactions carry that distinction now; this
+# constant is still the scalar the curve's `eval` term sees.
 MATE_CP = 10_000
 
 
