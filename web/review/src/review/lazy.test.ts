@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candidate } from "../engine/stockfish";
+import { MULTI_PV } from "../engine/uci";
 import { parsePgn } from "../lichess/pgn";
 import { analysisOrder, playerFirstOrder, reviewGameLazily } from "./lazy";
 import type { ReviewedGame } from "./verdict";
@@ -96,6 +97,41 @@ describe("playerFirstOrder", () => {
     const paired = playerFirstOrder(10, 0, whiteToMove);
     const plain = analysisOrder(10, 0);
     expect(graded(covered(paired, 4))).toBeGreaterThanOrEqual(graded(covered(plain, 4)));
+  });
+});
+
+describe("opponent grading is free", () => {
+  it("changes neither the number of searches nor the multipv of any ply", async () => {
+    // Plan 018 §5.4: cost and label need only a best evaluation, which multipv 1
+    // supplies. Only narrowness needs the candidate list, and it stays
+    // reviewed-player-only — so grading both sides retains a value already
+    // computed rather than buying a new one. Raising opponent plies to multipv 20
+    // would cost ~1.8x wall clock, on the one wait already blocking launch.
+    const game = parsePgn(PGN);
+    const calls: Array<{ fen: string; multipv: number | undefined }> = [];
+    const probe = {
+      analyse: async (fen: string, multipv?: number) => {
+        calls.push({ fen, multipv });
+        return [{ uci: "e2e4", evalCp: 10, rank: 1 }];
+      },
+    };
+
+    await reviewGameLazily({
+      game,
+      playerIsWhite: true,
+      analyser: probe,
+      onUpdate: () => {},
+    });
+
+    // One search per board state: every ply plus the final position.
+    expect(calls).toHaveLength(game.positions.length + 1);
+
+    // multipv 20 exactly where the reviewed player moved from, multipv 1 elsewhere.
+    for (const [index, call] of calls.entries()) {
+      const movedFrom = game.positions[index];
+      const isPlayerPly = movedFrom !== undefined && movedFrom.stmIsWhite;
+      expect(call.multipv).toBe(isPlayerPly ? MULTI_PV : 1);
+    }
   });
 });
 
