@@ -38,8 +38,13 @@ def _synthetic(n: int, seed: int = 0):
     opp_rating = rng.integers(600, 2600, n)
     stm_clock = rng.exponential(120, n)
     opp_clock = rng.exponential(120, n)
-    features = build_features(eval_cp, stm_rating, opp_rating, stm_clock, opp_clock)
-    true = np.array([0.9, 0.5, 0.3, -0.2, 0.15, -0.6, 0.4, 0.8])
+    is_mate = rng.uniform(size=n) < 0.06
+    features = build_features(
+        eval_cp, stm_rating, opp_rating, stm_clock, opp_clock, is_mate
+    )
+    true = np.array(
+        [0.9, 0.5, 0.3, -0.2, 0.15, -0.6, 0.4, 0.8, 0.2, -0.3, 0.5, -0.1, 0.25]
+    )
     probabilities = _sigmoid(features @ true + 0.05)
     target = (rng.uniform(size=n) < probabilities).astype(float)
     return features, target, probabilities, true
@@ -219,4 +224,120 @@ class TestFittedWinProb:
         direct = FittedWinProb(coefficients, intercept)
         assert loaded.predict(-300, 1200, 1200, 30.0, 30.0) == pytest.approx(
             direct.predict(-300, 1200, 1200, 30.0, 30.0)
+        )
+
+
+class TestScrambleAndMateFeatures:
+    """The three defects this feature set exists to close.
+
+    Feature *order* is asserted explicitly: `coefficients.ts` and `goldens.json` are
+    positional, so a reordering here is a silent cross-language corruption.
+    """
+
+    def test_feature_names_are_thirteen_in_documented_order(self):
+        assert FEATURE_NAMES == (
+            "eval",
+            "eval:clock",
+            "eval:rating",
+            "eval:opp_clock",
+            "eval:rating_diff",
+            "panic",
+            "clock_level",
+            "rating_diff",
+            "eval:scramble",
+            "scramble_level",
+            "mate",
+            "mate:panic",
+            "mate:scramble",
+        )
+
+    def test_design_matrix_width_matches_feature_names(self):
+        features = build_features(
+            np.array([100]), np.array([1600]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        assert features.shape == (1, len(FEATURE_NAMES))
+
+    def test_mate_features_are_zero_for_non_mate_rows(self):
+        features = build_features(
+            np.array([-1000]), np.array([1600]), np.array([1600]),
+            np.array([12.0]), np.array([59.0]), np.array([False]),
+        )
+        assert features[0, 10] == 0.0
+        assert features[0, 11] == 0.0
+        assert features[0, 12] == 0.0
+
+    def test_mate_sign_follows_eval_sign(self):
+        against = build_features(
+            np.array([-10000]), np.array([1600]), np.array([1600]),
+            np.array([12.0]), np.array([59.0]), np.array([True]),
+        )
+        for_us = build_features(
+            np.array([10000]), np.array([1600]), np.array([1600]),
+            np.array([12.0]), np.array([59.0]), np.array([True]),
+        )
+        assert against[0, 10] == -1.0
+        assert for_us[0, 10] == 1.0
+
+    def test_mate_and_clamped_cp_are_now_distinguishable(self):
+        """The defect in one assertion: these two rows used to be identical."""
+        mate = build_features(
+            np.array([-10000]), np.array([1002]), np.array([990]),
+            np.array([12.0]), np.array([59.0]), np.array([True]),
+        )
+        deep_cp = build_features(
+            np.array([-10000]), np.array([1002]), np.array([990]),
+            np.array([12.0]), np.array([59.0]), np.array([False]),
+        )
+        assert not np.allclose(mate, deep_cp)
+
+    def test_scramble_term_resolves_inside_ten_seconds(self):
+        """tau=15 must separate 3s from 10s far better than tau=120 does."""
+        at_3 = build_features(
+            np.array([400]), np.array([1600]), np.array([1600]),
+            np.array([3.0]), np.array([300.0]), np.array([False]),
+        )
+        at_10 = build_features(
+            np.array([400]), np.array([1600]), np.array([1600]),
+            np.array([10.0]), np.array([300.0]), np.array([False]),
+        )
+        scramble_gap = abs(at_3[0, 8] - at_10[0, 8])
+        legacy_gap = abs(at_3[0, 1] - at_10[0, 1])
+        assert scramble_gap > 2 * legacy_gap
+
+    def test_symmetric_position_is_exactly_half_for_any_coefficients(self):
+        """Level terms are player differences, so symmetry cannot depend on the fit."""
+        rng = np.random.default_rng(0)
+        coefficients = rng.normal(0, 1, len(FEATURE_NAMES))
+        features = build_features(
+            np.array([0]), np.array([1500]), np.array([1500]),
+            np.array([31.0]), np.array([31.0]), np.array([False]),
+        )
+        assert predict(features, coefficients, 0.0)[0] == pytest.approx(0.5)
+
+    def test_clamp_still_applies_to_non_mate_evals(self):
+        at_clamp = build_features(
+            np.array([1000]), np.array([1600]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        beyond = build_features(
+            np.array([5000]), np.array([1600]), np.array([1600]),
+            np.array([60.0]), np.array([60.0]), np.array([False]),
+        )
+        assert np.allclose(at_clamp, beyond)
+
+
+class TestFittedWinProbMateArgument:
+    def test_predict_accepts_is_mate_and_it_changes_the_answer(self):
+        rng = np.random.default_rng(1)
+        model = FittedWinProb(rng.normal(0, 0.5, len(FEATURE_NAMES)), 0.0)
+        without = model.predict(-10000, 1002, 990, 12.0, 59.0, is_mate=False)
+        with_mate = model.predict(-10000, 1002, 990, 12.0, 59.0, is_mate=True)
+        assert without != with_mate
+
+    def test_is_mate_defaults_to_false(self):
+        rng = np.random.default_rng(1)
+        model = FittedWinProb(rng.normal(0, 0.5, len(FEATURE_NAMES)), 0.0)
+        assert model.predict(-500, 1600, 1600, 60.0, 60.0) == model.predict(
+            -500, 1600, 1600, 60.0, 60.0, is_mate=False
         )

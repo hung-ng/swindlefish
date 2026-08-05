@@ -94,6 +94,7 @@ class FittedWinProb:
         opp_clock: float = 300.0,
         ply: int = 0,
         time_control: str = "",
+        is_mate: bool = False,
     ) -> float:
         from swindlefish.winprob.fit import predict_one
 
@@ -105,4 +106,5 @@ class FittedWinProb:
             opp_rating,
             stm_clock,
             opp_clock,
+            is_mate,
         )

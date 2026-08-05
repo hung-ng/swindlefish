@@ -60,6 +60,12 @@ RATING_SCALE = 1000.0
 SLOPE_CLOCK_TAU = 120.0
 LEVEL_CLOCK_TAU = 60.0
 
+# The scramble scale. The 60s/120s pair above resolves 60-vs-120s finely and 3-vs-10s
+# barely at all, which is backwards: measured residuals show the model is wrong by
+# -14.5pp on winning positions under 10 seconds and correct within 0.1pp above 20.
+# 15s gives the fit a basis function that can actually turn inside that band.
+SCRAMBLE_CLOCK_TAU = 15.0
+
 FEATURE_NAMES = (
     "eval",
     "eval:clock",
@@ -69,6 +75,13 @@ FEATURE_NAMES = (
     "panic",
     "clock_level",
     "rating_diff",
+    # Added in ADR 018. The first eight keep their positions so a refit diff stays
+    # auditable and so `coefficients.ts` can be compared index-by-index.
+    "eval:scramble",
+    "scramble_level",
+    "mate",
+    "mate:panic",
+    "mate:scramble",
 )
 
 
@@ -88,11 +101,19 @@ def build_features(
     opp_rating: np.ndarray,
     stm_clock: np.ndarray,
     opp_clock: np.ndarray,
+    is_mate: np.ndarray | None = None,
 ) -> np.ndarray:
     """Assemble the design matrix. Shared by fitting and prediction.
 
     Kept as one function so a feature added for the fit cannot silently go missing
     at predict time — the classic way a fitted model quietly degrades.
+
+    `is_mate` marks forced mates, whose eval arrives as +/-10000 and would otherwise
+    be clamped to exactly the same input as a ten-pawn deficit. The outcomes differ
+    (0.091 actual against 0.133 predicted when mated), so mate gets its own level
+    shift and its own clock response rather than inheriting the centipawn curve's
+    survival credit. Defaults to all-False so existing callers keep working; the
+    three mate features are then identically zero.
     """
     ev = np.clip(eval_cp.astype(np.float64), -EVAL_CLAMP_CP, EVAL_CLAMP_CP) / 100.0
     stm_r = (stm_rating.astype(np.float64) - RATING_CENTRE) / RATING_SCALE
@@ -108,6 +129,19 @@ def build_features(
     panic = np.exp(-np.maximum(stm_clock, 0.0) / LEVEL_CLOCK_TAU)
     opp_panic = np.exp(-np.maximum(opp_clock, 0.0) / LEVEL_CLOCK_TAU)
 
+    # The scramble pair, at the sharper 15s scale.
+    stm_scramble = np.tanh(np.maximum(stm_clock, 0.0) / SCRAMBLE_CLOCK_TAU)
+    stm_scramble_level = np.exp(-np.maximum(stm_clock, 0.0) / SCRAMBLE_CLOCK_TAU)
+    opp_scramble_level = np.exp(-np.maximum(opp_clock, 0.0) / SCRAMBLE_CLOCK_TAU)
+
+    # Signed mate indicator: +1 mating, -1 mated against, 0 otherwise. Taking the
+    # sign from the (pre-clamp) eval keeps the one point-of-view convention the
+    # whole pipeline relies on.
+    if is_mate is None:
+        mate_sign = np.zeros_like(ev)
+    else:
+        mate_sign = np.where(is_mate, np.sign(eval_cp.astype(np.float64)), 0.0)
+
     return np.column_stack(
         [
             ev,
@@ -118,6 +152,11 @@ def build_features(
             panic - opp_panic,
             stm_c - opp_c,
             rating_diff,
+            ev * stm_scramble,
+            stm_scramble_level - opp_scramble_level,
+            mate_sign,
+            mate_sign * panic,
+            mate_sign * stm_scramble_level,
         ]
     )
 
@@ -234,6 +273,7 @@ def predict_one(
     opp_rating: int,
     stm_clock: float,
     opp_clock: float,
+    is_mate: bool = False,
 ) -> float:
     """Single-position prediction, for the `WinProbModel` implementation."""
     features = build_features(
@@ -242,6 +282,7 @@ def predict_one(
         np.array([opp_rating]),
         np.array([stm_clock]),
         np.array([opp_clock]),
+        np.array([is_mate]),
     )
     return float(predict(features, coefficients, intercept)[0])
 
