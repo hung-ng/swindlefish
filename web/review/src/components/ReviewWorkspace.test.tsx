@@ -15,6 +15,18 @@ const PGN = `[Event "Rated blitz game"]
 
 1. e4 { [%clk 0:02:55] } 1... e5 { [%clk 0:02:50] } 2. Nf3 { [%clk 0:02:45] } 1-0`;
 
+/** Scholar's mate: a game that ends on the board rather than by agreement. */
+const MATE_PGN = `[Event "Rated blitz game"]
+[Site "https://lichess.org/mate1234"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteElo "1800"]
+[BlackElo "1700"]
+[TimeControl "180+0"]
+
+1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0`;
+
 function renderWorkspace(overrides = {}) {
   const game = parsePgn(PGN);
   return render(
@@ -74,5 +86,230 @@ describe("ReviewWorkspace", () => {
     expect(stripNames()[0]).toBe("bob");
     await userEvent.click(screen.getByRole("button", { name: /flip/i }));
     expect(stripNames()[0]).toBe("Alice");
+  });
+
+  it("states the evaluation for whichever side is at the bottom", async () => {
+    // Plan 022 §1.1: the bar fills from the bottom edge, so flipping has to
+    // invert both readings. Previously the fill stayed put while the board and
+    // strips swapped, leaving the bar describing the player now at the top.
+    const game = parsePgn(PGN);
+    // Ply 1 is White's e4, and White is the reviewed player here, so the
+    // readings are stated for White before the flip and for Black after it.
+    const reviewed = {
+      id: game.id,
+      initialClock: game.initialClock,
+      result: "win" as const,
+      positions: [
+        {
+          ply: 1,
+          input: {
+            evalCp: 120,
+            stmRating: 1800,
+            oppRating: 1700,
+            stmClock: 175,
+            oppClock: 170,
+          },
+          graded: {
+            cost: 0.05,
+            label: "cheap" as const,
+            k: null,
+            candidateCount: 0,
+            narrowNote: null,
+          },
+          afterEvalCp: -100,
+          moverIsWhite: true,
+          isReviewedPlayer: true,
+          wasNarrowWin: false,
+          threwNarrowWin: false,
+        },
+      ],
+    };
+
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={reviewed}
+        report={null}
+        orientation="white"
+        isComplete={false}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+
+    // Scoped to the readings row: the player strips also render bare integers
+    // for ratings, which a document-wide numeric query would pick up first.
+    const readings = () =>
+      Array.from(document.querySelectorAll(".rail-reading .num")).map((element) =>
+        Number(element.textContent),
+      );
+
+    const before = readings();
+    await userEvent.click(screen.getByRole("button", { name: /flip/i }));
+    const after = readings();
+
+    // Each reading is an expected score, so the flipped view is its complement.
+    expect(after[0]).toBe(100 - before[0]);
+    expect(after[1]).toBe(100 - before[1]);
+  });
+
+  it("reads the state after the selected move, not before it", async () => {
+    // The board shows `fenAfter`, so the rail has to describe that same state.
+    // Reading `input` instead described the position *before* the move, leaving
+    // the bar a move behind the board.
+    const game = parsePgn(PGN);
+    // A large after-eval swing with a matching cost: e4 is graded here as
+    // walking from +500 into a lost position, so before-state and after-state
+    // readings cannot be confused for one another.
+    const reviewed = {
+      id: game.id,
+      initialClock: game.initialClock,
+      result: "win" as const,
+      positions: [
+        {
+          ply: 1,
+          input: {
+            evalCp: 500,
+            stmRating: 1800,
+            oppRating: 1700,
+            stmClock: 175,
+            oppClock: 170,
+          },
+          graded: {
+            cost: 0.5,
+            label: "decisive" as const,
+            k: null,
+            candidateCount: 0,
+            narrowNote: null,
+          },
+          // Stated from the opponent's side, as the engine reports it: after
+          // this move the opponent is the one holding +500.
+          afterEvalCp: 500,
+          moverIsWhite: true,
+          isReviewedPlayer: true,
+          wasNarrowWin: false,
+          threwNarrowWin: false,
+        },
+      ],
+    };
+
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={reviewed}
+        report={null}
+        orientation="white"
+        isComplete={false}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+
+    const [practical, engine] = Array.from(
+      document.querySelectorAll(".rail-reading .num"),
+    ).map((element) => Number(element.textContent));
+
+    // White is at the bottom and has just walked into a lost position, so both
+    // readings must sit below even. Before the fix they reported the +500 that
+    // White held *before* playing e4, i.e. both above even.
+    expect(practical).toBeLessThan(50);
+    expect(engine).toBeLessThan(50);
+  });
+
+  const readings = () =>
+    Array.from(document.querySelectorAll(".rail-reading .num")).map(
+      (element) => element.textContent,
+    );
+
+  it("shows the starting position as equal, not as unknown", () => {
+    // Nothing is selected at the start, so both readings used to fall to "—".
+    // The initial position is not unknown, it is even, and a bar that begins
+    // blank looks broken rather than neutral.
+    renderWorkspace();
+    expect(readings()).toEqual(["50", "50"]);
+  });
+
+  it("shows a checkmate as decided, whatever the last search said", async () => {
+    // Practically over: the engine's centipawn reading of a mated position is
+    // beside the point, and 99 instead of 100 on the final move reads as a bug.
+    const game = parsePgn(MATE_PGN);
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={null}
+        report={null}
+        orientation="white"
+        isComplete={true}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^Qxf7/ }));
+    // White delivered mate and sits at the bottom, so both readings are White's.
+    expect(readings()).toEqual(["100", "100"]);
+  });
+
+  it("leaves a resignation showing its evaluation", async () => {
+    // The opposite case, and the reason this is not driven by the result token
+    // alone: "you resigned in a position that was still playable" is a verdict
+    // this app makes, and snapping the bar to 100 would contradict it.
+    const game = parsePgn(PGN);
+    const reviewed = {
+      id: game.id,
+      initialClock: game.initialClock,
+      result: "win" as const,
+      positions: [
+        {
+          ply: 3,
+          input: {
+            evalCp: 60,
+            stmRating: 1800,
+            oppRating: 1700,
+            stmClock: 165,
+            oppClock: 170,
+          },
+          graded: {
+            cost: 0.02,
+            label: "cheap" as const,
+            k: null,
+            candidateCount: 0,
+            narrowNote: null,
+          },
+          afterEvalCp: -60,
+          moverIsWhite: true,
+          isReviewedPlayer: true,
+          wasNarrowWin: false,
+          threwNarrowWin: false,
+        },
+      ],
+    };
+
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={reviewed}
+        report={null}
+        orientation="white"
+        isComplete={true}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^Nf3/ }));
+    // A near-level position given up on: nowhere near decided, so it must not
+    // be shown as such even though the game's result is a win.
+    const [practical, engine] = readings().map(Number);
+    expect(practical).toBeLessThan(90);
+    expect(engine).toBeLessThan(90);
   });
 });

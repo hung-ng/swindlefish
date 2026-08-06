@@ -24,6 +24,7 @@ function row(ply: number, isReviewedPlayer: boolean) {
       candidateCount: 20,
       narrowNote: null,
     },
+    afterEvalCp: 0,
     moverIsWhite: isReviewedPlayer,
     isReviewedPlayer,
     wasNarrowWin: false,

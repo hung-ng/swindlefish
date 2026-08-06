@@ -24,6 +24,23 @@ export interface GamePosition {
   lichessEvalCp: number | null;
 }
 
+/**
+ * How the game finished, as far as the export lets us tell.
+ *
+ * The evaluation bar reads the final position from this. `checkmate` and
+ * `timeout` are *practically over* — nothing the loser could still play matters,
+ * so the bar shows the result rather than an evaluation. A `resignation` is not:
+ * the position it was given up in is exactly the evidence behind the "resigned
+ * while still playable" verdict, so its evaluation survives.
+ */
+export type GameEnding =
+  | "checkmate"
+  | "stalemate"
+  | "timeout"
+  | "resignation"
+  | "draw"
+  | "unknown";
+
 export interface ParsedGame {
   id: string;
   white: string;
@@ -40,6 +57,8 @@ export interface ParsedGame {
    */
   initialClock: number | null;
   result: string;
+  /** How the game finished — board-terminal states first, then the header. */
+  ending: GameEnding;
   positions: GamePosition[];
 }
 
@@ -129,6 +148,34 @@ function gameIdFrom(headers: Record<string, string>): string {
   return lastPathSegment(headers.Link ?? "") ?? site ?? "unknown";
 }
 
+/**
+ * Classify the finish, preferring the board over the header.
+ *
+ * A mated position is mate whatever `Termination` claims, so the board is asked
+ * first. Only what the board cannot show — a fallen flag, a resignation — is read
+ * from the header, and the two sites word that differently: Lichess writes
+ * "Time forfeit", chess.com writes "<player> won on time". Anything else decisive
+ * is treated as a resignation, which is the conservative reading: it keeps the
+ * final evaluation on screen rather than overwriting it with a result.
+ */
+function endingOf(chess: Chess, headers: Record<string, string>): GameEnding {
+  if (chess.isCheckmate()) return "checkmate";
+  if (chess.isStalemate()) return "stalemate";
+
+  const result = headers.Result ?? "*";
+  if (result === "*") return "unknown";
+
+  const termination = (headers.Termination ?? "").toLowerCase();
+  if (termination.includes("time forfeit") || termination.includes("on time")) {
+    return "timeout";
+  }
+
+  // Every other drawn finish — agreement, repetition, insufficient material —
+  // lands here. They share the bar's treatment, so they need no finer split.
+  if (result === "1/2-1/2") return "draw";
+  return "resignation";
+}
+
 export function parsePgn(pgn: string): ParsedGame {
   const headers = parseHeaders(pgn);
   const declaredClock = initialClockFrom(headers.TimeControl ?? "");
@@ -212,6 +259,9 @@ export function parsePgn(pgn: string): ParsedGame {
     timeControl: headers.TimeControl ?? null,
     initialClock,
     result: headers.Result ?? "*",
+    // `loadPgn` leaves the instance on the final position, and `positions` above
+    // is built from the history rather than by replaying, so it is still there.
+    ending: endingOf(chess, headers),
     positions,
   };
 }

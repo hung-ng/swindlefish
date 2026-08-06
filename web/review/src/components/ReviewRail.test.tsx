@@ -33,6 +33,8 @@ const FRAME: MoveFrame = {
   blackClockAfter: 90,
   scoreBefore: 0.55,
   scoreAfter: 0.3,
+  engineBefore: 0.6,
+  engineAfter: 0.35,
   cost: 0.25,
   label: "decisive",
   k: 2,

@@ -59,6 +59,7 @@ describe("buildTimeline", () => {
             candidateCount: 20,
             narrowNote: null,
           },
+          afterEvalCp: 0,
           moverIsWhite: true,
           isReviewedPlayer: true,
           wasNarrowWin: true,
@@ -104,6 +105,9 @@ describe("buildTimeline", () => {
             candidateCount: 0,
             narrowNote: null,
           },
+          // White to move after Black's blunder, and winning by even more than
+          // before — stated from White's side, as the engine reports it.
+          afterEvalCp: 900,
           moverIsWhite: false,
           isReviewedPlayer: false,
           wasNarrowWin: false,
@@ -120,5 +124,10 @@ describe("buildTimeline", () => {
     // And the opponent's blunder must RAISE White's score across the move, not
     // lower it — the sign error this convention exists to prevent.
     expect(opponentMove.scoreAfter).toBeGreaterThan(opponentMove.scoreBefore!);
+    // The engine reading carries the same two conventions as the practical one:
+    // stated for White, and rising across the opponent's blunder. `afterEvalCp`
+    // is the opponent's view, so a missing negation would invert this pair.
+    expect(opponentMove.engineBefore).toBeGreaterThan(0.5);
+    expect(opponentMove.engineAfter).toBeGreaterThan(opponentMove.engineBefore!);
   });
 });

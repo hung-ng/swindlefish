@@ -1,4 +1,5 @@
 import { practicalScore } from "@swindlefish/shared";
+import { engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
 import type { MoveLabel } from "./grade";
 import type { ReviewedGame } from "./verdict";
@@ -31,6 +32,13 @@ export interface MoveFrame {
    */
   scoreBefore: number | null;
   scoreAfter: number | null;
+  /**
+   * Engine expected score, same before/after pair and the same reviewed-player
+   * perspective as `scoreBefore`/`scoreAfter`, so the two methods can be read
+   * against each other without either side re-normalizing.
+   */
+  engineBefore: number | null;
+  engineAfter: number | null;
   /**
    * Expected points the **mover** gave up. Stated from their point of view, which
    * is the opposite convention to `scoreBefore`/`scoreAfter` on opponent rows.
@@ -87,6 +95,14 @@ export function buildTimeline(args: {
       ? asReviewed(practicalScore(graded.input) - graded.graded.cost)
       : null;
 
+    // `afterEvalCp` is the search of the position the move produced, so it is
+    // stated from the *opponent's* side; negating brings it back to the mover's,
+    // which is the view `asReviewed` expects. Holding +400 reads as -400 there.
+    const engineBefore = graded ? asReviewed(engineBarScore(graded.input.evalCp)) : null;
+    const engineAfter = graded
+      ? asReviewed(engineBarScore(-graded.afterEvalCp))
+      : null;
+
     const narrowness: NarrownessState = !isReviewedPlayer
       ? "inapplicable"
       : graded === null || graded.graded.k === null
@@ -107,6 +123,8 @@ export function buildTimeline(args: {
       blackClockAfter: position.blackClockAfter,
       scoreBefore,
       scoreAfter,
+      engineBefore,
+      engineAfter,
       cost: graded?.graded.cost ?? null,
       label: graded?.graded.label ?? null,
       k: graded?.graded.k ?? null,

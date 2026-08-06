@@ -1,4 +1,3 @@
-import { practicalScore } from "@swindlefish/shared";
 import { useMemo, useState } from "react";
 import type { ParsedGame } from "../lichess/pgn";
 import type { AccountReport } from "../review/report";
@@ -6,8 +5,8 @@ import { buildTimeline } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import { useReviewPlayback } from "../useReviewPlayback";
 import { BoardPane } from "./BoardPane";
-import { engineBarScore } from "./DivergenceBar";
-import { EvaluationRail } from "./EvaluationRail";
+import { decidedScore, EVEN } from "./DivergenceBar";
+import { EvaluationRail, EvaluationReadings } from "./EvaluationRail";
 import { GameToolbar } from "./GameToolbar";
 import { MoveTransport } from "./MoveTransport";
 import { PlayerStrip } from "./PlayerStrip";
@@ -64,15 +63,39 @@ export function ReviewWorkspace({
   const whiteClock = selected?.whiteClockAfter ?? game.initialClock;
   const blackClock = selected?.blackClockAfter ?? game.initialClock;
 
-  // Both readings normalized to the reviewed player, whoever is to move. The
-  // model states them from the mover's side, so an opponent row is flipped —
-  // score is the reviewed player's, cost is the mover's (018 §7).
-  const graded = reviewed?.positions.find((p) => p.ply === playback.selectedPly) ?? null;
-  const rawPractical = graded ? practicalScore(graded.input) : null;
-  const rawEngine = graded ? engineBarScore(graded.input.evalCp) : null;
-  const moverIsReviewed = selected?.isReviewedPlayer ?? true;
-  const asReviewed = (score: number | null): number | null =>
-    score === null ? null : moverIsReviewed ? score : 1 - score;
+  // The board shows the position *after* the selected move, so the rail has to
+  // read the after-state too. Reading the pre-move values left both readings a
+  // move behind the board. The timeline supplies them already normalized to the
+  // reviewed player, which is also what keeps that convention in one place
+  // rather than re-derived here (018 §6).
+  //
+  // Both ends of the game are special, and neither is an evaluation:
+  //
+  // - Nothing is selected at the start, and the initial position is not unknown,
+  //   it is even. A bar that begins blank reads as broken rather than neutral.
+  // - A game that is practically over is shown as decided. Checkmate and a
+  //   fallen flag both end it whatever the last search said, and 99 on the final
+  //   move looks like a rounding bug. A resignation is deliberately excluded:
+  //   the evaluation it was given up at is the evidence behind the "still
+  //   playable" verdict, so overwriting it would contradict the text below.
+  const atLastPly = selected !== null && selected.ply === frames[frames.length - 1]?.ply;
+  const decided = atLastPly ? decidedScore(game.ending, game.result, playerIsWhite) : null;
+
+  const scoreAfter =
+    playback.selectedPly === null ? EVEN : (decided ?? selected?.scoreAfter ?? null);
+  const engineAfter =
+    playback.selectedPly === null ? EVEN : (decided ?? selected?.engineAfter ?? null);
+
+  // The bar fills from the bottom edge of the board, so both readings have to be
+  // stated for whoever is sitting at that edge — not for the reviewed player.
+  // Flipping puts the opponent at the bottom, and a reading left in the reviewed
+  // player's terms would then grow the wrong way (022 §1.1).
+  const bottomIsReviewed = boardOrientation === orientation;
+  const forBottom = (score: number | null): number | null =>
+    score === null ? null : bottomIsReviewed ? score : 1 - score;
+
+  const practical = forBottom(scoreAfter);
+  const engine = forBottom(engineAfter);
 
   const top = boardOrientation === "white" ? "black" : "white";
   const strip = (side: "white" | "black") => (
@@ -98,16 +121,37 @@ export function ReviewWorkspace({
       />
 
       <div className="workspace-board">
-        {strip(top)}
-        <div className="board-and-rail">
-          <EvaluationRail
-            practical={asReviewed(rawPractical)}
-            engine={asReviewed(rawEngine)}
-          />
-          <BoardPane frame={selected} orientation={boardOrientation} />
+        {/*
+          The rail sits beside the board and spans its full height, so it is a
+          sibling of the stacked strips-and-board column rather than a sibling of
+          the board alone — that is what lets it match the board's height exactly
+          (022 §1.4).
+        */}
+        <div className="board-stack">
+          {strip(top)}
+          {/*
+            The rail is a sibling of the board itself, not of the whole stack, so
+            it spans exactly the board's height the way both reference clients
+            size theirs — bar and board share a top edge (022 §1.4).
+          */}
+          <div className="board-and-rail">
+            <EvaluationRail
+              practical={practical}
+              engine={engine}
+              bottomSide={boardOrientation}
+            />
+            <BoardPane frame={selected} orientation={boardOrientation} />
+          </div>
+          {strip(top === "white" ? "black" : "white")}
         </div>
-        {strip(top === "white" ? "black" : "white")}
-        <MoveTransport playback={playback} />
+        <div className="board-footer">
+          <EvaluationReadings
+            practical={practical}
+            engine={engine}
+            bottomSide={boardOrientation}
+          />
+          <MoveTransport playback={playback} />
+        </div>
       </div>
 
       <ReviewRail

@@ -210,3 +210,62 @@ describe("parsePgn on a real Lichess export", () => {
     expect(parsePgn(REAL_BERSERK_PGN).timeControl).toBe("300+3");
   });
 });
+
+describe("how the game ended", () => {
+  // The evaluation bar reads the final position differently depending on this:
+  // a game that is practically over is shown as decided, while a resignation
+  // keeps its evaluation so "resigned in a playable position" stays visible.
+  const ended = (headers: string, movetext: string) =>
+    parsePgn(
+      `[Event "Rated blitz game"]\n[Site "https://lichess.org/end12345"]\n` +
+        `[White "alice"]\n[Black "bob"]\n${headers}\n[TimeControl "180+0"]\n\n${movetext}`,
+    ).ending;
+
+  it("detects checkmate from the board, not the header", () => {
+    // Scholar's mate. The result token alone cannot tell this from a resignation.
+    expect(
+      ended(`[Result "1-0"]`, "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0"),
+    ).toBe("checkmate");
+  });
+
+  it("detects stalemate from the board", () => {
+    expect(
+      ended(
+        `[Result "1/2-1/2"]`,
+        "1. e3 a5 2. Qh5 Ra6 3. Qxa5 h5 4. Qxc7 Rah6 5. h4 f6 6. Qxd7+ Kf7 " +
+          "7. Qxb7 Qd3 8. Qxb8 Qh7 9. Qxc8 Kg6 10. Qe6 1/2-1/2",
+      ),
+    ).toBe("stalemate");
+  });
+
+  it("reads a time forfeit from the Termination header", () => {
+    // Nothing on the board says the flag fell, so this can only come from here.
+    expect(ended(`[Result "1-0"]\n[Termination "Time forfeit"]`, "1. e4 e5 1-0")).toBe(
+      "timeout",
+    );
+  });
+
+  it("reads chess.com's own wording for a timeout", () => {
+    expect(
+      ended(`[Result "1-0"]\n[Termination "alice won on time"]`, "1. e4 e5 1-0"),
+    ).toBe("timeout");
+  });
+
+  it("calls an ordinary decisive finish a resignation", () => {
+    // Lichess writes "Normal" for a resignation, which is the common case and
+    // the one whose evaluation must survive.
+    expect(ended(`[Result "1-0"]\n[Termination "Normal"]`, "1. e4 e5 1-0")).toBe(
+      "resignation",
+    );
+  });
+
+  it("calls an agreed draw a draw, not a resignation", () => {
+    expect(ended(`[Result "1/2-1/2"]\n[Termination "Normal"]`, "1. e4 e5 1/2-1/2")).toBe(
+      "draw",
+    );
+  });
+
+  it("leaves an unfinished game unknown", () => {
+    expect(ended(`[Result "*"]`, "1. e4 e5 *")).toBe("unknown");
+  });
+});

@@ -5,6 +5,15 @@ export interface ReviewedPosition {
   ply: number;
   input: PracticalInput;
   graded: GradedMove;
+  /**
+   * Engine eval of the position this move *produced*, in the side-to-move view
+   * — so it is the opponent's, and negating brings it back to the mover's.
+   *
+   * `input.evalCp` is the state *before* the move. The workspace shows the board
+   * after it, so the rail needs this to describe the state the viewer is
+   * actually looking at rather than the previous one.
+   */
+  afterEvalCp: number;
   /** Which colour played this move. */
   moverIsWhite: boolean;
   /**

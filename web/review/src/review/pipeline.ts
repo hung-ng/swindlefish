@@ -173,6 +173,7 @@ export function assembleReview(
       ply: position.ply,
       input,
       graded,
+      afterEvalCp: afterEval,
       moverIsWhite,
       isReviewedPlayer,
       wasNarrowWin,

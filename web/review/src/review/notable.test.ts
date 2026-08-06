@@ -16,6 +16,8 @@ function frame(overrides: Partial<MoveFrame> & { ply: number }): MoveFrame {
     blackClockAfter: null,
     scoreBefore: null,
     scoreAfter: null,
+    engineBefore: null,
+    engineAfter: null,
     cost: null,
     label: null,
     k: null,

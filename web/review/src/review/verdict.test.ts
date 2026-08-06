@@ -9,6 +9,7 @@ function position(ply: number, evalCp: number, stmClock: number): ReviewedPositi
     ply,
     input: { evalCp, stmRating: 1500, oppRating: 1500, stmClock, oppClock: 120 },
     graded: cheap,
+    afterEvalCp: 0,
     moverIsWhite: true,
     isReviewedPlayer: true,
     wasNarrowWin: false,
