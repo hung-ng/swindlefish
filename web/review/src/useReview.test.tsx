@@ -1,0 +1,248 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ParsedGame } from "./lichess/pgn";
+import { FRESH_FOR_MS, SESSION_KEY, type StoredSession } from "./session";
+import { PAGE_SIZE, useReview } from "./useReview";
+
+// Both fetchers are module bindings in `useReview`, so they are stubbed here.
+vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
+vi.mock("./chesscom/api", () => ({ fetchRecentGames: vi.fn() }));
+// The engine pool spawns wasm workers, which jsdom cannot run.
+vi.mock("./engine/stockfish", () => ({
+  EnginePool: class {
+    size = 1;
+  },
+  defaultPoolPlan: () => ({ workers: 1, threadsPerWorker: 1 }),
+}));
+vi.mock("./engine/idbCacheStore", () => ({ openCacheStore: () => Promise.resolve(null) }));
+
+import { fetchRecentGames as fetchLichess } from "./lichess/api";
+
+const mockFetch = vi.mocked(fetchLichess);
+
+function game(id: string, white = "alice"): ParsedGame {
+  return {
+    id,
+    white,
+    black: "bob",
+    whiteRating: 1500,
+    blackRating: 1490,
+    timeControl: "180+0",
+    initialClock: 180,
+    result: "1-0",
+    ending: "resignation",
+    positions: [],
+  };
+}
+
+function games(count: number): ParsedGame[] {
+  return Array.from({ length: count }, (_, i) => game(`g${i}`));
+}
+
+function seedSession(overrides: Partial<StoredSession> = {}): void {
+  const session: StoredSession = {
+    site: "lichess",
+    username: "alice",
+    games: games(30),
+    fetchedAt: Date.now(),
+    max: 30,
+    ...overrides,
+  };
+  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  mockFetch.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("startup restore", () => {
+  it("starts empty with no stored session", () => {
+    const { result } = renderHook(() => useReview());
+    expect(result.current.username).toBe("");
+    expect(result.current.games).toEqual([]);
+    expect(result.current.phase).toBe("idle");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("restores a fresh session without touching the network", async () => {
+    seedSession();
+    const { result } = renderHook(() => useReview());
+
+    expect(result.current.username).toBe("alice");
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.phase).toBe("picking");
+    // The whole point of the freshness window: reload-spam costs nothing.
+    await act(async () => {});
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("shows a stale list immediately and replaces it from the network", async () => {
+    seedSession({ fetchedAt: Date.now() - FRESH_FOR_MS - 1 });
+    mockFetch.mockResolvedValue(games(5));
+    const { result } = renderHook(() => useReview());
+
+    // Cached games are on screen before the fetch resolves.
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.phase).toBe("picking");
+
+    await waitFor(() => expect(result.current.games).toHaveLength(5));
+    expect(mockFetch).toHaveBeenCalledWith("alice", 30);
+  });
+
+  it("keeps the cached list when a background refetch fails", async () => {
+    seedSession({ fetchedAt: Date.now() - FRESH_FOR_MS - 1 });
+    mockFetch.mockRejectedValue(new Error("Lichess is rate-limiting"));
+    const { result } = renderHook(() => useReview());
+
+    await waitFor(() => expect(result.current.error).toMatch(/rate-limiting/));
+    // A failed refresh must not empty a list the user can still use.
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.phase).toBe("picking");
+  });
+});
+
+describe("pagination", () => {
+  it("slices the list into pages of PAGE_SIZE", () => {
+    seedSession({ games: games(30) });
+    const { result } = renderHook(() => useReview());
+
+    expect(result.current.pageCount).toBe(3);
+    expect(result.current.pageGames).toHaveLength(PAGE_SIZE);
+    expect(result.current.pageGames[0].id).toBe("g0");
+
+    act(() => result.current.setPage(2));
+    expect(result.current.pageGames[0].id).toBe("g20");
+  });
+
+  it("gives a short final page its remainder", () => {
+    seedSession({ games: games(23) });
+    const { result } = renderHook(() => useReview());
+
+    expect(result.current.pageCount).toBe(3);
+    act(() => result.current.setPage(2));
+    expect(result.current.pageGames).toHaveLength(3);
+  });
+
+  it("reports one page for an empty list rather than zero", () => {
+    const { result } = renderHook(() => useReview());
+    expect(result.current.pageCount).toBe(1);
+    expect(result.current.pageGames).toEqual([]);
+  });
+});
+
+describe("fetchMore", () => {
+  it("requests a larger window and keeps the page in place", async () => {
+    seedSession({ games: games(30), max: 30 });
+    mockFetch.mockResolvedValue(games(60));
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setPage(2));
+    await act(async () => {
+      await result.current.fetchMore();
+    });
+
+    expect(mockFetch).toHaveBeenCalledWith("alice", 60);
+    expect(result.current.games).toHaveLength(60);
+    expect(result.current.pageCount).toBe(6);
+    // The newest games keep their positions, so the visible page must not jump.
+    expect(result.current.page).toBe(2);
+    expect(result.current.pageGames[0].id).toBe("g20");
+  });
+
+  it("replaces rather than appends, so games never duplicate", async () => {
+    seedSession({ games: games(30), max: 30 });
+    mockFetch.mockResolvedValue(games(60));
+    const { result } = renderHook(() => useReview());
+
+    await act(async () => {
+      await result.current.fetchMore();
+    });
+
+    const ids = result.current.games.map((g) => g.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("backToPicker", () => {
+  it("keeps the game list and page while clearing reviewed state", async () => {
+    seedSession({ games: games(30) });
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setPage(1));
+    await act(async () => {
+      await result.current.review(game("g11"));
+    });
+    act(() => result.current.backToPicker());
+
+    // The bug this fixes: leaving a board used to empty the picker.
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.page).toBe(1);
+    expect(result.current.phase).toBe("picking");
+    // 018 §5.3 — reviewed state must not survive leaving the game.
+    expect(result.current.current).toBeNull();
+    expect(result.current.reviewed).toBeNull();
+    expect(result.current.selectedPly).toBeNull();
+  });
+});
+
+describe("account invalidation", () => {
+  it("drops a list fetched for a different account", () => {
+    seedSession({ username: "alice", games: games(30) });
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setUsername("bob"));
+
+    // Showing alice's games under bob's name would misattribute every game.
+    expect(result.current.games).toEqual([]);
+    expect(result.current.phase).toBe("idle");
+  });
+
+  it("restores the list when the name is typed back", () => {
+    seedSession({ username: "alice", games: games(30) });
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setUsername("bo"));
+    act(() => result.current.setUsername("alice"));
+
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.phase).toBe("picking");
+  });
+
+  it("restores against the account last fetched, not the one restored at mount", async () => {
+    seedSession({ username: "alice", games: games(30) });
+    mockFetch.mockResolvedValue(games(7));
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setUsername("bob"));
+    await act(async () => {
+      await result.current.loadGames();
+    });
+    act(() => result.current.setUsername("b"));
+    act(() => result.current.setUsername("bob"));
+
+    // Typing bob's name back must not resurrect alice's cached games.
+    expect(result.current.games).toHaveLength(7);
+    act(() => result.current.setUsername("alice"));
+    expect(result.current.games).toEqual([]);
+  });
+
+  it("keeps the whole in-memory list across a retype, past the storage cap", async () => {
+    seedSession({ username: "alice", games: games(30), max: 30 });
+    mockFetch.mockResolvedValue(games(60));
+    const { result } = renderHook(() => useReview());
+
+    await act(async () => {
+      await result.current.fetchMore();
+    });
+    act(() => result.current.setUsername("ali"));
+    act(() => result.current.setUsername("alice"));
+
+    // Storage caps at 30, but the live session keeps everything it fetched.
+    expect(result.current.games).toHaveLength(60);
+  });
+});

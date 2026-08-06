@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchRecentGames as fetchChesscomGames } from "./chesscom/api";
 import { SwappableCacheStore } from "./engine/cacheStore";
 import { openCacheStore } from "./engine/idbCacheStore";
@@ -10,6 +10,7 @@ import { isReviewComplete } from "./review/completion";
 import { reviewGameLazily } from "./review/lazy";
 import { accountReport } from "./review/report";
 import type { ReviewedGame } from "./review/verdict";
+import { isFresh, loadSession, saveSession, type StoredSession } from "./session";
 
 export type Phase = "idle" | "fetching" | "picking" | "reviewing" | "done";
 
@@ -19,16 +20,45 @@ export type Phase = "idle" | "fetching" | "picking" | "reviewing" | "done";
  */
 export type Site = "lichess" | "chesscom";
 
+/** Games per picker page. Pure local slicing — turning pages never fetches. */
+export const PAGE_SIZE = 10;
+
+/** How many games a first fetch asks for. */
+export const DEFAULT_MAX = 30;
+
+/** How much "fetch more" widens the window each time. */
+export const FETCH_MORE_STEP = 30;
+
+/** Read browser storage without letting a blocked property access break render. */
+function browserStorage(): Storage | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useReview() {
-  const [username, setUsername] = useState("");
-  const [site, setSiteState] = useState<Site>("lichess");
-  const [phase, setPhase] = useState<Phase>("idle");
+  // Read once, at first render, so a restored session paints with the very
+  // first frame — no empty-form flash and no effect to sequence.
+  const [restored] = useState<StoredSession | null>(() => loadSession(browserStorage()));
+
+  const [username, setUsernameState] = useState(restored?.username ?? "");
+  const [site, setSiteState] = useState<Site>(restored?.site ?? "lichess");
+  const [phase, setPhase] = useState<Phase>(restored ? "picking" : "idle");
   const [error, setError] = useState<string | null>(null);
-  const [games, setGames] = useState<ParsedGame[]>([]);
+  const [games, setGames] = useState<ParsedGame[]>(restored?.games ?? []);
   const [reviewed, setReviewed] = useState<ReviewedGame | null>(null);
   const [current, setCurrent] = useState<ParsedGame | null>(null);
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [page, setPage] = useState(0);
+  const [max, setMax] = useState(restored?.max ?? DEFAULT_MAX);
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(
+    restored?.fetchedAt ?? null,
+  );
+  const [isFetchingMore, setIsFetchingMore] = useState(false);
   const engine = useRef<EnginePool | null>(null);
   /**
    * One store for the session, opened once and shared by every pool.
@@ -39,20 +69,77 @@ export function useReview() {
   const store = useRef<SwappableCacheStore | null>(null);
   /** Identity of the review currently allowed to update state. */
   const activeRun = useRef<object | null>(null);
+  /** Guards the one-shot background refresh of a stale restored list. */
+  const refreshed = useRef(false);
+  /**
+   * The account `games` was fetched for, and the list itself.
+   *
+   * Kept in refs so that clearing the list on a username edit can be undone when
+   * the original name is typed back, without making the restore depend on the
+   * mount-time snapshot.
+   */
+  const fetchedFor = useRef<string | null>(restored?.username ?? null);
+  const lastFetched = useRef<ParsedGame[]>(restored?.games ?? []);
 
   const report = useMemo(() => (reviewed ? accountReport([reviewed]) : null), [reviewed]);
 
+  /** Record a successful fetch in memory, state, and browser storage. */
+  function persist(nextGames: ParsedGame[], nextMax: number, at: number) {
+    fetchedFor.current = username;
+    lastFetched.current = nextGames;
+    setLastFetchedAt(at);
+    saveSession(browserStorage(), {
+      site,
+      username,
+      games: nextGames,
+      fetchedAt: at,
+      max: nextMax,
+    });
+  }
+
+  /**
+   * Typing a different name invalidates the list on screen. The in-memory list
+   * remains available if the account that owns it is typed back.
+   */
+  function setUsername(next: string) {
+    setUsernameState(next);
+    activeRun.current = null;
+    setReviewed(null);
+    setCurrent(null);
+    setSelectedPly(null);
+    setProgress(null);
+
+    const owner = fetchedFor.current;
+    const matches =
+      owner !== null && next.trim().toLowerCase() === owner.trim().toLowerCase();
+    if (matches) {
+      setGames(lastFetched.current);
+      setPhase(lastFetched.current.length > 0 ? "picking" : "idle");
+      setPage(0);
+      return;
+    }
+    setGames([]);
+    setPhase("idle");
+    setPage(0);
+  }
+
   function setSite(next: Site) {
     setSiteState(next);
+    activeRun.current = null;
+    fetchedFor.current = null;
+    lastFetched.current = [];
     setGames([]);
     setReviewed(null);
     setCurrent(null);
+    setSelectedPly(null);
+    setProgress(null);
     setPhase("idle");
+    setPage(0);
   }
 
-  async function loadGames() {
+  async function fetchGames(requested: number, background: boolean) {
     setError(null);
-    setPhase("fetching");
+    if (!background) setPhase("fetching");
     try {
       const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
       // Spawn engines while the network call is in flight. Each costs about two
@@ -60,8 +147,11 @@ export function useReview() {
       // The cache opens alongside rather than before, so neither waits.
       store.current ??= new SwappableCacheStore(openCacheStore());
       engine.current ??= new EnginePool({ store: store.current });
-      const fetched = await fetch(username, 10);
+      const fetched = await fetch(username, requested);
       setGames(fetched);
+      setMax(requested);
+      setPage(0);
+      persist(fetched, requested, Date.now());
       if (fetched.length === 0) {
         setError(`No games with clocks found for "${username}".`);
         setPhase("idle");
@@ -70,8 +160,41 @@ export function useReview() {
       setPhase("picking");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-      setPhase("idle");
+      setPhase(background && lastFetched.current.length > 0 ? "picking" : "idle");
     }
+  }
+
+  async function loadGames(requested: number = DEFAULT_MAX) {
+    await fetchGames(requested, false);
+  }
+
+  /** Re-fetch a larger newest-first window without moving the visible page. */
+  async function fetchMore() {
+    const requested = max + FETCH_MORE_STEP;
+    setIsFetchingMore(true);
+    setError(null);
+    try {
+      const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
+      const fetched = await fetch(username, requested);
+      setGames(fetched);
+      setMax(requested);
+      persist(fetched, requested, Date.now());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setIsFetchingMore(false);
+    }
+  }
+
+  /** Leave the board while preserving the fetched list and its current page. */
+  function backToPicker() {
+    activeRun.current = null;
+    setReviewed(null);
+    setCurrent(null);
+    setSelectedPly(null);
+    setProgress(null);
+    setError(null);
+    setPhase("picking");
   }
 
   async function review(game: ParsedGame) {
@@ -123,6 +246,20 @@ export function useReview() {
     }
   }
 
+  /** Refresh an expired restored list once without hiding it during the request. */
+  useEffect(() => {
+    if (refreshed.current) return;
+    refreshed.current = true;
+    if (!restored || restored.games.length === 0) return;
+    if (isFresh(restored, Date.now())) return;
+    void fetchGames(restored.max, true);
+    // Mount-only by construction; `refreshed` makes re-entry a no-op.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pageCount = Math.max(1, Math.ceil(games.length / PAGE_SIZE));
+  const pageGames = games.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+
   const orientation = current ? (playerSide(current, username) ?? "white") : "white";
 
   /**
@@ -152,5 +289,13 @@ export function useReview() {
     orientation,
     loadGames,
     review,
+    page,
+    setPage,
+    pageCount,
+    pageGames,
+    fetchMore,
+    isFetchingMore,
+    lastFetchedAt,
+    backToPicker,
   };
 }

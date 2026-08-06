@@ -22,6 +22,14 @@ export function App() {
     orientation,
     loadGames,
     review,
+    page,
+    setPage,
+    pageCount,
+    pageGames,
+    fetchMore,
+    isFetchingMore,
+    lastFetchedAt,
+    backToPicker,
   } = useReview();
 
   // The same plan `EnginePool` will build, so the estimate reflects the machine
@@ -31,9 +39,9 @@ export function App() {
   // Once a game is picked the masthead and import form collapse into the
   // toolbar, which is what frees the vertical space the board needs (018 §4.1).
   //
-  // `setSite(site)` is the existing invalidation path: 018 §5.3 requires that any
-  // path changing source, account, or game invalidate reviewed state the way
-  // `setSite` does, and reusing it rather than writing a new reset guarantees it.
+  // `backToPicker` returns to the list the user came from, clearing reviewed
+  // state without discarding the fetched games (018 §5.3 covers the former, not
+  // the latter).
   if (current && (phase === "reviewing" || phase === "done")) {
     return (
       <ReviewWorkspace
@@ -44,7 +52,7 @@ export function App() {
         isComplete={isComplete}
         progress={progress}
         site={site}
-        onBack={() => setSite(site)}
+        onBack={backToPicker}
       />
     );
   }
@@ -94,26 +102,67 @@ export function App() {
       {error ? <p className="error">{error}</p> : null}
 
       {phase === "picking" && games.length > 0 ? (
-        <ul className="game-picker">
-          {games.map((game) => (
-            <li key={game.id}>
-              <button type="button" onClick={() => void review(game)}>
-                <span className="game-players">
-                  {game.white} vs {game.black}
-                </span>
-                <span className="game-meta num">
-                  {game.timeControl} · {game.result}
-                </span>
-                {site === "chesscom" ? (
-                  <span className="game-cost num">
-                    {Math.round(game.positions.length / 2)} moves,{" "}
-                    {formatEstimate(estimateSeconds(game.positions.length, poolPlan))}
+        <>
+          <ul className="game-picker">
+            {pageGames.map((game) => (
+              <li key={game.id}>
+                <button type="button" onClick={() => void review(game)}>
+                  <span className="game-players">
+                    {game.white} vs {game.black}
                   </span>
-                ) : null}
+                  <span className="game-meta num">
+                    {game.timeControl} · {game.result}
+                  </span>
+                  {site === "chesscom" ? (
+                    <span className="game-cost num">
+                      {Math.round(game.positions.length / 2)} moves,{" "}
+                      {formatEstimate(estimateSeconds(game.positions.length, poolPlan))}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <nav className="picker-footer" aria-label="Game list pages">
+            <button
+              type="button"
+              onClick={() => setPage(page - 1)}
+              disabled={page === 0}
+            >
+              Previous
+            </button>
+            <span className="num">
+              Page {page + 1} of {pageCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage(page + 1)}
+              disabled={page >= pageCount - 1}
+            >
+              Next
+            </button>
+
+            {page >= pageCount - 1 ? (
+              <button
+                type="button"
+                onClick={() => void fetchMore()}
+                disabled={isFetchingMore}
+              >
+                {isFetchingMore ? "Fetching…" : "Fetch more games"}
               </button>
-            </li>
-          ))}
-        </ul>
+            ) : null}
+
+            {lastFetchedAt ? (
+              <span className="picker-freshness">
+                Updated {new Date(lastFetchedAt).toLocaleTimeString()}
+                <button type="button" onClick={() => void loadGames()}>
+                  Refresh
+                </button>
+              </span>
+            ) : null}
+          </nav>
+        </>
       ) : null}
 
       {/*

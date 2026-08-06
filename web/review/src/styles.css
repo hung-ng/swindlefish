@@ -3,6 +3,15 @@
  * The divergence track is the one bold element; everything else stays quiet.
  */
 
+:root {
+  /* The evaluation bar's width. The player strips indent by this plus the gap
+     beside it, so both are derived from one number (022 §1.5). */
+  --rail-width: 1.25rem;
+  /* One player strip. Fixed rather than content-sized because the board's side is
+     computed from the height the two strips leave behind (022 §2.2). */
+  --strip-height: 2.25rem;
+}
+
 .app {
   max-width: 1180px;
   margin: 0 auto;
@@ -106,6 +115,24 @@
 
 .game-players {
   flex: 1 1 16rem;
+}
+
+/* Picker pagination. Laid out as one row that wraps on narrow viewports. */
+.picker-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.picker-freshness {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  font-size: 0.85em;
+  opacity: 0.7;
 }
 
 .game-meta,
@@ -313,11 +340,21 @@
   min-width: 2.5rem;
 }
 
+/*
+ * The grade and its cost sit in one row inside a half-rail-wide cell, so they are
+ * given room to line up but must yield it rather than push the cell wider. A
+ * `min-width` floor on a flex item cannot shrink, and these floors were what
+ * forced the move table past the rail and produced a horizontal scrollbar.
+ */
 .move-label {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  min-width: 4.5rem;
+  /* Preferred width rather than a floor: it still lines the grades up when there
+     is room, and gives way to the row's wrapping when there is not. */
+  flex: 0 1 4.5rem;
+  min-width: 0;
+  white-space: nowrap;
   color: var(--muted);
 }
 
@@ -331,7 +368,7 @@
 
 .move-cost {
   color: var(--muted);
-  min-width: 3rem;
+  flex: 0 0 auto;
 }
 
 /* Amber appears here and nowhere else: this is k. */
@@ -339,6 +376,8 @@
   color: var(--narrow);
   font-size: 0.8125rem;
   margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
@@ -389,44 +428,77 @@
 .player-strip {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-height: 2.5rem;
-  padding: 0 0.5rem;
+  gap: var(--space-3);
+  min-height: var(--strip-height);
+  padding: 0 var(--space-1);
 }
 
 .player-name {
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.player-rating,
-.player-clock {
-  font-variant-numeric: tabular-nums;
+.player-rating {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .player-clock {
+  /* Pushed to the board's right edge, not the window's — the strip is bounded
+     to the board column, which is what stops the ~1000px gap (022 §1.5). */
   margin-left: auto;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
+  padding: 0.1rem var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
 .player-material {
   display: flex;
-  gap: 0.25rem;
-  opacity: 0.75;
-  font-size: 0.875rem;
+  align-items: baseline;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  min-width: 0;
+  overflow: hidden;
 }
 
+.captured {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.captured .num {
+  font-size: 0.6875rem;
+}
+
+.advantage {
+  color: var(--ink);
+  font-size: 0.75rem;
+  margin-left: 0.15rem;
+}
+
+/* A slim column matched to the board's height, the way both reference clients
+   size theirs — 20px against a 600px board (022 §1.4). */
 .evaluation-rail {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  width: 3.5rem;
+  width: var(--rail-width);
+  flex: 0 0 auto;
+  /* Stretches to the row, which the board's square sizes — see `.board-and-rail`,
+     where the row is bound to the board's height so the two share both edges
+     whichever axis the board ended up bound by (022 §1.4). */
+  align-self: stretch;
 }
 
 .rail-track {
   position: relative;
   flex: 1;
-  min-height: 8rem;
   background: var(--rail-empty, #2a2f26);
+  border: 1px solid var(--line);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -435,22 +507,50 @@
   position: absolute;
   bottom: 0;
   width: 100%;
-  background: var(--rail-practical, #d8dfd0);
+  background: var(--practical);
+  transition: height 220ms ease;
 }
 
 .rail-engine-rule {
   position: absolute;
   width: 100%;
   height: 2px;
-  background: var(--rail-engine, #7f8c72);
+  background: var(--engine);
+  transition: bottom 220ms ease;
+}
+
+/* Numbers live under the board, which is what lets the bar itself stay slim. */
+.rail-readings {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-5);
+  margin: 0;
 }
 
 .rail-reading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0;
-  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.rail-label {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.rail-reading .num {
+  font-size: 1.0625rem;
+  line-height: 1;
+}
+
+.rail-reading.practical .num {
+  color: var(--practical);
+}
+
+.rail-reading.engine .num {
+  color: var(--engine);
 }
 
 .review-rail {
@@ -462,22 +562,31 @@
 
 .rail-tabs {
   display: flex;
-  gap: 0.25rem;
+  gap: 0;
   flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
 }
 
 .rail-tab {
   min-height: 44px;
-  padding: 0 1rem;
+  padding: 0 var(--space-4);
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
-  color: inherit;
+  color: var(--muted);
   cursor: pointer;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.rail-tab:hover {
+  color: var(--ink);
 }
 
 .rail-tab.is-selected {
-  border-bottom-color: var(--selected-edge, #8fa07c);
+  border-bottom-color: var(--practical);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -491,23 +600,32 @@
 
 .transport {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--space-1);
   justify-content: center;
   flex: 0 0 auto;
 }
 
 .transport-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   background: none;
-  border: 1px solid var(--edge, #3a4234);
-  border-radius: 4px;
-  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
   cursor: pointer;
 }
 
+.transport-button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
 .transport-button:disabled {
-  opacity: 0.4;
+  opacity: 0.3;
   cursor: default;
 }
 
@@ -517,6 +635,8 @@
   gap: 1px;
   height: 3rem;
   flex: 0 0 auto;
+  padding: 0 var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .score-timeline .spark {
@@ -536,18 +656,26 @@
 
 .notable-navigator {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   flex: 0 0 auto;
+  padding: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .notable-navigator button {
   min-height: 44px;
   flex: 1;
   background: none;
-  border: 1px solid var(--edge, #3a4234);
-  border-radius: 4px;
-  color: inherit;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
   cursor: pointer;
+  font-size: 0.8125rem;
+}
+
+.notable-navigator button:hover {
+  color: var(--ink);
+  border-color: var(--ink);
 }
 
 /*
@@ -555,66 +683,181 @@
  * column is sized from what the toolbar and transport leave behind, and the move
  * table is the only routine scrolling region.
  */
+/*
+ * Stacked is the base case; side-by-side is layered on at the breakpoint below.
+ * Writing it in this order means the narrow layout needs no overrides to undo,
+ * which is what previously made the two rules fight over the same properties.
+ */
 .review-workspace {
   display: grid;
-  grid-template-rows: auto 1fr;
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "toolbar toolbar"
-    "board rail";
-  height: 100dvh;
-  gap: 0.75rem;
-  padding: 0.5rem;
+    "toolbar"
+    "board"
+    "rail";
+  grid-template-rows: auto auto auto;
+  min-height: 100dvh;
+  gap: var(--space-3);
+  padding: var(--space-2);
   box-sizing: border-box;
-  overflow: hidden;
 }
 
 .game-toolbar {
   grid-area: toolbar;
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-4);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--line);
   /* Must not change height as analysis progresses (018 §4.1). */
   height: 48px;
   flex: 0 0 48px;
 }
 
+.toolbar-product {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
 .toolbar-action {
-  min-height: 44px;
-  padding: 0 0.75rem;
+  min-height: 36px;
+  padding: 0 var(--space-3);
   background: none;
-  border: 1px solid var(--edge, #3a4234);
-  border-radius: 4px;
-  color: inherit;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.toolbar-action:hover {
+  color: var(--ink);
+  border-color: var(--ink);
 }
 
 .toolbar-matchup {
   margin-right: auto;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-progress {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* The product name and matchup are the first things to go when the toolbar runs
+   out of room; the controls and progress must always stay reachable. */
+@media (max-width: 799px) {
+  .toolbar-product {
+    display: none;
+  }
 }
 
 .workspace-board {
   grid-area: board;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-3);
   min-height: 0;
   min-width: 0;
+  /* Centring an *overflowing* child spills it equally over both edges, which is
+     what let the board cover the rail while leaving space on the left. The stack
+     is capped to this column below, so it centres without ever overflowing. */
+  align-items: center;
 }
 
-.board-and-rail {
+/*
+ * Strips and board as one column, so the strips are exactly as wide as the board
+ * rather than as wide as the window (022 §2.2).
+ *
+ * A size container: the board's side is derived from *both* of this stack's axes
+ * (below), and the strips have to be able to read the same number.
+ */
+.board-stack {
   display: flex;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: var(--space-1);
   flex: 1;
   min-height: 0;
-  justify-content: center;
+  min-width: 0;
+  /* Fills the grid column exactly: never wider (a square sized from leftover
+     *height* alone is what overlapped the rail — 022 §2.2), and never narrower,
+     because the board's side is measured against this width and a stack left to
+     be sized by its contents would resolve to zero and take the board with it. */
+  width: 100%;
+  container-type: size;
+  /* The board+bar unit and the strips are all sized to the board, so they are
+     narrower than the column whenever the board is height-bound. Centring them
+     keeps the leftover width split evenly instead of pooling on one side. */
+  align-items: center;
+
+  /*
+   * The board's side, stated once.
+   *
+   * The square is bound by whichever axis runs out first: the height this stack
+   * has left after the two strips, or its own width once the bar beside the board
+   * is paid for. Sizing from height alone is what produced a board wider than the
+   * column, which then overlapped the rail while leaving space to its left
+   * (022 §2.2). The strips read this too, so they cannot drift from the board.
+   *
+   * The `cq*` units are deliberately left unresolved here: a custom property is
+   * substituted at each point of *use*, so they resolve in the descendants below
+   * against this stack — their nearest size container — rather than against
+   * whatever contains the stack.
+   */
+  --strips: calc(2 * (var(--strip-height) + var(--space-1)));
+  --gutter: calc(var(--rail-width) + var(--space-2));
+  --board-side: min(calc(100cqh - var(--strips)), calc(100cqw - var(--gutter)));
 }
 
-/* The board takes its size from the height left over, and stays square. */
+/*
+ * The strips line up with the board's own edges, offset past the bar beside it,
+ * so names and clocks sit against the board rather than the window. Both the
+ * offset and the bar read from one token so they cannot drift apart (022 §1.5).
+ */
+.board-stack > .player-strip {
+  /* The same width as the board and its bar, so the strips centre with them and
+     their edges line up with the board's rather than with the column's. */
+  width: calc(var(--board-side) + var(--gutter));
+  padding-left: var(--gutter);
+  box-sizing: border-box;
+  /* Fixed, because the board's side is derived from what these leave behind —
+     content-sized strips would make that circular. */
+  height: var(--strip-height);
+  flex: 0 0 auto;
+}
+
+/*
+ * The board and its bar, sharing a top and bottom edge and moving as one unit.
+ *
+ * Exactly as wide as the bar plus the board, not as wide as the column. A row
+ * stretched to the full column pushed the bar to the far left edge and left the
+ * spare width as a gap on the right; sized to its contents, the pair stays
+ * together and the stack below centres it.
+ */
+.board-and-rail {
+  display: flex;
+  gap: var(--space-2);
+  min-height: 0;
+  min-width: 0;
+  /* Sized by the board, so the bar beside it stretches to exactly the board's
+     height and the strips below sit against its bottom edge. */
+  height: var(--board-side);
+  width: calc(var(--board-side) + var(--gutter));
+  flex: 0 0 auto;
+}
+
 .board-pane {
-  height: 100%;
+  width: var(--board-side);
   aspect-ratio: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .board-pane .board {
@@ -622,44 +865,91 @@
   height: 100%;
 }
 
+.board-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
 .review-rail {
   grid-area: rail;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 /*
- * Below the desktop breakpoint the layout stacks and the page may scroll:
- * preserving a legible board and usable touch targets matters more than forcing
- * desktop density onto a narrow screen (018 §9). The board and transport stay
- * one unit, with the rail after them.
+ * Board beside analysis from 800px, or in any landscape orientation regardless
+ * of width — the same rule Lichess uses (022 §1.2). The previous 1279px
+ * threshold meant a maximized 1280-logical laptop browser still stacked, which
+ * is why the side-by-side view was effectively never seen.
+ *
+ * Here the page itself does not scroll (018 §4): the board is sized from the
+ * height the toolbar and footer leave behind, and the move table is the only
+ * routine scrolling region.
  */
-@media (max-width: 1279px) {
+@media (min-width: 800px), (orientation: landscape) and (min-width: 640px) {
   .review-workspace {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
     grid-template-areas:
-      "toolbar"
-      "board"
-      "rail";
-    grid-template-rows: auto auto auto;
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-
-  .board-pane {
-    height: auto;
-    width: min(100%, 70vh);
+      "toolbar toolbar"
+      "board rail";
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
+/* Below that the board is width-bound rather than height-bound, so it stays
+   legible on a narrow screen instead of collapsing to the leftover height. */
+@media (max-width: 799px) {
+  /*
+   * The stack is content-sized here, so it has no definite height to be a size
+   * container against — `100cqh` would resolve to zero and take the board with
+   * it. Width is the only bound that applies on a stacked narrow screen anyway,
+   * so the side drops the height term and the board fills what the bar leaves.
+   */
+  .board-stack {
+    flex: 0 0 auto;
+    width: 100%;
+    container-type: inline-size;
+    /* Start, not centre: the width reserved below is for the coordinate strip on
+       the right, and centring would split it across both sides and let the
+       coordinates spill past the column anyway. */
+    align-items: start;
+    /* Chessground prints file coordinates ~24px past the board's right edge, so
+       the square stops short of them or they push the page sideways. The overhang
+       is one-sided, hence the full amount here rather than half. */
+    --board-side: calc(100cqw - var(--gutter) - 24px);
+  }
+}
+
+/*
+ * The move table scrolls vertically and never horizontally. `overflow-y: auto`
+ * alone does not say that: with the other axis left `visible` CSS promotes it to
+ * `auto` too, so any cell that overflowed produced a horizontal scrollbar.
+ */
 .move-table-scroll {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   min-height: 0;
 }
 
+/*
+ * `fixed` keeps the two move columns at half the rail each regardless of what is
+ * in them. Under the default `auto` layout the table is sized from its contents,
+ * so a wide cell widened the whole table past the rail instead of being made to
+ * fit inside it.
+ */
 .move-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
 }
 
 .move-number {
@@ -674,11 +964,19 @@
   padding: 0;
 }
 
+/*
+ * Wraps rather than overflows. The grade, its cost and the narrowness badge can
+ * together be wider than half the rail, and a nowrap row of them is what pushed
+ * the table sideways; wrapping spends a second line instead, so nothing is
+ * clipped and nothing scrolls horizontally.
+ */
 .move-cell-button {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 0.4rem;
   width: 100%;
+  min-width: 0;
   min-height: 2rem;
   padding: 0.25rem 0.5rem;
   background: none;
@@ -702,6 +1000,121 @@
 .move-pending {
   font-size: 0.75rem;
   opacity: 0.5;
+}
+
+/* ---- Move insight, position and game panels (022 §2.4) ----
+   These render on every review but previously carried no CSS at all, which is
+   the main reason the rail read as unstyled. */
+
+.move-insight {
+  flex: 0 0 auto;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  min-height: 4.5rem;
+}
+
+.insight-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.insight-san {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.insight-cost {
+  color: var(--danger);
+}
+
+.insight-mover {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin-left: auto;
+}
+
+.insight-narrow {
+  color: var(--narrow);
+  font-size: 0.8125rem;
+  margin: var(--space-2) 0 0;
+}
+
+.insight-context {
+  color: var(--muted);
+  margin: 0;
+}
+
+.insight-why {
+  margin-top: var(--space-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.insight-why:hover {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.position-panel,
+.game-panel {
+  padding: var(--space-4) var(--space-3);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.position-figures {
+  display: grid;
+  gap: 0;
+  margin: 0 0 var(--space-4);
+}
+
+.position-figures > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.position-figures dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.position-figures dd {
+  margin: 0;
+  font-size: var(--step-1);
+}
+
+.verdicts {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.verdicts li {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 0.9375rem;
+}
+
+.game-panel .method-note {
+  margin: var(--space-4) 0 0;
+  font-size: 0.8125rem;
 }
 
 .visually-hidden {

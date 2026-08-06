@@ -1,7 +1,5 @@
 /DESIGN.md
 /STATUS.md
-.claude/
-.agents/
 
 # Scratch and working notes
 /notes/
@@ -13,8 +11,10 @@ NOTES.md
 
 # AI session artifacts
 .claude/
+.agents/
 CLAUDE.md
 AGENTS.md
+.superpowers/
 .cursor/
 .aider*
 

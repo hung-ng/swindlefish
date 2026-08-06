@@ -1,8 +1,10 @@
 interface EvaluationRailProps {
-  /** Practical expected score for the reviewed player, or null when unknown. */
+  /** Practical expected score for the side at the bottom, or null when unknown. */
   practical: number | null;
-  /** Engine-derived expected score, reviewed player's perspective. */
+  /** Engine-derived expected score, same perspective. */
   engine: number | null;
+  /** Which side sits at the bottom of the board right now. */
+  bottomSide: "white" | "black";
 }
 
 function clampUnit(value: number): number {
@@ -21,14 +23,20 @@ function percent(value: number): string {
  * rather than the only way to tell them apart — which is also what keeps this
  * usable for a colour-blind reader (018 §10).
  *
- * Every reading is normalized to the reviewed player's perspective regardless of
- * whose turn it is in the displayed state; the caller does that conversion.
+ * Both readings are stated for the side at the *bottom of the board*, which is
+ * what makes the fill direction meaningful: the bar grows toward whoever is
+ * winning from the viewer's own edge. Flipping the board therefore has to invert
+ * the readings, and the caller does that conversion (022 §2.1). Labelling these
+ * "you" was wrong on both counts — after a flip the bottom is the opponent, and
+ * on an opponent's move the reading has already been normalized away from the
+ * mover — so they name the two methods being compared instead.
  */
-export function EvaluationRail({ practical, engine }: EvaluationRailProps) {
+export function EvaluationRail({ practical, engine, bottomSide }: EvaluationRailProps) {
   const label =
     practical === null || engine === null
       ? "Evaluation not yet available"
-      : `Practical reading ${percent(practical)} percent, engine reading ${percent(engine)} percent`;
+      : `For ${bottomSide}, at the bottom of the board: practical reading ` +
+        `${percent(practical)} percent, engine reading ${percent(engine)} percent`;
 
   return (
     <section className="evaluation-rail" aria-label="Position value">
@@ -46,14 +54,32 @@ export function EvaluationRail({ practical, engine }: EvaluationRailProps) {
           />
         ) : null}
       </div>
-      <p className="rail-reading practical">
-        <span className="num">{practical === null ? "—" : percent(practical)}</span>
-        <span className="rail-label">you</span>
-      </p>
-      <p className="rail-reading engine">
-        <span className="num">{engine === null ? "—" : percent(engine)}</span>
-        <span className="rail-label">engine</span>
-      </p>
     </section>
+  );
+}
+
+/**
+ * The numeric readings, docked under the board rather than on the bar.
+ *
+ * Split from the track so the bar itself can be a slim column matched to the
+ * board's height, the way both reference clients size theirs (022 §1.4).
+ */
+export function EvaluationReadings({
+  practical,
+  engine,
+  bottomSide,
+}: EvaluationRailProps) {
+  return (
+    <p className="rail-readings">
+      <span className="rail-reading practical">
+        <span className="rail-label">practical</span>
+        <span className="num">{practical === null ? "—" : percent(practical)}</span>
+      </span>
+      <span className="rail-reading engine">
+        <span className="rail-label">engine</span>
+        <span className="num">{engine === null ? "—" : percent(engine)}</span>
+      </span>
+      <span className="visually-hidden">for {bottomSide}</span>
+    </p>
   );
 }

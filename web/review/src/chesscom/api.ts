@@ -26,9 +26,23 @@ export const CHESSCOM_HAS_EVALS = false;
  * recent games means reading this index and then fetching the newest archive.
  */
 export async function fetchArchives(username: string): Promise<string[]> {
-  const response = await fetch(
-    `${PUB_BASE}/${encodeURIComponent(username.trim().toLowerCase())}/games/archives`,
-  );
+  let response: Response;
+  try {
+    response = await fetch(
+      `${PUB_BASE}/${encodeURIComponent(username.trim().toLowerCase())}/games/archives`,
+    );
+  } catch {
+    // A rejected fetch would otherwise surface the browser's own "Load failed" /
+    // "Failed to fetch" wording. The request never completed, so this cannot see
+    // a status: the browser discards the response — and with it the status —
+    // whenever the reply carries no `access-control-allow-origin`. Blaming the
+    // user's connection alone would therefore be wrong, since an outage at
+    // api.chess.com that drops its CORS headers lands here identically.
+    throw new Error(
+      "Could not reach chess.com. Their public API may be down — check your " +
+        "connection, then try again in a few minutes.",
+    );
+  }
 
   if (response.status === 404) {
     throw new Error(`No chess.com account found for "${username}".`);
