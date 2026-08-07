@@ -29,6 +29,7 @@ function game(id: string, white = "alice"): ParsedGame {
     blackRating: 1490,
     timeControl: "180+0",
     initialClock: 180,
+    increment: 0,
     result: "1-0",
     ending: "resignation",
     positions: [],

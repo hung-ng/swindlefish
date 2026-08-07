@@ -40,7 +40,11 @@ export function EvaluationRail({ practical, engine, bottomSide }: EvaluationRail
 
   return (
     <section className="evaluation-rail" aria-label="Position value">
-      <div className="rail-track" role="img" aria-label={label}>
+      <div
+        className={`rail-track is-${bottomSide}-bottom`}
+        role="img"
+        aria-label={label}
+      >
         {practical !== null ? (
           <div
             className="rail-practical"

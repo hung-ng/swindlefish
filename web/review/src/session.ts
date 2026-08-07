@@ -72,6 +72,18 @@ function isStoredSession(value: unknown): value is StoredSession {
   );
 }
 
+/** Repair the one parser invariant older cached chess.com games can violate. */
+function restoreBareIncrement(game: ParsedGame): ParsedGame {
+  if (game === null || typeof game !== "object") return game;
+  if (game.increment !== null && game.increment !== undefined) return game;
+  if (typeof game.timeControl !== "string" || game.timeControl.includes("+")) {
+    return game;
+  }
+
+  const base = Number(game.timeControl);
+  return Number.isFinite(base) && base > 0 ? { ...game, increment: 0 } : game;
+}
+
 /**
  * Read the stored session, or `null` if there isn't a usable one.
  *
@@ -84,7 +96,8 @@ export function loadSession(storage: SessionStorage | undefined): StoredSession 
     const raw = storage.getItem(SESSION_KEY);
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
-    return isStoredSession(parsed) ? parsed : null;
+    if (!isStoredSession(parsed)) return null;
+    return { ...parsed, games: parsed.games.map(restoreBareIncrement) };
   } catch {
     return null;
   }

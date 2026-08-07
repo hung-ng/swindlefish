@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
+import { useMoveSound } from "../audio/useMoveSound";
 import type { ParsedGame } from "../lichess/pgn";
 import type { AccountReport } from "../review/report";
 import { buildTimeline } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import { useReviewPlayback } from "../useReviewPlayback";
 import { BoardPane } from "./BoardPane";
-import { decidedScore, EVEN } from "./DivergenceBar";
+import { EVEN } from "./DivergenceBar";
 import { EvaluationRail, EvaluationReadings } from "./EvaluationRail";
 import { GameToolbar } from "./GameToolbar";
 import { MoveTransport } from "./MoveTransport";
@@ -49,6 +50,7 @@ export function ReviewWorkspace({
   );
 
   const playback = useReviewPlayback(frames);
+  useMoveSound(playback.selectedPly);
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
 
   // The reviewed player sits at the bottom by default; flipping swaps that.
@@ -63,28 +65,12 @@ export function ReviewWorkspace({
   const whiteClock = selected?.whiteClockAfter ?? game.initialClock;
   const blackClock = selected?.blackClockAfter ?? game.initialClock;
 
-  // The board shows the position *after* the selected move, so the rail has to
-  // read the after-state too. Reading the pre-move values left both readings a
-  // move behind the board. The timeline supplies them already normalized to the
-  // reviewed player, which is also what keeps that convention in one place
-  // rather than re-derived here (018 §6).
-  //
-  // Both ends of the game are special, and neither is an evaluation:
-  //
-  // - Nothing is selected at the start, and the initial position is not unknown,
-  //   it is even. A bar that begins blank reads as broken rather than neutral.
-  // - A game that is practically over is shown as decided. Checkmate and a
-  //   fallen flag both end it whatever the last search said, and 99 on the final
-  //   move looks like a rounding bug. A resignation is deliberately excluded:
-  //   the evaluation it was given up at is the evidence behind the "still
-  //   playable" verdict, so overwriting it would contradict the text below.
-  const atLastPly = selected !== null && selected.ply === frames[frames.length - 1]?.ply;
-  const decided = atLastPly ? decidedScore(game.ending, game.result, playerIsWhite) : null;
-
-  const scoreAfter =
-    playback.selectedPly === null ? EVEN : (decided ?? selected?.scoreAfter ?? null);
+  // The starting position is even, not unknown — a bar that begins blank reads
+  // as broken. Everything after it, including the decided outcome of a
+  // finished game, is already stated on the frame (see `buildTimeline`).
+  const scoreAfter = playback.selectedPly === null ? EVEN : (selected?.scoreAfter ?? null);
   const engineAfter =
-    playback.selectedPly === null ? EVEN : (decided ?? selected?.engineAfter ?? null);
+    playback.selectedPly === null ? EVEN : (selected?.engineAfter ?? null);
 
   // The bar fills from the bottom edge of the board, so both readings have to be
   // stated for whoever is sitting at that edge — not for the reviewed player.
@@ -98,6 +84,14 @@ export function ReviewWorkspace({
   const engine = forBottom(engineAfter);
 
   const top = boardOrientation === "white" ? "black" : "white";
+  const atEnd = selected !== null && selected.ply === frames[frames.length - 1]?.ply;
+  const chipFor = (side: "white" | "black"): string | null => {
+    if (!atEnd) return null;
+    if (game.result === "1/2-1/2") return "Draw";
+    if (game.result !== "1-0" && game.result !== "0-1") return null;
+    return (game.result === "1-0") === (side === "white") ? "Won" : "Lost";
+  };
+
   const strip = (side: "white" | "black") => (
     <PlayerStrip
       name={side === "white" ? game.white : game.black}
@@ -105,6 +99,7 @@ export function ReviewWorkspace({
       clock={side === "white" ? whiteClock : blackClock}
       isWhite={side === "white"}
       fen={displayedFen}
+      resultChip={chipFor(side)}
     />
   );
 
@@ -159,6 +154,8 @@ export function ReviewWorkspace({
         playback={playback}
         report={report}
         game={reviewed}
+        whiteName={game.white}
+        blackName={game.black}
         isComplete={isComplete}
         progress={progress}
       />

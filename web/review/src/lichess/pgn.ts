@@ -36,6 +36,10 @@ export interface GamePosition {
 export type GameEnding =
   | "checkmate"
   | "stalemate"
+  | "insufficient-material"
+  | "repetition"
+  | "fifty-move"
+  | "agreement"
   | "timeout"
   | "resignation"
   | "draw"
@@ -56,6 +60,16 @@ export interface ParsedGame {
    * `toModelInput` supplies the model's own fallback instead.
    */
   initialClock: number | null;
+  /**
+   * Seconds added on move completion, or null when TimeControl was absent or
+   * unparseable. Time *spent* on a move is `before - after + increment`; a
+   * plain delta understates every move on an increment game.
+   *
+   * Zero and null are different answers: 3+0 has a known increment of zero,
+   * while a missing header means the figure cannot be computed at all, and
+   * plan 018 §4.2 forbids rendering the second as if it were the first.
+   */
+  increment: number | null;
   result: string;
   /** How the game finished — board-terminal states first, then the header. */
   ending: GameEnding;
@@ -106,6 +120,23 @@ function clockToSeconds(text: string): number {
 function initialClockFrom(timeControl: string): number | null {
   const base = Number(timeControl.split("+")[0]);
   return Number.isFinite(base) && base > 0 ? base : null;
+}
+
+/**
+ * "180" -> 0, "180+2" -> 2, "180+0" -> 0, "-" or absent -> null.
+ *
+ * A valid bare base declares a zero-increment clock. Missing or unparseable
+ * values stay unknown rather than being presented as a real increment.
+ */
+function incrementFrom(timeControl: string): number | null {
+  const parts = timeControl.split("+");
+  if (parts.length === 1) {
+    const base = Number(parts[0]);
+    return Number.isFinite(base) && base > 0 ? 0 : null;
+  }
+  if (parts.length !== 2) return null;
+  const inc = Number(parts[1]);
+  return Number.isFinite(inc) && inc >= 0 ? inc : null;
 }
 
 /** A numeric header, or null when absent or non-numeric. */
@@ -161,6 +192,9 @@ function gameIdFrom(headers: Record<string, string>): string {
 function endingOf(chess: Chess, headers: Record<string, string>): GameEnding {
   if (chess.isCheckmate()) return "checkmate";
   if (chess.isStalemate()) return "stalemate";
+  if (chess.isInsufficientMaterial()) return "insufficient-material";
+  if (chess.isThreefoldRepetition()) return "repetition";
+  if (chess.isDrawByFiftyMoves()) return "fifty-move";
 
   const result = headers.Result ?? "*";
   if (result === "*") return "unknown";
@@ -170,8 +204,11 @@ function endingOf(chess: Chess, headers: Record<string, string>): GameEnding {
     return "timeout";
   }
 
-  // Every other drawn finish — agreement, repetition, insufficient material —
-  // lands here. They share the bar's treatment, so they need no finer split.
+  if (termination.includes("agreement")) return "agreement";
+
+  // Some exports state only "Normal" for a draw. The board-derived reasons
+  // above are certain; when neither board nor header proves why, keep it generic
+  // rather than guessing that the players agreed.
   if (result === "1/2-1/2") return "draw";
   return "resignation";
 }
@@ -212,6 +249,15 @@ export function parsePgn(pgn: string): ParsedGame {
         : declaredClock;
   const initialClock =
     whiteStart === null || blackStart === null ? null : Math.max(whiteStart, blackStart);
+
+  // A berserked side plays with no increment at all, while the header still
+  // advertises one. Either side having berserked makes the header's increment
+  // wrong for that side; reporting zero is the safe reading, and it matches
+  // how the halved base clock is already handled above.
+  const berserked =
+    headers.WhiteBerserk === "true" || headers.BlackBerserk === "true";
+  const declaredIncrement = incrementFrom(headers.TimeControl ?? "");
+  const increment = berserked ? 0 : declaredIncrement;
 
   let whiteClock: number | null = whiteStart;
   let blackClock: number | null = blackStart;
@@ -258,6 +304,7 @@ export function parsePgn(pgn: string): ParsedGame {
     blackRating: numericHeader(headers.BlackElo),
     timeControl: headers.TimeControl ?? null,
     initialClock,
+    increment,
     result: headers.Result ?? "*",
     // `loadPgn` leaves the instance on the final position, and `positions` above
     // is built from the history rather than by replaying, so it is still there.

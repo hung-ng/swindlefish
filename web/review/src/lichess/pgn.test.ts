@@ -238,6 +238,42 @@ describe("how the game ended", () => {
     ).toBe("stalemate");
   });
 
+  it("detects insufficient material from the board", () => {
+    expect(
+      ended(
+        `[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "7k/8/8/8/8/8/8/K7 w - - 0 1"]`,
+        "1. Kb1 1/2-1/2",
+      ),
+    ).toBe("insufficient-material");
+  });
+
+  it("detects threefold repetition from the move history", () => {
+    expect(
+      ended(
+        `[Result "1/2-1/2"]`,
+        "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2",
+      ),
+    ).toBe("repetition");
+  });
+
+  it("detects the fifty-move rule from the board clock", () => {
+    expect(
+      ended(
+        `[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "7k/8/8/8/8/8/8/K6R w - - 99 1"]`,
+        "1. Rh2+ 1/2-1/2",
+      ),
+    ).toBe("fifty-move");
+  });
+
+  it("uses an explicit agreement from the source", () => {
+    expect(
+      ended(
+        `[Result "1/2-1/2"]\n[Termination "Game drawn by agreement"]`,
+        "1. e4 e5 1/2-1/2",
+      ),
+    ).toBe("agreement");
+  });
+
   it("reads a time forfeit from the Termination header", () => {
     // Nothing on the board says the flag fell, so this can only come from here.
     expect(ended(`[Result "1-0"]\n[Termination "Time forfeit"]`, "1. e4 e5 1-0")).toBe(
@@ -259,7 +295,7 @@ describe("how the game ended", () => {
     );
   });
 
-  it("calls an agreed draw a draw, not a resignation", () => {
+  it("keeps a draw generic when the source gives no reason", () => {
     expect(ended(`[Result "1/2-1/2"]\n[Termination "Normal"]`, "1. e4 e5 1/2-1/2")).toBe(
       "draw",
     );
@@ -267,5 +303,56 @@ describe("how the game ended", () => {
 
   it("leaves an unfinished game unknown", () => {
     expect(ended(`[Result "*"]`, "1. e4 e5 *")).toBe("unknown");
+  });
+});
+
+describe("increment", () => {
+  const withTc = (tc: string) => `[Event "G"]
+[Site "https://lichess.org/inc1"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "${tc}"]
+
+1. e4 { [%clk 0:03:00] } 1-0`;
+
+  it("reads the increment from the TimeControl header", () => {
+    expect(parsePgn(withTc("180+2")).increment).toBe(2);
+  });
+
+  it("reads a zero increment as zero, not null", () => {
+    // Distinguishable from "unknown": 3+0 is a real, known increment.
+    expect(parsePgn(withTc("180+0")).increment).toBe(0);
+  });
+
+  it("treats a bare numeric TimeControl as a known zero increment", () => {
+    expect(parsePgn(withTc("600")).increment).toBe(0);
+  });
+
+  it("reports null when TimeControl is absent or unparseable", () => {
+    // Plan 018 §4.2: an unknown value must not render as a real one.
+    const noHeader = `[Event "G"]
+[Site "https://lichess.org/inc2"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+
+1. e4 1-0`;
+    expect(parsePgn(noHeader).increment).toBeNull();
+    expect(parsePgn(withTc("-")).increment).toBeNull();
+  });
+
+  it("reports zero increment for a berserked game", () => {
+    // Berserk removes the increment entirely while the header still shows it.
+    const berserk = `[Event "G"]
+[Site "https://lichess.org/inc3"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "180+2"]
+[WhiteBerserk "true"]
+
+1. e4 { [%clk 0:01:28] } 1-0`;
+    expect(parsePgn(berserk).increment).toBe(0);
   });
 });

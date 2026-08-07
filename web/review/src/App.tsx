@@ -1,6 +1,9 @@
-import { estimateSeconds, formatEstimate } from "./engine/estimate";
-import { defaultPoolPlan } from "./engine/stockfish";
 import { ReviewWorkspace } from "./components/ReviewWorkspace";
+import {
+  formatGameResult,
+  formatTimeControl,
+  pickerOutcome,
+} from "./review/gameMeta";
 import { useReview } from "./useReview";
 
 export { playerSide } from "./playerSide";
@@ -32,10 +35,6 @@ export function App() {
     backToPicker,
   } = useReview();
 
-  // The same plan `EnginePool` will build, so the estimate reflects the machine
-  // actually doing the work rather than a fixed worst case.
-  const poolPlan = defaultPoolPlan();
-
   // Once a game is picked the masthead and import form collapse into the
   // toolbar, which is what frees the vertical space the board needs (018 §4.1).
   //
@@ -60,9 +59,12 @@ export function App() {
   return (
     <main className="app">
       <header className="masthead">
-        <h1>Practical Review</h1>
+        <h1>
+          Swindlefish
+          <span className="masthead-tool">Practical Review</span>
+        </h1>
         <p className="tagline">
-          What your positions were worth for these two players on these clocks.
+          Your games re-graded for the players and clocks that were actually there.
         </p>
       </header>
 
@@ -90,38 +92,42 @@ export function App() {
         </button>
       </section>
 
-      {site === "chesscom" ? (
-        <p className="method-note">
-          chess.com does not publish evaluations, so every position has to be searched
-          here, with your own moves graded first — each game below shows what that
-          costs on this machine. Lichess games are graded instantly from the evals it
-          ships.
-        </p>
-      ) : null}
-
       {error ? <p className="error">{error}</p> : null}
 
       {phase === "picking" && games.length > 0 ? (
         <>
           <ul className="game-picker">
-            {pageGames.map((game) => (
-              <li key={game.id}>
-                <button type="button" onClick={() => void review(game)}>
-                  <span className="game-players">
-                    {game.white} vs {game.black}
-                  </span>
-                  <span className="game-meta num">
-                    {game.timeControl} · {game.result}
-                  </span>
-                  {site === "chesscom" ? (
-                    <span className="game-cost num">
-                      {Math.round(game.positions.length / 2)} moves,{" "}
-                      {formatEstimate(estimateSeconds(game.positions.length, poolPlan))}
+            {pageGames.map((game) => {
+              const playerIsWhite =
+                game.white.toLowerCase() === username.trim().toLowerCase();
+              const outcome = pickerOutcome({
+                ending: game.ending,
+                result: game.result,
+                playerIsWhite,
+              });
+
+              return (
+                <li key={game.id} className={`game-picker-row is-${outcome.kind}`}>
+                  <button type="button" onClick={() => void review(game)}>
+                    <span className="game-players">
+                      {game.white} vs {game.black}
                     </span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
+                    <span className={`game-outcome is-${outcome.kind}`}>
+                      <span>{outcome.label}</span>
+                    </span>
+                    <span className="game-method">
+                      {outcome.method ?? ""}
+                    </span>
+                    <span className="game-time num">
+                      {formatTimeControl(game.timeControl)}
+                    </span>
+                    <span className="game-result num">
+                      {formatGameResult(game.result)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
 
           <nav className="picker-footer" aria-label="Game list pages">

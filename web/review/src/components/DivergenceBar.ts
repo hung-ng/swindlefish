@@ -43,7 +43,16 @@ export function decidedScore(
   result: string,
   playerIsWhite: boolean,
 ): number | null {
-  if (ending === "stalemate" || ending === "draw") return EVEN;
+  if (
+    ending === "stalemate" ||
+    ending === "insufficient-material" ||
+    ending === "repetition" ||
+    ending === "fifty-move" ||
+    ending === "agreement" ||
+    ending === "draw"
+  ) {
+    return EVEN;
+  }
   if (ending !== "checkmate" && ending !== "timeout") return null;
 
   // A decisive ending with a drawn or absent result token is contradictory;

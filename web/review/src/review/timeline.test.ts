@@ -131,3 +131,146 @@ describe("buildTimeline", () => {
     expect(opponentMove.engineAfter).toBeGreaterThan(opponentMove.engineBefore!);
   });
 });
+
+describe("decided endings", () => {
+  const mated = `[Event "G"]
+[Site "https://lichess.org/mate1"]
+[White "Alice"]
+[Black "bob"]
+[Result "0-1"]
+[TimeControl "180+0"]
+
+1. f3 { [%clk 0:02:58] } 1... e5 { [%clk 0:02:57] } 2. g4 { [%clk 0:02:55] } 2... Qh4# { [%clk 0:02:54] } 0-1`;
+
+  it("states the outcome on the final frame of a checkmate", () => {
+    // The defect this fixes: the rail substituted decidedScore while the
+    // sparkline read frame.scoreAfter, so the two disagreed at mate.
+    const game = parsePgn(mated);
+    const frames = buildTimeline({ game, playerIsWhite: false, reviewed: null });
+    const last = frames[frames.length - 1];
+    expect(last.scoreAfter).toBe(1);
+    expect(last.engineAfter).toBe(1);
+  });
+
+  it("states the same outcome from the loser's side", () => {
+    const game = parsePgn(mated);
+    const frames = buildTimeline({ game, playerIsWhite: true, reviewed: null });
+    const last = frames[frames.length - 1];
+    expect(last.scoreAfter).toBe(0);
+  });
+
+  it("decides only the final frame, never earlier ones", () => {
+    const game = parsePgn(mated);
+    const frames = buildTimeline({ game, playerIsWhite: false, reviewed: null });
+    expect(frames[0].scoreAfter).toBeNull();
+  });
+
+  it("keeps the evaluation on a resignation", () => {
+    // DivergenceBar.ts:41 — the evaluation a game was given up at is the
+    // evidence behind the "still playable" verdict. Snapping the bar to zero
+    // would contradict the text beneath it.
+    const resigned = `[Event "G"]
+[Site "https://lichess.org/res1"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "180+0"]
+
+1. e4 { [%clk 0:02:58] } 1-0`;
+    const frames = buildTimeline({
+      game: parsePgn(resigned),
+      playerIsWhite: false,
+      reviewed: null,
+    });
+    expect(frames[frames.length - 1].scoreAfter).toBeNull();
+  });
+});
+
+describe("time spent", () => {
+  const inc = `[Event "G"]
+[Site "https://lichess.org/spent1"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "180+2"]
+
+1. e4 { [%clk 0:03:00] } 1... e5 { [%clk 0:02:57] } 1-0`;
+
+  it("adds the increment back when computing time spent", () => {
+    // White began on 180 and shows 180 after moving, so with +2 they spent 2s.
+    const frames = buildTimeline({
+      game: parsePgn(inc),
+      playerIsWhite: true,
+      reviewed: null,
+    });
+    expect(frames[0].secondsSpent).toBe(2);
+    expect(frames[1].secondsSpent).toBe(5);
+  });
+
+  it("computes time spent for a bare numeric TimeControl", () => {
+    const noIncrement = `[Event "G"]
+[Site "https://www.chess.com/game/live/spent-bare"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "600"]
+
+1. e4 { [%clk 0:09:55] } 1... e5 { [%clk 0:09:53] } 1-0`;
+    const frames = buildTimeline({
+      game: parsePgn(noIncrement),
+      playerIsWhite: true,
+      reviewed: null,
+    });
+
+    expect(frames[0].secondsSpent).toBe(5);
+    expect(frames[1].secondsSpent).toBe(7);
+  });
+
+  it("reports null when the increment is unknown", () => {
+    const noTc = `[Event "G"]
+[Site "https://lichess.org/spent2"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+
+1. e4 { [%clk 0:03:00] } 1-0`;
+    const frames = buildTimeline({
+      game: parsePgn(noTc),
+      playerIsWhite: true,
+      reviewed: null,
+    });
+    expect(frames[0].secondsSpent).toBeNull();
+  });
+
+  it("treats a pre-increment cached game as unknown instead of producing NaN", () => {
+    const legacy = {
+      ...parsePgn(inc),
+      increment: undefined as unknown as number,
+    };
+    const frames = buildTimeline({
+      game: legacy,
+      playerIsWhite: true,
+      reviewed: null,
+    });
+
+    expect(frames[0].secondsSpent).toBeNull();
+  });
+
+  it("clamps to zero rather than reporting negative thinking time", () => {
+    // Clock tags round, so a fast move can compute below zero.
+    const fast = `[Event "G"]
+[Site "https://lichess.org/spent3"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "180+5"]
+
+1. e4 { [%clk 0:03:06] } 1-0`;
+    const frames = buildTimeline({
+      game: parsePgn(fast),
+      playerIsWhite: true,
+      reviewed: null,
+    });
+    expect(frames[0].secondsSpent).toBe(0);
+  });
+});

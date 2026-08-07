@@ -1,6 +1,17 @@
 import { useEffect, useRef } from "react";
 import type { MoveFrame } from "../review/timeline";
 
+/** One decimal throughout: "12.0s" under a minute, "1:35.0" above it. */
+export function formatSpent(seconds: number | null): string | null {
+  if (seconds === null) return null;
+  const tenths = Math.round(seconds * 10);
+  const minutes = Math.floor(tenths / 600);
+  const secondsWithinMinute = Math.floor((tenths % 600) / 10);
+  const decimal = tenths % 10;
+  if (minutes === 0) return `${secondsWithinMinute}.${decimal}s`;
+  return `${minutes}:${String(secondsWithinMinute).padStart(2, "0")}.${decimal}`;
+}
+
 interface MoveTableProps {
   frames: MoveFrame[];
   selectedPly: number | null;
@@ -36,6 +47,13 @@ function MoveCell({
   ]
     .filter(Boolean)
     .join(" ");
+  const spent = formatSpent(frame.secondsSpent);
+  const thrown = frame.label === "decisive" && frame.cost !== null;
+  const narrow =
+    frame.narrowness === "known" &&
+    frame.wasNarrowWin &&
+    frame.k !== null &&
+    frame.candidateCount !== null;
 
   return (
     <td className="move-cell">
@@ -47,26 +65,27 @@ function MoveCell({
         onClick={() => onSelect(frame.ply)}
       >
         <span className="move-san">{frame.san}</span>
-        {frame.label !== null ? (
-          <>
-            <span className={`move-label ${frame.label}`}>{frame.label}</span>
-            <span className="move-cost num">−{Math.round((frame.cost ?? 0) * 100)}</span>
-          </>
-        ) : (
-          <span className="move-pending">analysing…</span>
-        )}
-        {/*
-          Narrowness is reviewed-player-only and its absence on an opponent move
-          is permanent, not pending (018 §5.1) — so an "inapplicable" frame
-          renders nothing at all rather than a waiting state.
-
-          Gated on `wasNarrowWin`, not on `k` alone: `k` counts moves above the
-          hold threshold, which is 0 in any position nobody is winning, so a bare
-          `k <= NARROW_MAX_K` badges every quiet move "narrow 0/20".
-        */}
-        {frame.narrowness === "known" && frame.wasNarrowWin && frame.k !== null ? (
-          <span className="move-narrow">
-            <span aria-hidden="true">▲</span> narrow {frame.k}/{frame.candidateCount}
+        {spent ? <span className="move-spent num">{spent}</span> : null}
+        {narrow || thrown ? (
+          <span className="move-markers">
+            {narrow ? (
+              <span
+                className="move-marker is-narrow"
+                aria-label={`Narrow: ${frame.k} of ${frame.candidateCount} moves held the win`}
+                title="Narrow winning position"
+              >
+                ▲
+              </span>
+            ) : null}
+            {thrown ? (
+              <span
+                className="move-marker is-thrown"
+                aria-label={`Threw ${Math.round(frame.cost! * 100)} practical points`}
+                title="Decisive practical loss"
+              >
+                ▼
+              </span>
+            ) : null}
           </span>
         ) : null}
       </button>

@@ -1,3 +1,5 @@
+import { formatTimeControl } from "../review/gameMeta";
+
 interface GameToolbarProps {
   white: string;
   black: string;
@@ -26,13 +28,13 @@ export function GameToolbar({
 }: GameToolbarProps) {
   return (
     <header className="game-toolbar">
-      <span className="toolbar-product">Practical Review</span>
+      <span className="toolbar-product">Swindlefish</span>
       <button type="button" className="toolbar-action" onClick={onBack}>
         Choose another game
       </button>
       <span className="toolbar-matchup">
         {white} vs {black}
-        {timeControl ? ` · ${timeControl}` : ""}
+        {timeControl ? ` · ${formatTimeControl(timeControl)}` : ""}
       </span>
       {/*
         A throttled live region rather than one announcement per completed

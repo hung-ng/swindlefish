@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { parsePgn } from "../lichess/pgn";
@@ -47,8 +47,18 @@ function renderWorkspace(overrides = {}) {
 describe("ReviewWorkspace", () => {
   it("renders both player strips", () => {
     renderWorkspace();
+    expect(screen.getByText("Swindlefish")).toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("bob")).toBeInTheDocument();
+  });
+
+  it("keeps move time in the moves rail instead of the player strip", async () => {
+    const { container } = renderWorkspace();
+    expect(screen.queryByText("you")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+    expect(screen.getByText("5.0s")).toBeInTheDocument();
+    expect(container.querySelector(".player-spent")).toBeNull();
   });
 
   it("renders the complete score before any grade exists", () => {
@@ -139,6 +149,8 @@ describe("ReviewWorkspace", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+    const track = document.querySelector(".rail-track");
+    expect(track).toHaveClass("is-white-bottom");
 
     // Scoped to the readings row: the player strips also render bare integers
     // for ratings, which a document-wide numeric query would pick up first.
@@ -150,6 +162,7 @@ describe("ReviewWorkspace", () => {
     const before = readings();
     await userEvent.click(screen.getByRole("button", { name: /flip/i }));
     const after = readings();
+    expect(track).toHaveClass("is-black-bottom");
 
     // Each reading is an expected score, so the flipped view is its complement.
     expect(after[0]).toBe(100 - before[0]);
@@ -255,6 +268,32 @@ describe("ReviewWorkspace", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Qxf7/ }));
     // White delivered mate and sits at the bottom, so both readings are White's.
     expect(readings()).toEqual(["100", "100"]);
+    expect(screen.getByText("Won")).toBeInTheDocument();
+    expect(screen.getByText("Lost")).toBeInTheDocument();
+  });
+
+  it("shows one decided reading at checkmate, in rail and timeline alike", async () => {
+    const game = parsePgn(MATE_PGN);
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={null}
+        report={null}
+        orientation="white"
+        isComplete={true}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /End, End/i }));
+
+    const timeline = screen.getByRole("group", {
+      name: /practical score timeline/i,
+    });
+    const bars = within(timeline).getAllByRole("button");
+    expect(bars[bars.length - 1]).toHaveStyle({ height: "100%" });
   });
 
   it("leaves a resignation showing its evaluation", async () => {

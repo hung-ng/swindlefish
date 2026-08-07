@@ -7,15 +7,13 @@ import { GamePanel } from "./GamePanel";
 import { MoveInsight } from "./MoveInsight";
 import { MoveTable } from "./MoveTable";
 import { NotableNavigator } from "./NotableNavigator";
-import { PositionPanel } from "./PositionPanel";
 import { ScoreTimeline } from "./ScoreTimeline";
 
-type Tab = "moves" | "position" | "game";
+type Tab = "moves" | "summary";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "moves", label: "Moves" },
-  { id: "position", label: "Position" },
-  { id: "game", label: "Game" },
+  { id: "summary", label: "Summary" },
 ];
 
 /**
@@ -29,6 +27,8 @@ export function ReviewRail({
   playback,
   report,
   game,
+  whiteName,
+  blackName,
   isComplete,
   progress,
 }: {
@@ -36,6 +36,8 @@ export function ReviewRail({
   playback: Playback;
   report: AccountReport | null;
   game: ReviewedGame | null;
+  whiteName: string;
+  blackName: string;
   isComplete: boolean;
   progress: { done: number; total: number } | null;
 }) {
@@ -85,7 +87,16 @@ export function ReviewRail({
       >
         {tab === "moves" ? (
           <>
-            <MoveInsight frame={selected} onWhy={() => setTab("position")} />
+            <MoveInsight
+              frame={selected}
+              moverName={
+                selected === null
+                  ? null
+                  : selected.moverIsWhite
+                    ? whiteName
+                    : blackName
+              }
+            />
             <MoveTable
               frames={frames}
               selectedPly={playback.selectedPly}
@@ -99,8 +110,7 @@ export function ReviewRail({
             <NotableNavigator playback={playback} />
           </>
         ) : null}
-        {tab === "position" ? <PositionPanel frame={selected} /> : null}
-        {tab === "game" ? (
+        {tab === "summary" ? (
           <GamePanel
             report={report}
             game={game}

@@ -34,6 +34,7 @@ function game(id: string): ParsedGame {
     blackRating: 1490,
     timeControl: "180+0",
     initialClock: 180,
+    increment: 0,
     result: "1-0",
     ending: "resignation",
     positions: [],
@@ -62,6 +63,22 @@ describe("round trip", () => {
     const storage = fakeStorage();
     saveSession(storage, session());
     expect(storage.data[SESSION_KEY]).toBeDefined();
+  });
+
+  it("restores a cached bare TimeControl with a known zero increment", () => {
+    const cached = session({
+      games: [
+        {
+          ...game("bare"),
+          timeControl: "600",
+          initialClock: 600,
+          increment: null,
+        },
+      ],
+    });
+    const storage = fakeStorage({ [SESSION_KEY]: JSON.stringify(cached) });
+
+    expect(loadSession(storage)?.games[0].increment).toBe(0);
   });
 });
 

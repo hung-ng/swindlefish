@@ -80,6 +80,10 @@ describe("decidedScore", () => {
 
   it("halves a drawn ending for either side", () => {
     expect(decidedScore("stalemate", "1/2-1/2", true)).toBe(0.5);
+    expect(decidedScore("insufficient-material", "1/2-1/2", true)).toBe(0.5);
+    expect(decidedScore("repetition", "1/2-1/2", false)).toBe(0.5);
+    expect(decidedScore("fifty-move", "1/2-1/2", true)).toBe(0.5);
+    expect(decidedScore("agreement", "1/2-1/2", false)).toBe(0.5);
     expect(decidedScore("draw", "1/2-1/2", false)).toBe(0.5);
   });
 

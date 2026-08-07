@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AccountReport } from "../review/report";
 import { gameVerdicts, type ReviewedGame } from "../review/verdict";
 
@@ -20,13 +21,14 @@ export function GamePanel({
   isComplete: boolean;
   progress: { done: number; total: number } | null;
 }) {
+  const [showMethod, setShowMethod] = useState(false);
+
   if (!isComplete || report === null) {
     return (
       <div className="game-panel">
-        <p className="method-note">
-          The whole-game figures cover every move, so they appear once each of your
-          moves has been graded.
-          {progress ? ` Analysed ${progress.done} of ${progress.total}.` : ""}
+        <p className="figure-line">
+          Whole-game figures appear once every one of your moves has been graded.
+          {progress ? ` ${progress.done} of ${progress.total} analysed.` : ""}
         </p>
       </div>
     );
@@ -50,16 +52,35 @@ export function GamePanel({
           ))}
         </ul>
       ) : null}
-      <p className="method-note">
-        Clock Tax is what your <strong>own</strong> clock cost you: the same fitted
-        curve read twice per position, once at your actual time and once at the time
-        you started with, holding the position, both ratings and your opponent's clock
-        fixed. Points lost to the moves themselves are in the move list.
+
+      <p className="figure-line">
+        Points lost to your own clock rather than to the position.
       </p>
-      <p className="method-note">
-        This figure inherits the curve's calibration rather than having been tested
-        directly.
-      </p>
+
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={showMethod}
+        onClick={() => setShowMethod((value) => !value)}
+      >
+        How this is measured
+      </button>
+
+      {showMethod ? (
+        <div className="disclosure-body">
+          <p className="method-note">
+            Clock Tax is what your <strong>own</strong> clock cost you: the same
+            fitted curve read twice per position, once at your actual time and once
+            at the time you started with, holding the position, both ratings and
+            your opponent's clock fixed. Points lost to the moves themselves are in
+            the move list.
+          </p>
+          <p className="method-note">
+            This figure inherits the curve's calibration rather than having been
+            tested directly.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

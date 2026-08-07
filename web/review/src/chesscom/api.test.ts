@@ -42,6 +42,7 @@ describe("parsePgn on a real chess.com export", () => {
   it("reads a bare-seconds TimeControl with no increment", () => {
     expect(game.timeControl).toBe("180");
     expect(game.initialClock).toBe(180);
+    expect(game.increment).toBe(0);
   });
 
   it("parses clocks written without a space after the brace", () => {

@@ -9,12 +9,12 @@ import type { Playback } from "../useReviewPlayback";
  */
 export function NotableNavigator({ playback }: { playback: Playback }) {
   return (
-    <div className="notable-navigator" role="group" aria-label="Notable moves">
+    <div className="notable-navigator" role="group" aria-label="Biggest swings">
       <button type="button" onClick={playback.toPreviousNotable}>
-        Previous notable
+        ◀ Biggest swings
       </button>
       <button type="button" onClick={playback.toNextNotable}>
-        Next notable
+        Biggest swings ▶
       </button>
     </div>
   );

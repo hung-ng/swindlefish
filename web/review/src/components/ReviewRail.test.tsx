@@ -31,6 +31,7 @@ const FRAME: MoveFrame = {
   blackClockBefore: 90,
   whiteClockAfter: 85,
   blackClockAfter: 90,
+  secondsSpent: 5,
   scoreBefore: 0.55,
   scoreAfter: 0.3,
   engineBefore: 0.6,
@@ -46,21 +47,24 @@ const FRAME: MoveFrame = {
 };
 
 describe("ReviewRail", () => {
-  it("exposes three tabs with correct roles and selection", () => {
-    // Plan 018 §10: tabs expose correct roles, selection, and keyboard behavior.
+  it("offers two tabs: the moves and the whole-game summary", () => {
     render(
       <ReviewRail
         frames={[FRAME]}
         playback={PLAYBACK}
         report={null}
         game={null}
+        whiteName="respects_55"
+        blackName="amiratou210913"
         isComplete={false}
         progress={null}
       />,
     );
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("tab", { name: /moves/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /summary/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /position/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /biggest swings/i })).toHaveLength(2);
   });
 
   it("defaults to the Moves tab", () => {
@@ -70,6 +74,8 @@ describe("ReviewRail", () => {
         playback={PLAYBACK}
         report={null}
         game={null}
+        whiteName="respects_55"
+        blackName="amiratou210913"
         isComplete={false}
         progress={null}
       />,
@@ -80,20 +86,22 @@ describe("ReviewRail", () => {
     );
   });
 
-  it("opens the Position tab from the insight strip's Why action", async () => {
-    // Plan 018 §5.1: a "Why?" action opens the Position tab.
+  it("expands Why inside Moves without changing tabs", async () => {
     render(
       <ReviewRail
         frames={[FRAME]}
         playback={PLAYBACK}
         report={null}
         game={null}
+        whiteName="respects_55"
+        blackName="amiratou210913"
         isComplete={false}
         progress={null}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
-    expect(screen.getByRole("tab", { name: /position/i })).toHaveAttribute(
+    expect(screen.getByText(/practical score before/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /moves/i })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -108,11 +116,13 @@ describe("ReviewRail", () => {
         playback={PLAYBACK}
         report={{ games: 1, clockTax: 0.4, thrownNarrowWins: 0, worstGameId: "g1" }}
         game={null}
+        whiteName="respects_55"
+        blackName="amiratou210913"
         isComplete={false}
         progress={{ done: 3, total: 10 }}
       />,
     );
-    await userEvent.click(screen.getByRole("tab", { name: /game/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /summary/i }));
     expect(screen.queryByText(/Clock Tax/)).not.toBeInTheDocument();
     expect(screen.getByText(/3 of 10/)).toBeInTheDocument();
   });

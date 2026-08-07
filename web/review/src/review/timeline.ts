@@ -1,5 +1,5 @@
 import { practicalScore } from "@swindlefish/shared";
-import { engineBarScore } from "../components/DivergenceBar";
+import { decidedScore, engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
 import type { MoveLabel } from "./grade";
 import type { ReviewedGame } from "./verdict";
@@ -26,6 +26,14 @@ export interface MoveFrame {
   blackClockBefore: number | null;
   whiteClockAfter: number | null;
   blackClockAfter: number | null;
+  /**
+   * Seconds the mover spent on this move: `before - after + increment`.
+   *
+   * Null when either clock reading or the increment is unknown — the figure
+   * is genuinely uncomputable then, and 018 §4.2 forbids substituting a
+   * fallback. Clamped at zero because clock tags round.
+   */
+  secondsSpent: number | null;
   /**
    * Practical score, always from the **reviewed player's** perspective — including
    * on opponent moves, where a costly move by them raises this number.
@@ -80,6 +88,17 @@ export function buildTimeline(args: {
   const { game, playerIsWhite, reviewed } = args;
   const byPly = new Map(reviewed?.positions.map((p) => [p.ply, p]) ?? []);
 
+  // The decided outcome belongs to the final ply and lives here rather than in
+  // a component, because more than one consumer reads it: the evaluation rail
+  // and the sparkline both render the last frame, and when only the rail
+  // substituted, a checkmate showed as decided beside a bar still reading the
+  // pre-mate probability.
+  //
+  // decidedScore returns null for a resignation on purpose — the evaluation it
+  // was given up at is the evidence behind the "still playable" verdict.
+  const lastPly = game.positions[game.positions.length - 1]?.ply ?? null;
+  const decided = decidedScore(game.ending, game.result, playerIsWhite);
+
   return game.positions.map((position) => {
     const isReviewedPlayer = position.stmIsWhite === playerIsWhite;
     const graded = byPly.get(position.ply) ?? null;
@@ -103,6 +122,27 @@ export function buildTimeline(args: {
       ? asReviewed(engineBarScore(-graded.afterEvalCp))
       : null;
 
+    const isFinalPly = position.ply === lastPly;
+
+    // Both readings are replaced together: they describe the same finished
+    // position, and leaving the engine bar on an evaluation beside a decided
+    // practical bar would show a disagreement the game no longer has.
+    const finalScoreAfter = isFinalPly && decided !== null ? decided : scoreAfter;
+    const finalEngineAfter = isFinalPly && decided !== null ? decided : engineAfter;
+
+    // Time spent is the mover's own clock delta plus the increment they were
+    // credited for completing the move.
+    const clockBefore = position.stmIsWhite ? position.whiteClock : position.blackClock;
+    const clockAfter = position.stmIsWhite
+      ? position.whiteClockAfter
+      : position.blackClockAfter;
+    const secondsSpent =
+      clockBefore === null ||
+      clockAfter === null ||
+      typeof game.increment !== "number"
+        ? null
+        : Math.max(0, clockBefore - clockAfter + game.increment);
+
     const narrowness: NarrownessState = !isReviewedPlayer
       ? "inapplicable"
       : graded === null || graded.graded.k === null
@@ -121,10 +161,11 @@ export function buildTimeline(args: {
       blackClockBefore: position.blackClock,
       whiteClockAfter: position.whiteClockAfter,
       blackClockAfter: position.blackClockAfter,
+      secondsSpent,
       scoreBefore,
-      scoreAfter,
+      scoreAfter: finalScoreAfter,
       engineBefore,
-      engineAfter,
+      engineAfter: finalEngineAfter,
       cost: graded?.graded.cost ?? null,
       label: graded?.graded.label ?? null,
       k: graded?.graded.k ?? null,

@@ -17,6 +17,7 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     blackClockBefore: null,
     whiteClockAfter: null,
     blackClockAfter: null,
+    secondsSpent: null,
     scoreBefore: null,
     scoreAfter: null,
     engineBefore: null,
@@ -51,19 +52,58 @@ describe("MoveTable", () => {
   it("never fabricates a grade for an unanalysed move", () => {
     render(<MoveTable frames={[frame(1)]} selectedPly={null} onSelect={() => {}} />);
     expect(screen.queryByText("cheap")).not.toBeInTheDocument();
-    expect(screen.getByText(/analysing/i)).toBeInTheDocument();
+    expect(screen.queryByText(/cost|threw/i)).not.toBeInTheDocument();
   });
 
-  it("shows cost and label once a move is graded", () => {
+  it("shows only compact narrow and thrown markers", () => {
     render(
       <MoveTable
-        frames={[frame(1, { label: "costly", cost: 0.14 })]}
+        frames={[
+          frame(1, { label: "costly", cost: 0.14 }),
+          frame(2, { label: "decisive", cost: 0.28 }),
+          frame(3, {
+            label: "cheap",
+            cost: 0,
+            k: 2,
+            candidateCount: 20,
+            narrowness: "known",
+            wasNarrowWin: true,
+          }),
+        ]}
         selectedPly={null}
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByText("costly")).toBeInTheDocument();
-    expect(screen.getByText("−14")).toBeInTheDocument();
+    expect(screen.queryByText(/cost 14|threw 28|narrow 2\/20/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Threw 28 practical points")).toHaveTextContent("▼");
+    expect(
+      screen.getByLabelText("Narrow: 2 of 20 moves held the win"),
+    ).toHaveTextContent("▲");
+  });
+
+  it("shows time spent when it is known, and nothing when it is not", () => {
+    const { container } = render(
+      <MoveTable
+        frames={[
+          frame(1, { secondsSpent: 12 }),
+          frame(2, { secondsSpent: null }),
+          frame(3, { secondsSpent: 95.4 }),
+        ]}
+        selectedPly={null}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.getByText("12.0s")).toBeInTheDocument();
+    expect(screen.getByText("1:35.4")).toBeInTheDocument();
+    expect(
+      container.querySelector(".move-cell-button > .move-spent"),
+    ).not.toBeNull();
+  });
+
+  it("still lists an unanalysed move without fabricating a grade", () => {
+    render(<MoveTable frames={[frame(1)]} selectedPly={null} onSelect={() => {}} />);
+    expect(screen.getByRole("button", { name: /e4/ })).toBeInTheDocument();
+    expect(screen.queryByText(/cost|threw/i)).not.toBeInTheDocument();
   });
 
   it("shows narrowness only on reviewed-player moves", () => {
@@ -89,7 +129,7 @@ describe("MoveTable", () => {
         onSelect={() => {}}
       />,
     );
-    const narrow = screen.getAllByText(/narrow/i);
+    const narrow = screen.getAllByLabelText(/narrow:/i);
     expect(narrow).toHaveLength(1);
   });
 
@@ -114,7 +154,7 @@ describe("MoveTable", () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.queryByText(/narrow/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/narrow:/i)).not.toBeInTheDocument();
   });
 
   it("marks the selected move with state, not colour alone", () => {
