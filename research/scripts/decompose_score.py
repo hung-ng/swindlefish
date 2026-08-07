@@ -20,11 +20,11 @@ Reported per regime: between-position AUC (the "is this position swindleable" si
 within-position spread (the headroom the ranking has), and centred AUC (whether
 escape positions offer more *choice*, independent of being generally better).
 
-Hypotheses are pre-registered in docs/plans/005-auc-paradox-decomposition.md and are
-not adjusted after seeing output.
+Hypotheses were pre-registered before measurement and are not adjusted after
+seeing output.
 
 Usage:
-    uv run python scripts/decompose_score.py --regime primary
+    uv run python research/scripts/decompose_score.py --regime primary
 """
 
 from __future__ import annotations

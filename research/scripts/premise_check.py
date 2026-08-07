@@ -3,7 +3,7 @@
 Streams a Lichess dump, buckets annotated positions by eval x rating x clock, and
 compares the observed human score rate against the Lichess formula.
 
-The pre-registered pass condition, from `docs/plans/001-win-probability-curve.md`:
+The pre-registered pass condition, fixed before any data was looked at:
 
     At eval <= -4, in the <1600 rating band at blitz clocks, the observed human
     score rate is >= 5%, where Stockfish's self-play curve gives ~0%.
@@ -20,7 +20,7 @@ dependency until Phase 4. The plan's own characterisation of it (~0% at eval <= 
 is what the condition is stated against, so the comparison it calls for is intact.
 
 Usage:
-    uv run python scripts/premise_check.py --limit-positions 300000
+    uv run python research/scripts/premise_check.py --limit-positions 300000
 """
 
 from __future__ import annotations

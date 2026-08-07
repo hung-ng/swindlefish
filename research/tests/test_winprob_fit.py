@@ -433,7 +433,9 @@ class TestMonotoneFit:
         features = build_features(
             eval_cp, stm_rating, stm_rating, stm_clock, stm_clock, np.zeros(n, dtype=bool)
         )
-        target = (rng.uniform(size=n) < _sigmoid(0.02 * np.clip(eval_cp, -1000, 1000) / 100.0)).astype(float)
+        target = (
+            rng.uniform(size=n) < _sigmoid(0.02 * np.clip(eval_cp, -1000, 1000) / 100.0)
+        ).astype(float)
         coefficients, intercept = fit_monotone(features, target)
 
         cps = np.array([-1000, 1000])

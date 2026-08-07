@@ -12,12 +12,12 @@ flatter hand-set values gave +4.8pp uplift while predicting replies *worse*.
 
 This sweeps a multiplier on the fitted `base_cp` and reports, on the same grid, the
 **cost** (held-out log-likelihood of the played reply, in nats/move) against the
-**benefit** (top-three margin over Stockfish, and centred AUC). The read is
-pre-registered in docs/plans/005-auc-paradox-decomposition.md: a point must reach the
-unchanged +15pp §7 margin while giving up under 0.10 nats/move.
+**benefit** (top-three margin over Stockfish, and centred AUC). The read was
+pre-registered: a point must reach the unchanged +15pp §7 margin while giving
+up under 0.10 nats/move.
 
 Usage:
-    uv run python scripts/temperature_sweep.py --regime secondary
+    uv run python research/scripts/temperature_sweep.py --regime secondary
 """
 
 from __future__ import annotations

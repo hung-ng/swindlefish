@@ -14,7 +14,7 @@ falls to 0.626 once clock advantage is controlled for. A real signal survives, m
 smaller than the headline.
 
 Usage:
-    uv run python scripts/baseline_features.py --regime secondary \
+    uv run python research/scripts/baseline_features.py --regime secondary \
         --data data/swindles_secondary.parquet
 """
 

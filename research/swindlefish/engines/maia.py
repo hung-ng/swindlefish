@@ -45,7 +45,7 @@ class MaiaEngine(UCIEngine):
             raise FileNotFoundError(
                 f"Maia weights not found at {self.weights}.\n"
                 "Weights are not committed; download them with:\n"
-                "  uv run python scripts/fetch_maia.py"
+                "  uv run python research/scripts/fetch_maia.py"
             )
         super().__init__(
             [

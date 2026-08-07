@@ -3,7 +3,7 @@
 Reads `positions.parquet`, fits the model, evaluates every acceptance criterion the
 plan sets out, and writes the versioned artifact. One command, reproducible:
 
-    uv run python scripts/fit_winprob.py
+    uv run python research/scripts/fit_winprob.py
 
 Acceptance criteria (plan 001 Phase 3):
 
@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
+from scripts.regional_calibration import regional_report
 from swindlefish.winprob.baselines import LichessFormula, StockfishWDL
 from swindlefish.winprob.fit import (
     FEATURE_NAMES,
@@ -34,8 +35,6 @@ from swindlefish.winprob.fit import (
     split_by_game,
 )
 from swindlefish.winprob.model import FittedWinProb
-
-from scripts.regional_calibration import regional_report
 
 CALIBRATION_TOLERANCE_PP = 3.0
 

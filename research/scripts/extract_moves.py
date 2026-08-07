@@ -30,7 +30,7 @@ measure those games rather than the population. `MAX_PER_GAME_PER_BUCKET` bounds
 much any single game can contribute to any one bucket.
 
 Usage:
-    uv run python scripts/extract_moves.py --per-bucket 2000
+    uv run python research/scripts/extract_moves.py --per-bucket 2000
 """
 
 from __future__ import annotations

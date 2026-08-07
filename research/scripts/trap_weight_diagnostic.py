@@ -19,7 +19,7 @@ in. `trap_probe.py` modelled that reply as the highest-value capture available, 
 same rule is used here rather than re-deriving it.
 
 Usage:
-    uv run python scripts/trap_weight_diagnostic.py
+    uv run python research/scripts/trap_weight_diagnostic.py
 """
 
 from __future__ import annotations

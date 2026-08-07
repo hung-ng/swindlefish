@@ -22,8 +22,8 @@ A capture is **bait** when taking it loses at least `BAIT_LOSS_CP` against the b
 move available. That is the same shape as the reply the trap probe models (ADR 013's
 highest-value capture) and the same shape as the replies ADR 014 found starved.
 
-Pre-registered read, fixed before measurement — see `docs/plans/010-*` if promoted to a
-plan. The three-way split and its consequences:
+Pre-registered read, fixed before measurement. The three-way split and its
+consequences:
 
 - **>= 15%** — humans take bait often. The opponent model is badly wrong and there is
   ground truth to fit against. The move-level objective stays alive.
@@ -33,7 +33,7 @@ plan. The three-way split and its consequences:
   model could contribute.
 
 Usage:
-    uv run python scripts/human_bait_rate.py --limit 4000
+    uv run python research/scripts/human_bait_rate.py --limit 4000
 """
 
 from __future__ import annotations

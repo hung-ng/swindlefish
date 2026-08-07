@@ -1,13 +1,13 @@
 """Emit golden predictions for the TypeScript port of the fitted curve.
 
-The TS port in `web/review/src/model/` is a hand-written reimplementation of
+The TS port in `app/src/model/` is a hand-written reimplementation of
 `winprob/fit.py`. A reimplementation that is never compared against the original
 is a silent-divergence machine: a wrong sign or a missed clamp still produces
 plausible probabilities. These goldens make the comparison a test.
 
-The grid deliberately includes the regions plan 013 §3a identified as where the
-curve earns its keep — very low clocks, asymmetric clocks, rating gaps — plus the
-clamp boundaries, where an off-by-one in the port would otherwise hide.
+The grid deliberately includes the regions where the curve earns its keep — very
+low clocks, asymmetric clocks, rating gaps — plus the clamp boundaries, where an
+off-by-one in the port would otherwise hide.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import numpy as np
 from swindlefish.winprob.fit import FitResult, build_features, predict
 from swindlefish.winprob.model import DEFAULT_COEFFICIENTS_PATH
 
-OUT_PATH = Path("web/shared/src/model/goldens.json")
+OUT_PATH = Path("app/src/model/goldens.json")
 
 EVALS = [-10000, -1000, -450, -120, 0, 35, 120, 450, 1000, 10000]
 RATINGS = [900, 1300, 1600, 2100]
@@ -70,7 +70,7 @@ def main() -> None:
     OUT_PATH.write_text(
         json.dumps(
             {
-                "source": "scripts/generate_winprob_goldens.py",
+                "source": "research/scripts/generate_winprob_goldens.py",
                 "coefficients": result.coefficients,
                 "intercept": result.intercept,
                 "cases": cases,

@@ -79,8 +79,8 @@ class FittedWinProb:
             raise FileNotFoundError(
                 f"No fitted win-probability model at {resolved}.\n"
                 "Artifacts under data/ are not committed; regenerate with:\n"
-                "  uv run python scripts/extract_dataset.py\n"
-                "  uv run python scripts/fit_winprob.py"
+                "  uv run python research/scripts/extract_dataset.py\n"
+                "  uv run python research/scripts/fit_winprob.py"
             )
         result = FitResult.from_json(resolved)
         return cls(result.coefficients, result.intercept)

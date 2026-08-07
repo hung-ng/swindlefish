@@ -25,7 +25,7 @@ This uses Stockfish alone — no win-probability curve, no opponent temperature,
 expected-score sum. If those components are wrong, this probe is unaffected.
 
 Usage:
-    uv run python scripts/trap_probe.py --limit 200
+    uv run python research/scripts/trap_probe.py --limit 200
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from swindlefish.engines.stockfish import DEFAULT_DEPTH, StockfishEngine
 sys.path.insert(0, str(Path(__file__).parent))
 from validate_scoring import limit_per_group, select  # noqa: E402
 
-# Pre-registered in docs/plans/008-depth-two-trap-probe.md before measurement.
+# Pre-registered before measurement.
 # How much worse than the best candidate a move must look, for a depth-1 scorer to
 # reject it as a blunder.
 APPARENT_BLUNDER_CP = 100

@@ -20,7 +20,7 @@ is where `temperature()` does most of its work and where Plan 001 Phase 4 found 
 Maia clock proxy fails.
 
 Usage:
-    uv run python scripts/calibrate_replies.py --limit 4000
+    uv run python research/scripts/calibrate_replies.py --limit 4000
 """
 
 from __future__ import annotations

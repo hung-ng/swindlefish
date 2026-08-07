@@ -10,7 +10,7 @@ phenomenon depth 2 exists to see. If depth 2 does not beat depth 1 *here*, it wi
 beat it on a random sample, and the gate is not worth paying for.
 
 Usage:
-    uv run python scripts/depth2_sanity.py --limit 30
+    uv run python research/scripts/depth2_sanity.py --limit 30
 """
 
 from __future__ import annotations

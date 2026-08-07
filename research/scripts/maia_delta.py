@@ -21,7 +21,7 @@ informative:
   the policy tail is shaped.
 
 Usage:
-    uv run python scripts/maia_delta.py
+    uv run python research/scripts/maia_delta.py
 """
 
 from __future__ import annotations

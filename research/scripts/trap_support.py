@@ -20,7 +20,7 @@ It is deliberately cheap — minutes, not the ~13h of the full gate — because 
 expensive run should never be the thing that discovers a blunt instrument.
 
 Usage:
-    uv run python scripts/trap_support.py --limit 50
+    uv run python research/scripts/trap_support.py --limit 50
 """
 
 from __future__ import annotations

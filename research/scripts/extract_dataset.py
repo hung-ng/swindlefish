@@ -14,7 +14,7 @@ Raise `--limit-positions` if a later phase genuinely needs the tail. The streami
 design means that is a runtime decision, not a re-architecture.
 
 Usage:
-    uv run python scripts/extract_dataset.py --limit-positions 4000000
+    uv run python research/scripts/extract_dataset.py --limit-positions 4000000
 """
 
 from __future__ import annotations

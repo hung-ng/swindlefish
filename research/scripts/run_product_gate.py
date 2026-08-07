@@ -1,11 +1,10 @@
-"""Run the pre-registered product gate — plan 013 §7.
+"""Run the pre-registered product gate.
 
 Three criteria, fixed **before** the product was built, that must reproduce on a
 Lichess month never used in fitting. Passing them is the stated precondition for
-any public accuracy claim; the claims currently written into
-`web/review/README.md` and `web/review/src/model/coefficients.ts` are held-out
-*by game*, and this asks the harder question — does the curve survive a month the
-fit has never seen?
+any public accuracy claim; the claims currently written into `app/README.md` and
+`app/src/model/coefficients.ts` are held-out *by game*, and this asks the harder
+question — does the curve survive a month the fit has never seen?
 
     1. Calibration holds off-corpus: fitted-curve reliability within +/-3pp per
        decile (ADR 001's own bar).
@@ -28,13 +27,13 @@ happen by accident.
 
 Usage:
     # Criteria 1 and 2 only (no engine searches; minutes).
-    uv run python scripts/run_product_gate.py \
+    uv run python research/scripts/run_product_gate.py \
         --source https://database.lichess.org/standard/lichess_db_standard_rated_2025-03.pgn.zst \
         --skip-narrowness
 
     # The whole gate. Criterion 3 needs ~15k depth-12 multipv-20 searches
     # (hours); it checkpoints, so re-running resumes rather than restarts.
-    uv run python scripts/run_product_gate.py \
+    uv run python research/scripts/run_product_gate.py \
         --source https://database.lichess.org/standard/lichess_db_standard_rated_2025-03.pgn.zst
 
 Data is streamed, never downloaded: `data/stream.py` decodes zstd frames
@@ -426,7 +425,7 @@ def main() -> int:
     if not positions_path.exists():
         print(
             f"missing {positions_path}. Build it first, streaming the fresh month:\n"
-            f"  uv run python scripts/extract_dataset.py --source {args.source} "
+            f"  uv run python research/scripts/extract_dataset.py --source {args.source} "
             f"--out {positions_path}",
             file=sys.stderr,
         )
@@ -455,7 +454,7 @@ def main() -> int:
     elif not moves_path.exists():
         print(
             f"missing {moves_path}. Build it first, streaming the fresh month:\n"
-            f"  uv run python scripts/extract_moves.py --source {args.source} "
+            f"  uv run python research/scripts/extract_moves.py --source {args.source} "
             f"--out {moves_path}",
             file=sys.stderr,
         )

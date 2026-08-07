@@ -5,7 +5,7 @@ exists so a fresh clone has one command to run rather than a README paragraph to
 follow.
 
 Usage:
-    uv run python scripts/fetch_maia.py
+    uv run python research/scripts/fetch_maia.py
 """
 
 from __future__ import annotations

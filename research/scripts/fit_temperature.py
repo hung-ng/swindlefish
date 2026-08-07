@@ -20,7 +20,7 @@ model's residual mass. Dropping them would select exactly the positions the mode
 already explains and inflate every likelihood reported here.
 
 Usage:
-    uv run python scripts/fit_temperature.py --limit 4000
+    uv run python research/scripts/fit_temperature.py --limit 4000
 """
 
 from __future__ import annotations
