@@ -1,4 +1,4 @@
-import { practicalScore } from "@swindlefish/shared";
+import { practicalScore } from "../model/winprob";
 import { decidedScore, engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
 import type { MoveLabel } from "./grade";

@@ -12,7 +12,7 @@
 # for. Without it only the entry screen is measured, and every workspace check
 # reports false.
 #
-#   web/review/scripts/rendered-checks.sh <url> [username]
+#   app/scripts/rendered-checks.sh <url> [username]
 set -euo pipefail
 
 URL="${1:?usage: rendered-checks.sh <url> [username]}"

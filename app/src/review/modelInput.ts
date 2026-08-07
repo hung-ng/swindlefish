@@ -1,5 +1,5 @@
 import { MATE_CP } from "../engine/uci";
-import type { PracticalInput } from "@swindlefish/shared";
+import type { PracticalInput } from "../model/winprob";
 
 /**
  * The values the fitted curve is evaluated with when the source told us nothing.

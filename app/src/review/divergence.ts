@@ -1,9 +1,6 @@
-import {
-  COEFFICIENTS,
-  FEATURE_NAMES,
-  buildFeatures,
-  type PracticalInput,
-} from "@swindlefish/shared";
+import { COEFFICIENTS, FEATURE_NAMES } from "../model/coefficients";
+import { buildFeatures } from "../model/features";
+import type { PracticalInput } from "../model/winprob";
 
 /**
  * Which features are clock-driven and which are rating-driven, derived from

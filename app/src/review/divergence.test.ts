@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURE_NAMES } from "@swindlefish/shared";
+import { FEATURE_NAMES } from "../model/coefficients";
 import { divergenceReason, formatClock } from "./divergence";
 
 const EVEN = {

@@ -1,5 +1,5 @@
 {
-  "source": "scripts/generate_winprob_goldens.py",
+  "source": "research/scripts/generate_winprob_goldens.py",
   "coefficients": [
     0.10026191589542371,
     0.0941446456011477,

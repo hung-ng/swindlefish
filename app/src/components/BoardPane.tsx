@@ -1,4 +1,4 @@
-import { Board } from "@swindlefish/shared";
+import { Board } from "./Board";
 import type { MoveFrame } from "../review/timeline";
 
 /** The initial position, shown when nothing is selected. */
