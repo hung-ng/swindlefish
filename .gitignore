@@ -1,64 +1,35 @@
-/DESIGN.md
-/STATUS.md
-
-# Scratch and working notes
-/notes/
-/scratch/
+# Local working notes, never shared.
 *.local.md
 *.draft.md
-TODO.md
-NOTES.md
 
-# AI session artifacts
+# AI session artifacts. CLAUDE.md and AGENTS.md are tracked project files and
+# are deliberately NOT ignored here — they are the project guide.
 .claude/
 .agents/
-CLAUDE.md
-AGENTS.md
 .superpowers/
-.cursor/
-.aider*
 
-# Data — dumps, fitted models, caches. Never committed.
-# Anchored to the repo root so it does not swallow src/swindlefish/data/.
+# Research data — Lichess dumps, fitted models, engine caches, gate outputs.
+# 315MB and fully regenerable. Anchored to the repo root so it cannot swallow
+# research/swindlefish/data/, which is source.
 /data/
-*.parquet
-*.sqlite
-*.sqlite-journal
-*.zst
-*.pgn
 
-# Engine binaries and weights
-engines/bin/
-*.pb.gz
-*.nnue
+# Engine binaries and Maia weights, fetched by research/scripts/fetch_maia.py.
+/engines/
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
-venv/
 *.egg-info/
-dist/
-build/
 .pytest_cache/
 .ruff_cache/
-.coverage
-htmlcov/
 
-# Notebooks
-.ipynb_checkpoints/
-
-# OS / editor
+# macOS
 .DS_Store
-.vscode/
-.idea/
 
-# Web frontend build artifacts
-/node_modules/
-web/ui/node_modules/
-web/ui/dist/
-web/review/node_modules/
-web/review/dist/
-web/shared/node_modules/
-web/shared/dist/
+# Frontend build artifacts. Unanchored so they match at any depth: an
+# exact-path rule stops matching the moment a directory is renamed, which is
+# how node_modules has been committed to this repo before.
+node_modules/
+dist/
 *.tsbuildinfo
