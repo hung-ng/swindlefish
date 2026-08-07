@@ -65,6 +65,32 @@ describe("grading both sides", () => {
 });
 
 describe("the final move", () => {
+  it("never grades a checkmating move as a throw when the terminal search has no legal moves", () => {
+    const checkmate = parsePgn(`[Event "Checkmate"]
+[Site "https://lichess.org/mate1234"]
+[White "Alice"]
+[Black "bob"]
+[Result "0-1"]
+[WhiteElo "1800"]
+[BlackElo "1800"]
+[TimeControl "180+0"]
+
+1. f3 e5 2. g4 Qh4# 0-1`);
+    const analyses = [
+      [{ uci: "f2f3", evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "g2g4", evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "d8h4", evalCp: 900, isMate: false, rank: 1 }],
+      [],
+    ];
+
+    const positions = assembleReview(checkmate, false, analyses);
+    const matingMove = positions.find((position) => position.ply === 4);
+
+    expect(matingMove?.graded.cost).toBe(0);
+    expect(matingMove?.graded.label).toBe("cheap");
+  });
+
   it("grades a losing final move as costly, not cheap", () => {
     // Plan 018 §7.1: `afterEvalCp = -input.evalCp` makes scoreAfter equal
     // scoreBefore and the cost identically zero, so every game's last reviewed

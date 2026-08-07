@@ -113,6 +113,14 @@ export function assembleReview(
    * cannot say how many moves held the win.
    */
   const evalAt = (index: number): number | null => {
+    // A checkmated position has no legal moves, so Stockfish returns an empty
+    // candidate list. `bestEval([])` is the neutral fallback used for ordinary
+    // missing analysis, but it would turn the mating move into a fake score
+    // loss. At the terminal state the game result is authoritative: the side
+    // to move is mated, hence -MATE_CP in this side-to-move convention.
+    if (index === game.positions.length && game.ending === "checkmate") {
+      return -MATE_CP;
+    }
     const searched = analyses[index];
     if (searched) return bestEval(searched);
     // `analyses[i]` is the search of `positions[i].fen`, the state *before* move
