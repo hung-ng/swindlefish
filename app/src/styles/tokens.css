@@ -6,7 +6,13 @@
  * narrowness (k); if amber is visible, it is about k.
  */
 
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap");
+/*
+ * The webfonts are linked from index.html, not imported here. An `@import` is
+ * the slowest way to load them: the browser has to fetch and parse this file
+ * before it discovers the font CSS, then parse that before requesting a single
+ * font — two round-trips before first paint on a static app that has nothing
+ * else to wait for.
+ */
 
 :root {
   color-scheme: dark;
@@ -27,6 +33,24 @@
   --narrow: #efba66;
 
   --danger: #e0836f;
+
+  /*
+   * Grade and selection colours. These were previously written only as fallbacks
+   * inside `var()` calls in styles.css, so nothing ever defined them and every
+   * rule silently rendered its fallback. Stating them here makes the palette
+   * one place rather than five, and `--bad` is `--danger` because a decisive
+   * loss and an error are the same red — two hexes for one meaning is what the
+   * fallbacks had drifted into.
+   */
+  --warn: #d8a657;
+  --bad: var(--danger);
+  --selected: #3a4234;
+  --selected-edge: #8fa07c;
+
+  /* Outcome colours, shared by the picker rows and the board result chip. */
+  --win: #a7c89a;
+  --loss: #d1948e;
+  --neutral: #8a897f;
 
   --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-body: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -74,6 +98,17 @@ input,
 select {
   font: inherit;
   color: inherit;
+  /* Removes the ~300ms double-tap zoom delay on touch, which on the move table
+     and transport reads as the interface lagging behind the finger. */
+  touch-action: manipulation;
+}
+
+/* Native controls in a dark scheme: stated explicitly so Windows does not
+   render option text dark-on-dark. */
+select,
+option {
+  background-color: var(--surface);
+  color: var(--ink);
 }
 
 button:focus-visible,
@@ -109,5 +144,6 @@ h3 {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

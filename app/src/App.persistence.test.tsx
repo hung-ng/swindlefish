@@ -37,12 +37,14 @@ function game(id: string): ParsedGame {
     increment: draw || timeoutDraw ? 0 : 1,
     result: draw || timeoutDraw ? "1/2-1/2" : "1-0",
     ending: draw ? "draw" : timeoutDraw ? "timeout" : "resignation",
+    playedAt: null,
     positions: [],
   };
 }
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
   const session: StoredSession = {
     site: "chesscom",
     username: "alice",
@@ -57,42 +59,45 @@ it("returns from a review to the same cached picker page", async () => {
   const user = userEvent.setup();
   render(<App />);
 
-  expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /alice vs opponent-g0/ })).toBeVisible();
-  const win = screen.getByRole("button", { name: /alice vs opponent-g0/ });
-  const draw = screen.getByRole("button", { name: /alice vs opponent-g1/ });
-  const timeoutDraw = screen.getByRole("button", { name: /alice vs opponent-g2/ });
+  expect(screen.getByLabelText("Page 1 of 3")).toBeInTheDocument();
+  // Rows name the opponent, not the pairing: the account is `alice`, so working
+  // out which side she had is the row's job rather than the reader's.
+  expect(screen.getByRole("button", { name: /vs opponent-g0/ })).toBeVisible();
+  const win = screen.getByRole("button", { name: /vs opponent-g0/ });
+  const draw = screen.getByRole("button", { name: /vs opponent-g1/ });
+  const timeoutDraw = screen.getByRole("button", { name: /vs opponent-g2/ });
   expect(win).toHaveTextContent("Won");
   expect(win).toHaveTextContent("Resignation");
-  expect(win.querySelector(".game-method")?.textContent).toBe("Resignation");
+  expect(win.querySelector(".game-method")?.textContent).toBe(" · Resignation");
   expect(win.querySelector(".game-time")).toHaveTextContent("3+1");
-  expect(win.querySelector(".game-result")).toHaveTextContent("1-0");
   expect(draw).toHaveTextContent("Draw");
   expect(draw.querySelector(".game-time")).toHaveTextContent("1+0");
-  expect(draw.querySelector(".game-result")).toHaveTextContent("0.5-0.5");
   expect(timeoutDraw.querySelector(".game-method")?.textContent).toBe(
-    "Time / material",
+    " · Time / material",
   );
   for (const row of [win, draw]) {
     expect(row.querySelector(".game-players")).not.toBeNull();
     expect(row.querySelector(".game-outcome")).not.toBeNull();
-    expect(row.querySelector(".game-method")).not.toBeNull();
     expect(row.querySelector(".game-time")).not.toBeNull();
-    expect(row.querySelector(".game-result")).not.toBeNull();
   }
-  expect(draw.querySelector(".game-method")).toBeEmptyDOMElement();
+  // The redundant result token is gone: "0.5-0.5" beside "Draw" said nothing
+  // the label had not, and is not standard notation either.
+  expect(win.querySelector(".game-result")).toBeNull();
+  expect(draw).not.toHaveTextContent("0.5-0.5");
+  // A draw by agreement has no method to state, so the element is not rendered.
+  expect(draw.querySelector(".game-method")).toBeNull();
   expect(screen.queryByText(/you won|you lost|by resignation|by checkmate|on time/i)).toBeNull();
   expect(screen.queryByText(/estimated|minute|second/i)).toBeNull();
   expect(screen.queryByText(/\d+ moves/i)).toBeNull();
-  expect(screen.queryByRole("button", { name: /alice vs opponent-g10/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /vs opponent-g10/ })).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /alice vs opponent-g10/ })).toBeVisible();
+  expect(screen.getByLabelText("Page 2 of 3")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /vs opponent-g10/ })).toBeVisible();
 
-  await user.click(screen.getByRole("button", { name: /alice vs opponent-g10/ }));
+  await user.click(screen.getByRole("button", { name: /vs opponent-g10/ }));
   await user.click(screen.getByRole("button", { name: "Choose another game" }));
 
-  expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /alice vs opponent-g10/ })).toBeVisible();
+  expect(screen.getByLabelText("Page 2 of 3")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /vs opponent-g10/ })).toBeVisible();
 });

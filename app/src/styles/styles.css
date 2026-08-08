@@ -96,12 +96,21 @@
   max-width: 68ch;
 }
 
+/*
+ * One continuous list rather than a stack of floating cards: at ~20 rows the
+ * gaps read as visual noise, and a hairline divider groups the rows into
+ * something scannable.
+ */
 .game-picker {
   list-style: none;
   padding: 0;
   margin: var(--space-5) 0;
   display: grid;
-  gap: var(--space-2);
+  gap: 0;
+}
+
+.game-picker-row + .game-picker-row {
+  border-top: 1px solid var(--line);
 }
 
 .game-picker-row {
@@ -110,83 +119,213 @@
 }
 
 .game-picker-row.is-win {
-  border-left-color: #7f9b72;
+  border-left-color: var(--win);
 }
 
 .game-picker-row.is-loss {
-  border-left-color: #b56d67;
+  border-left-color: var(--loss);
 }
 
 .game-picker-row.is-draw {
-  border-left-color: #8a897f;
-}
-
-.game-picker-row.is-win button {
-  background: color-mix(in srgb, var(--surface) 94%, #7f9b72);
-}
-
-.game-picker-row.is-loss button {
-  background: color-mix(in srgb, var(--surface) 94%, #b56d67);
+  border-left-color: var(--neutral);
 }
 
 .game-picker button {
   width: 100%;
   display: grid;
   grid-template-columns:
-    minmax(14rem, 1fr)
-    3.75rem
-    minmax(9rem, 10rem)
+    minmax(12rem, 1fr)
+    minmax(9rem, 11rem)
     3.5rem
-    4.75rem;
+    minmax(9.5rem, 10.5rem)
+    5.5rem;
   column-gap: var(--space-4);
-  align-items: baseline;
+  align-items: center;
   text-align: left;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
+/* The affordance has to survive the loss of the card border, so hover moves the
+   surface *and* brightens the outcome edge rather than shifting one gray. */
 .game-picker button:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-raised);
+  background: var(--surface);
+}
+
+.game-picker-row:hover {
+  border-left-width: 5px;
 }
 
 .game-picker button > span {
-  width: 100%;
   min-width: 0;
-  justify-self: stretch;
-  text-align: center;
+  text-align: left;
 }
 
 .game-picker .game-players {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
   white-space: nowrap;
 }
 
-/* Picker pagination. Laid out as one row that wraps on narrow viewports. */
-.picker-footer {
+.game-opponent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-opponent-rating {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  flex: 0 0 auto;
+}
+
+/* Which side the account played. Filled is White, hollow is Black — the same
+   convention the pieces themselves use. */
+.game-side {
+  flex: 0 0 auto;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+
+.game-side.is-white {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.game-side.is-black {
+  background: transparent;
+}
+
+/*
+ * The clock trace: a description of the %clk tags, never a grade. Muted on
+ * purpose — it is evidence to read, not a flag demanding to be looked at.
+ */
+.game-clock-trace {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: var(--space-2);
+  color: var(--engine);
+  min-height: 22px;
+}
+
+.clock-spark {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+/* Brought forward with the row, so the trace is legible on the one being read
+   without competing for attention across the whole list. */
+.game-picker button:hover .game-clock-trace {
+  color: var(--ink);
+}
+
+.game-clock-low {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.game-played {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* The list closes with one deliberate navigation instrument, then quiet source
+   freshness beneath it. Neither row competes with the games themselves. */
+.picker-footer {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.picker-pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.picker-page-action,
+.picker-refresh {
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.picker-page-action:hover:not(:disabled),
+.picker-refresh:hover {
+  background: var(--surface-raised);
+  border-color: var(--ink);
+}
+
+.picker-page-action:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.picker-page-action.is-previous {
+  justify-self: start;
+}
+
+.picker-page-action.is-next {
+  justify-self: end;
+}
+
+.picker-page-action.is-load-more {
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+}
+
+.picker-page-count {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .picker-freshness {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
-  font-size: 0.85em;
-  opacity: 0.7;
+  gap: var(--space-3);
+  color: var(--faint);
+  font-size: 0.8125rem;
 }
 
-.game-time,
-.game-result {
+.picker-refresh {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-3);
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.picker-refresh:hover {
+  color: var(--ink);
+}
+
+.game-time {
   color: var(--muted);
   font-size: 0.8125rem;
   white-space: nowrap;
@@ -195,6 +334,8 @@
 .game-outcome {
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .game-method {
@@ -205,11 +346,11 @@
 }
 
 .game-outcome.is-win {
-  color: #a7c89a;
+  color: var(--win);
 }
 
 .game-outcome.is-loss {
-  color: #d1948e;
+  color: var(--loss);
 }
 
 .game-outcome.is-draw,
@@ -217,13 +358,22 @@
   color: var(--muted);
 }
 
+/*
+ * Two lines on a narrow screen: who and when on top, then what happened and the
+ * clock trace beneath. The trace is the one thing that would otherwise force a
+ * horizontal scroll, so it moves to its own cell rather than being dropped —
+ * it is the reason the row is worth reading.
+ */
 @media (max-width: 700px) {
   .game-picker button {
-    grid-template-columns: 3.75rem minmax(0, 1fr) 3.5rem 4.75rem;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "players players players players"
-      "outcome method time result";
+      "players played"
+      "outcome time"
+      "trace   trace";
     row-gap: var(--space-1);
+    column-gap: var(--space-3);
+    align-items: center;
   }
 
   .game-players {
@@ -234,19 +384,51 @@
     grid-area: outcome;
   }
 
-  .game-method {
-    grid-area: method;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .game-time {
     grid-area: time;
+    text-align: right;
   }
 
-  .game-result {
-    grid-area: result;
+  .game-clock-trace {
+    grid-area: trace;
+  }
+
+  .game-played {
+    grid-area: played;
+    text-align: right;
+  }
+
+  .picker-footer {
+    margin-top: var(--space-3);
+  }
+
+  .picker-pager {
+    gap: var(--space-2);
+  }
+
+  .picker-page-action {
+    padding-inline: var(--space-3);
+  }
+}
+
+@media (max-width: 420px) {
+  .picker-page-word {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .picker-page-action,
+  .picker-page-count {
+    font-size: 0.8125rem;
+  }
+
+  .picker-page-action {
+    padding-inline: var(--space-2);
+  }
+
+  .picker-page-action.is-load-more > [aria-hidden="true"] {
+    display: none;
   }
 }
 
@@ -511,15 +693,36 @@
   font-size: 0.8125rem;
 }
 
+/*
+ * Won and Lost previously rendered identically: the border was `currentColor`
+ * inherited from the strip and nothing set the text colour, so the one moment
+ * the interface states the result looked the same either way.
+ */
 .player-result {
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 0.1rem 0.35rem;
+  padding: 0.1rem 0.4rem;
   border-radius: 3px;
   border: 1px solid currentColor;
-  opacity: 0.7;
+  color: var(--neutral);
   white-space: nowrap;
+}
+
+.player-result.is-win {
+  color: var(--win);
+}
+
+.player-result.is-loss {
+  color: var(--loss);
+}
+
+/* The method is the quieter half of the chip: "Won" is the headline, "by
+   resignation" is the qualifier. */
+.player-result-method {
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.8;
 }
 
 .player-clock {
@@ -548,16 +751,28 @@
   display: inline-flex;
   align-items: center;
   gap: 0.05rem;
-  height: 1.15rem;
+  height: 1.35rem;
   flex: 0 0 auto;
 }
 
 .captured-icon.cg-wrap {
   position: relative;
   display: inline-block;
-  width: 1.15rem;
-  height: 1.15rem;
+  /* Cburnett is drawn for a ~64px square; below about 1.3rem the knight and
+     bishop stop being separable. The strip has the room — `--strip-height` is
+     2.25rem. */
+  width: 1.35rem;
+  height: 1.35rem;
   flex: 0 0 auto;
+}
+
+/*
+ * Same-piece runs overlap like a held hand rather than sitting in a row: eight
+ * captured pawns are a third of the width this way, and the shape of the run
+ * reads faster than counting discrete icons.
+ */
+.captured-icon.cg-wrap + .captured-icon.cg-wrap {
+  margin-left: -0.55rem;
 }
 
 .captured-icon.cg-wrap piece {
@@ -568,6 +783,24 @@
   background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
+  /*
+   * The dark set is a near-black silhouette on a very dark olive canvas — about
+   * 1.4:1, effectively invisible. Stacked drop-shadows trace the piece's own
+   * alpha rather than its bounding box, so this reads as an outline on the
+   * artwork itself. The light set gets the inverse so it does not bloat.
+   */
+  filter:
+    drop-shadow(0 0 0.5px var(--capture-edge))
+    drop-shadow(0 0 0.5px var(--capture-edge))
+    drop-shadow(0 0 1px var(--capture-edge));
+}
+
+.captured-icon.is-black {
+  --capture-edge: rgb(233 230 220 / 85%);
+}
+
+.captured-icon.is-white {
+  --capture-edge: rgb(0 0 0 / 55%);
 }
 
 .captured .num {
@@ -575,14 +808,17 @@
   line-height: 1;
 }
 
+/* The most informative token in the strip; the icons around it stay muted, so
+   weight rather than another colour is what carries it. */
 .advantage {
   display: inline-flex;
   align-items: center;
-  height: 1.15rem;
+  height: 1.35rem;
   color: var(--ink);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
   line-height: 1;
-  margin-left: 0.15rem;
+  margin-left: 0.3rem;
 }
 
 /* A slim column matched to the board's height, the way both reference clients
@@ -757,7 +993,7 @@
   flex: 1;
   min-width: 2px;
   padding: 0;
-  background: var(--rail-practical, #d8dfd0);
+  background: var(--practical);
   border: 0;
   opacity: 0.6;
   cursor: pointer;
@@ -765,7 +1001,7 @@
 
 .score-timeline .spark.is-selected {
   opacity: 1;
-  background: var(--selected-edge, #8fa07c);
+  background: var(--selected-edge);
 }
 
 .notable-navigator {
@@ -812,7 +1048,10 @@
   grid-template-rows: auto auto auto;
   min-height: 100dvh;
   gap: var(--space-3);
-  padding: var(--space-2);
+  /* Full-bleed against the viewport, so the notch and home indicator have to be
+     paid for or the toolbar and transport sit under them. */
+  padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right))
+    max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
   box-sizing: border-box;
 }
 
@@ -826,6 +1065,39 @@
   /* Must not change height as analysis progresses (018 §4.1). */
   height: 48px;
   flex: 0 0 48px;
+  /* Anchors the progress rule to the bottom border. */
+  position: relative;
+}
+
+/*
+ * Analysis progress as a hairline over the toolbar's bottom border. Scaled on
+ * the x axis rather than sized by width, so a four-minute analysis animates on
+ * the compositor and never touches layout — the toolbar's height is load-bearing
+ * for the board beneath it.
+ */
+.toolbar-progress-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--practical);
+  opacity: 0.55;
+  transform-origin: left center;
+  transition: transform 400ms ease;
+  pointer-events: none;
+}
+
+.toolbar-action.is-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  padding: 0;
+}
+
+.toolbar-action.is-icon[aria-pressed="false"] {
+  color: var(--faint);
 }
 
 .toolbar-product {
@@ -1150,11 +1422,11 @@
 }
 
 .move-cost-phrase.costly {
-  color: var(--warn, #d8a657);
+  color: var(--warn);
 }
 
 .move-cost-phrase.decisive {
-  color: var(--bad, #ea6962);
+  color: var(--bad);
 }
 
 /* The reviewed player's own moves carry the weight; the opponent's are context. */
@@ -1163,8 +1435,8 @@
 }
 
 .move-cell-button.is-selected {
-  background: var(--selected, #3a4234);
-  outline: 2px solid var(--selected-edge, #8fa07c);
+  background: var(--selected);
+  outline: 2px solid var(--selected-edge);
   outline-offset: -2px;
 }
 
@@ -1242,6 +1514,8 @@
   z-index: 4;
   max-height: min(24rem, calc(100dvh - 13rem));
   overflow-y: auto;
+  /* Scrolling to this overlay's end must not start scrolling the rail behind it. */
+  overscroll-behavior: contain;
   padding: var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -1327,10 +1601,5 @@
   border: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
+/* The reduced-motion block lives in tokens.css, which every entry point loads
+   first; a second copy here only offered a chance for the two to drift. */

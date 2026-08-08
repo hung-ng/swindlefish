@@ -356,3 +356,47 @@ describe("increment", () => {
     expect(parsePgn(berserk).increment).toBe(0);
   });
 });
+
+describe("playedAt", () => {
+  const headers = (extra: string) => `[Event "Rated blitz game"]
+[Site "https://lichess.org/pa123456"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[TimeControl "180+0"]
+${extra}
+
+1. e4 e5 1-0`;
+
+  it("reads Lichess's UTCDate and UTCTime", () => {
+    const game = parsePgn(headers(`[UTCDate "2026.07.17"]\n[UTCTime "14:32:05"]`));
+    expect(game.playedAt).toBe(Date.parse("2026-07-17T14:32:05Z"));
+  });
+
+  it("falls back to chess.com's EndTime when there is no UTCTime", () => {
+    const game = parsePgn(headers(`[UTCDate "2026.07.17"]\n[EndTime "09:15:00"]`));
+    expect(game.playedAt).toBe(Date.parse("2026-07-17T09:15:00Z"));
+  });
+
+  it("accepts a date with no time at all, as midnight UTC", () => {
+    // The date alone is enough to place a game in a list; discarding the game
+    // for want of a time would lose more than it protects.
+    const game = parsePgn(headers(`[UTCDate "2026.07.17"]`));
+    expect(game.playedAt).toBe(Date.parse("2026-07-17T00:00:00Z"));
+  });
+
+  it("is null when no date header is present", () => {
+    expect(parsePgn(headers("")).playedAt).toBeNull();
+  });
+
+  it("is null rather than NaN for an unparseable date", () => {
+    expect(parsePgn(headers(`[UTCDate "????.??.??"]`)).playedAt).toBeNull();
+  });
+
+  it("reads the date as UTC, not as local time", () => {
+    // Parsing "2026.07.17" as local would shift the game across a day boundary
+    // for any reader west of GMT.
+    const game = parsePgn(headers(`[UTCDate "2026.07.17"]\n[UTCTime "00:30:00"]`));
+    expect(new Date(game.playedAt!).getUTCDate()).toBe(17);
+  });
+});

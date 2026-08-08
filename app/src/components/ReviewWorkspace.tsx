@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
+import { playMoveSound, soundKindFor } from "../audio/moveSound";
 import { useMoveSound } from "../audio/useMoveSound";
+import { useSoundPreference } from "../audio/useSoundPreference";
 import type { ParsedGame } from "../lichess/pgn";
+import { pickerOutcome, type PickerOutcome } from "../review/gameMeta";
 import type { AccountReport } from "../review/report";
 import { buildTimeline } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
@@ -50,8 +53,17 @@ export function ReviewWorkspace({
   );
 
   const playback = useReviewPlayback(frames);
-  useMoveSound(playback.selectedPly);
+  const [soundOn, toggleSound] = useSoundPreference();
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
+
+  const isFinalPly =
+    selected !== null && selected.ply === frames[frames.length - 1]?.ply;
+  useMoveSound(
+    playback.selectedPly,
+    playMoveSound,
+    selected === null ? "move" : soundKindFor(selected.san, isFinalPly),
+    !soundOn,
+  );
 
   // The reviewed player sits at the bottom by default; flipping swaps that.
   const boardOrientation: "white" | "black" = flipped
@@ -84,12 +96,18 @@ export function ReviewWorkspace({
   const engine = forBottom(engineAfter);
 
   const top = boardOrientation === "white" ? "black" : "white";
-  const atEnd = selected !== null && selected.ply === frames[frames.length - 1]?.ply;
-  const chipFor = (side: "white" | "black"): string | null => {
-    if (!atEnd) return null;
-    if (game.result === "1/2-1/2") return "Draw";
-    if (game.result !== "1-0" && game.result !== "0-1") return null;
-    return (game.result === "1-0") === (side === "white") ? "Won" : "Lost";
+  // Read through `pickerOutcome` rather than re-deriving from `game.result`, so
+  // the workspace and the picker cannot disagree about how a game finished. The
+  // method — Checkmate, Resignation, Time — was already computed there and was
+  // simply never asked for here, which is why the board view showed only "Won".
+  const chipFor = (side: "white" | "black"): PickerOutcome | null => {
+    if (!isFinalPly) return null;
+    const outcome = pickerOutcome({
+      ending: game.ending,
+      result: game.result,
+      playerIsWhite: side === "white",
+    });
+    return outcome.kind === "unfinished" ? null : outcome;
   };
 
   const strip = (side: "white" | "black") => (
@@ -111,6 +129,8 @@ export function ReviewWorkspace({
         timeControl={game.timeControl}
         progress={progress}
         isComplete={isComplete}
+        soundOn={soundOn}
+        onToggleSound={toggleSound}
         onFlip={() => setFlipped((value) => !value)}
         onBack={onBack}
       />

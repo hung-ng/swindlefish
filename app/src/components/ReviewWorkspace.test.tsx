@@ -272,6 +272,49 @@ describe("ReviewWorkspace", () => {
     expect(screen.getByText("Lost")).toBeInTheDocument();
   });
 
+  it("states how the game ended, not only that it ended", async () => {
+    // The board view previously showed a bare "Won"/"Lost" derived from the
+    // result token alone, while `pickerOutcome` already knew the method and was
+    // never asked. Reading through it also keeps the picker and the workspace
+    // from disagreeing about the same game.
+    const game = parsePgn(MATE_PGN);
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={null}
+        report={null}
+        orientation="white"
+        isComplete={true}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^Qxf7/ }));
+    expect(screen.getAllByText(/Checkmate/)).toHaveLength(2);
+  });
+
+  it("shows no result chip before the final position is reached", async () => {
+    const game = parsePgn(MATE_PGN);
+    render(
+      <ReviewWorkspace
+        game={game}
+        reviewed={null}
+        report={null}
+        orientation="white"
+        isComplete={true}
+        progress={null}
+        site="lichess"
+        onBack={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+    expect(screen.queryByText("Won")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Checkmate/)).not.toBeInTheDocument();
+  });
+
   it("shows one decided reading at checkmate, in rail and timeline alike", async () => {
     const game = parsePgn(MATE_PGN);
     render(

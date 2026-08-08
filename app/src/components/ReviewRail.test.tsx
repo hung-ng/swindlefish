@@ -64,7 +64,10 @@ describe("ReviewRail", () => {
     expect(screen.getByRole("tab", { name: /moves/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /summary/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /position/i })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /biggest swings/i })).toHaveLength(2);
+    // Distinctly named: two controls both called "Biggest swings" announced the
+    // same name twice and were separable only by the arrow glyph.
+    expect(screen.getByRole("button", { name: /previous swing/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /next swing/i })).toBeInTheDocument();
   });
 
   it("defaults to the Moves tab", () => {

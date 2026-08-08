@@ -4,7 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1e2318" />
-    <title>Practical Review</title>
+    <title>Swindlefish — Practical Review</title>
+    <meta
+      name="description"
+      content="Re-read your Lichess and chess.com games with a win-probability curve calibrated to real players at your rating and clock."
+    />
+
+    <!--
+      Fonts are linked here rather than @imported from tokens.css so the browser
+      can discover them during the initial HTML parse. preconnect opens the two
+      connections while the CSS is still in flight; without it the handshake to
+      fonts.gstatic.com does not begin until the stylesheet has been parsed.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap"
+    />
   </head>
   <body>
     <div id="root"></div>

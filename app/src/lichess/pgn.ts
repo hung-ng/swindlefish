@@ -73,6 +73,15 @@ export interface ParsedGame {
   result: string;
   /** How the game finished — board-terminal states first, then the header. */
   ending: GameEnding;
+  /**
+   * When the game was played, epoch milliseconds, or null when the export
+   * carried no usable date.
+   *
+   * Never `Date.now()`: a game stamped with the moment it was parsed would sort
+   * and read as if it had just been played, which is the same class of error as
+   * a fabricated 1500 rating (018 §4.2).
+   */
+  playedAt: number | null;
   positions: GamePosition[];
 }
 
@@ -143,6 +152,36 @@ function incrementFrom(timeControl: string): number | null {
 function numericHeader(value: string | undefined): number | null {
   if (value === undefined) return null;
   const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * When the game was played, from the export's own headers.
+ *
+ * Lichess writes `UTCDate` and `UTCTime`; chess.com writes `UTCDate` with
+ * `EndTime`, and `EndDate`/`EndTime` for the finish. The date alone is enough to
+ * place a game in a list, so the time is optional and a date-only game resolves
+ * to midnight UTC rather than being discarded.
+ *
+ * Both header sets are UTC, hence the explicit `Z` — parsing "2026.07.17" as a
+ * local date would shift a game across a day boundary for anyone west of GMT.
+ */
+function playedAtFrom(headers: Record<string, string>): number | null {
+  const date = headers.UTCDate ?? headers.Date;
+  if (date === undefined) return null;
+
+  const match = /^(\d{4})[.-](\d{2})[.-](\d{2})$/.exec(date.trim());
+  if (!match) return null;
+
+  const time = headers.UTCTime ?? headers.EndTime ?? "00:00:00";
+  const clock = /^(\d{2}):(\d{2}):(\d{2})/.exec(time.trim());
+  const [hours, minutes, seconds] = clock
+    ? [clock[1], clock[2], clock[3]]
+    : ["00", "00", "00"];
+
+  const parsed = Date.parse(
+    `${match[1]}-${match[2]}-${match[3]}T${hours}:${minutes}:${seconds}Z`,
+  );
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -309,6 +348,7 @@ export function parsePgn(pgn: string): ParsedGame {
     // `loadPgn` leaves the instance on the final position, and `positions` above
     // is built from the history rather than by replaying, so it is still there.
     ending: endingOf(chess, headers),
+    playedAt: playedAtFrom(headers),
     positions,
   };
 }

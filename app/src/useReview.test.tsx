@@ -32,6 +32,7 @@ function game(id: string, white = "alice"): ParsedGame {
     increment: 0,
     result: "1-0",
     ending: "resignation",
+    playedAt: null,
     positions: [],
   };
 }
@@ -54,6 +55,7 @@ function seedSession(overrides: Partial<StoredSession> = {}): void {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
   mockFetch.mockReset();
 });
 
@@ -104,6 +106,98 @@ describe("startup restore", () => {
     // A failed refresh must not empty a list the user can still use.
     expect(result.current.games).toHaveLength(30);
     expect(result.current.phase).toBe("picking");
+  });
+
+  it("automatically fetches and opens a shared game URL without a cache", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?site=lichess&user=bob&page=4&game=g31",
+    );
+    mockFetch.mockResolvedValue(games(40));
+
+    const { result } = renderHook(() => useReview());
+
+    expect(result.current.username).toBe("bob");
+    expect(result.current.site).toBe("lichess");
+    await waitFor(() => expect(result.current.current?.id).toBe("g31"));
+    expect(mockFetch).toHaveBeenCalledWith("bob", 40);
+    expect(result.current.page).toBe(3);
+  });
+
+  it("uses a matching cached account and shared page without refetching", async () => {
+    seedSession({ games: games(30) });
+    window.history.replaceState(
+      null,
+      "",
+      "/?site=lichess&user=alice&page=2",
+    );
+
+    const { result } = renderHook(() => useReview());
+
+    expect(result.current.page).toBe(1);
+    expect(result.current.pageGames[0].id).toBe("g10");
+    await act(async () => {});
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("refetches when the stored max covers a shared page but the capped cache does not", async () => {
+    seedSession({ games: games(30), max: 60 });
+    window.history.replaceState(
+      null,
+      "",
+      "/?site=lichess&user=alice&page=6",
+    );
+    mockFetch.mockResolvedValue(games(60));
+
+    const { result } = renderHook(() => useReview());
+
+    await waitFor(() => expect(result.current.pageGames[0]?.id).toBe("g50"));
+    expect(mockFetch).toHaveBeenCalledWith("alice", 60);
+    expect(result.current.page).toBe(5);
+  });
+});
+
+describe("URL navigation", () => {
+  it("writes a successful account fetch and page change to history", async () => {
+    mockFetch.mockResolvedValue(games(30));
+    const { result } = renderHook(() => useReview());
+
+    act(() => result.current.setUsername("alice"));
+    await act(async () => result.current.loadGames());
+    expect(window.location.search).toBe("?site=lichess&user=alice");
+
+    act(() => result.current.setPage(1));
+    expect(window.location.search).toBe("?site=lichess&user=alice&page=2");
+  });
+
+  it("adds a game while reviewing and removes it when returning", async () => {
+    seedSession();
+    const { result } = renderHook(() => useReview());
+
+    await act(async () => result.current.review(result.current.games[11]));
+    expect(window.location.search).toBe(
+      "?site=lichess&user=alice&game=g11",
+    );
+
+    act(() => result.current.backToPicker());
+    await waitFor(() => expect(result.current.current).toBeNull());
+    await waitFor(() => expect(window.location.search).not.toContain("game="));
+  });
+
+  it("restores picker pages from browser navigation", async () => {
+    seedSession();
+    const { result } = renderHook(() => useReview());
+
+    window.history.replaceState(
+      { swindlefish: "picker" },
+      "",
+      "/?site=lichess&user=alice&page=3",
+    );
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+
+    await waitFor(() => expect(result.current.page).toBe(2));
+    expect(result.current.pageGames[0].id).toBe("g20");
   });
 });
 

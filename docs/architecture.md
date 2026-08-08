@@ -464,22 +464,34 @@ Module boundaries:
   decides when whole-game figures may be shown; `divergence.ts` names a clock or
   rating explanation only when one family dominates the contributions to `z`;
   `notable.ts`, `material.ts` and `gameMeta.ts` are the turning-point predicate,
-  captured material, and picker metadata respectively.
+  captured material, and picker metadata respectively. `urlState.ts` is the pure
+  query-string boundary for shareable account, page, and game locations; it
+  preserves unrelated host parameters while owning `site`, `user`, `page`, and
+  `game`.
 - **`src/audio/`** — ornamental move audio: `moveSound.ts` lazily owns and unlocks
   the Web Audio context, `useMoveSound.ts` reacts only when a different non-null ply
   is displayed. Unsupported or blocked audio always degrades to silent navigation.
 - **`src/useReview.ts`** — phase state, site fetching, the engine pool, lazy review
-  orchestration, cancellation guard, progress, and session restore. Selection and
-  playback are deliberately *not* here: `useReviewPlayback.ts` owns selected ply,
-  navigation bounds, autoplay and keyboard shortcuts, so the asynchronous engine
-  lifecycle and the synchronous view state cannot entangle.
+  orchestration, cancellation guard, progress, session restore, and browser-history
+  reconciliation. A shared URL automatically fetches its account when no matching
+  session exists; its one-based page determines the minimum fetch window, and the
+  named game opens once that list is available. Selection and playback are
+  deliberately *not* here: `useReviewPlayback.ts` owns selected ply, navigation
+  bounds, autoplay and keyboard shortcuts, so the asynchronous engine lifecycle and
+  the synchronous view state cannot entangle.
 - **`src/components/`** — the view, a fixed desktop workspace at 1280×720 and wider
   (`ReviewWorkspace` over `GameToolbar`, `PlayerStrip`, `EvaluationRail`,
   `BoardPane`, `MoveTransport`, and a tabbed `ReviewRail` of Moves / Summary).
+  `PickerFooter` owns the game list's three-part pager and separates source
+  freshness from navigation; its forward control becomes `Load 30 more` at the
+  fetched boundary rather than adding an unrelated fourth button.
   `MoveInsight` opens the selected move's before/after figures as an anchored
   overlay rather than inline, so the score never shifts. `DivergenceBar.ts` is pure
   helpers only — `engineBarScore`, `decidedScore`, `disagreementNote` — its
-  component retired with the stacked report.
+  component retired with the stacked report. `ScoreTimeline` keeps one button per
+  labelled point for pointer and assistive-technology access, but uses roving
+  `tabIndex` plus Left/Right/Home/End movement so even a 200-ply game contributes
+  one Tab stop rather than 200.
 
 **The app never claims the viewer played the game.** Mover labels come from the
 parsed player name and the delta is a neutral `Score change`, because reviewing

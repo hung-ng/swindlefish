@@ -9,8 +9,9 @@ import { playerSide } from "./playerSide";
 import { isReviewComplete } from "./review/completion";
 import { reviewGameLazily } from "./review/lazy";
 import { accountReport } from "./review/report";
+import { parseReviewUrl, reviewSearch } from "./review/urlState";
 import type { ReviewedGame } from "./review/verdict";
-import { isFresh, loadSession, saveSession, type StoredSession } from "./session";
+import { isFresh, loadSession, saveSession } from "./session";
 
 export type Phase = "idle" | "fetching" | "picking" | "reviewing" | "done";
 
@@ -39,13 +40,50 @@ function browserStorage(): Storage | undefined {
   }
 }
 
+function browserSearch(): string {
+  return typeof window === "undefined" ? "" : window.location.search;
+}
+
+function sameAccount(
+  left: { site: Site; username: string },
+  right: { site: Site; username: string },
+): boolean {
+  return (
+    left.site === right.site &&
+    left.username.trim().toLowerCase() === right.username.trim().toLowerCase()
+  );
+}
+
 export function useReview() {
   // Read once, at first render, so a restored session paints with the very
   // first frame — no empty-form flash and no effect to sequence.
-  const [restored] = useState<StoredSession | null>(() => loadSession(browserStorage()));
+  const [startup] = useState(() => {
+    const stored = loadSession(browserStorage());
+    const route = parseReviewUrl(browserSearch());
+    const routeAccount = route.username
+      ? { site: route.site ?? "lichess", username: route.username }
+      : null;
+    const restored =
+      stored &&
+      (routeAccount === null ||
+        sameAccount(stored, routeAccount))
+        ? stored
+        : null;
+    return { route, restored };
+  });
+  const { restored } = startup;
+  const startupFirstRequiredIndex = (startup.route.page - 1) * PAGE_SIZE;
+  const startupNeedsFetch = Boolean(
+    startup.route.username &&
+      (!restored || restored.games.length <= startupFirstRequiredIndex),
+  );
 
-  const [username, setUsernameState] = useState(restored?.username ?? "");
-  const [site, setSiteState] = useState<Site>(restored?.site ?? "lichess");
+  const [username, setUsernameState] = useState(
+    startup.route.username ?? restored?.username ?? "",
+  );
+  const [site, setSiteState] = useState<Site>(
+    startup.route.site ?? restored?.site ?? "lichess",
+  );
   const [phase, setPhase] = useState<Phase>(restored ? "picking" : "idle");
   const [error, setError] = useState<string | null>(null);
   const [games, setGames] = useState<ParsedGame[]>(restored?.games ?? []);
@@ -53,12 +91,15 @@ export function useReview() {
   const [current, setCurrent] = useState<ParsedGame | null>(null);
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [page, setPage] = useState(0);
+  const [page, setPageState] = useState(
+    startup.route.username ? startup.route.page - 1 : 0,
+  );
   const [max, setMax] = useState(restored?.max ?? DEFAULT_MAX);
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(
     restored?.fetchedAt ?? null,
   );
   const [isFetchingMore, setIsFetchingMore] = useState(false);
+  const [isRestoringRoute, setIsRestoringRoute] = useState(startupNeedsFetch);
   const engine = useRef<EnginePool | null>(null);
   /**
    * One store for the session, opened once and shared by every pool.
@@ -80,8 +121,28 @@ export function useReview() {
    */
   const fetchedFor = useRef<string | null>(restored?.username ?? null);
   const lastFetched = useRef<ParsedGame[]>(restored?.games ?? []);
+  /** The startup deep link is consumed once games are available. */
+  const startupGameHandled = useRef(false);
 
   const report = useMemo(() => (reviewed ? accountReport([reviewed]) : null), [reviewed]);
+
+  function writeUrl(
+    mode: "push" | "replace",
+    next: { page?: number; gameId?: string | null } = {},
+    marker: "picker" | "review" = "picker",
+  ) {
+    if (typeof window === "undefined") return;
+    const search = reviewSearch(window.location.search, {
+      site,
+      username,
+      page: (next.page ?? page) + 1,
+      gameId: next.gameId,
+    });
+    const url = `${window.location.pathname}${search}${window.location.hash}`;
+    const state = { ...window.history.state, swindlefish: marker };
+    if (mode === "push") window.history.pushState(state, "", url);
+    else window.history.replaceState(state, "", url);
+  }
 
   /** Record a successful fetch in memory, state, and browser storage. */
   function persist(nextGames: ParsedGame[], nextMax: number, at: number) {
@@ -115,12 +176,12 @@ export function useReview() {
     if (matches) {
       setGames(lastFetched.current);
       setPhase(lastFetched.current.length > 0 ? "picking" : "idle");
-      setPage(0);
+      setPageState(0);
       return;
     }
     setGames([]);
     setPhase("idle");
-    setPage(0);
+    setPageState(0);
   }
 
   function setSite(next: Site) {
@@ -134,10 +195,14 @@ export function useReview() {
     setSelectedPly(null);
     setProgress(null);
     setPhase("idle");
-    setPage(0);
+    setPageState(0);
   }
 
-  async function fetchGames(requested: number, background: boolean) {
+  async function fetchGames(
+    requested: number,
+    background: boolean,
+    urlMode: "push" | "replace" | null = null,
+  ) {
     setError(null);
     if (!background) setPhase("fetching");
     try {
@@ -150,7 +215,7 @@ export function useReview() {
       const fetched = await fetch(username, requested);
       setGames(fetched);
       setMax(requested);
-      setPage(0);
+      if (urlMode !== null) setPageState(0);
       persist(fetched, requested, Date.now());
       if (fetched.length === 0) {
         setError(`No games with clocks found for "${username}".`);
@@ -158,6 +223,7 @@ export function useReview() {
         return;
       }
       setPhase("picking");
+      if (urlMode) writeUrl(urlMode, { page: 0, gameId: null });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setPhase(background && lastFetched.current.length > 0 ? "picking" : "idle");
@@ -165,7 +231,7 @@ export function useReview() {
   }
 
   async function loadGames(requested: number = DEFAULT_MAX) {
-    await fetchGames(requested, false);
+    await fetchGames(requested, false, "push");
   }
 
   /** Re-fetch a larger newest-first window without moving the visible page. */
@@ -187,7 +253,7 @@ export function useReview() {
   }
 
   /** Leave the board while preserving the fetched list and its current page. */
-  function backToPicker() {
+  function leaveReview() {
     activeRun.current = null;
     setReviewed(null);
     setCurrent(null);
@@ -197,7 +263,15 @@ export function useReview() {
     setPhase("picking");
   }
 
-  async function review(game: ParsedGame) {
+  function backToPicker(syncUrl = true) {
+    leaveReview();
+    if (!syncUrl || typeof window === "undefined") return;
+    // Replace rather than blindly going back: a shared game URL may be the
+    // tab's first app entry, in which case Back would leave Swindlefish.
+    writeUrl("replace", { gameId: null });
+  }
+
+  async function review(game: ParsedGame, syncUrl = true) {
     const side = playerSide(game, username);
     if (side === null) {
       setError(`"${username}" did not play in that game.`);
@@ -214,6 +288,7 @@ export function useReview() {
     setSelectedPly(null);
     setPhase("reviewing");
     setProgress({ done: 0, total: game.positions.length });
+    if (syncUrl) writeUrl("push", { gameId: game.id }, "review");
     store.current ??= new SwappableCacheStore(openCacheStore());
     engine.current ??= new EnginePool({ store: store.current });
 
@@ -245,6 +320,101 @@ export function useReview() {
       if (activeRun.current === run) setProgress(null);
     }
   }
+
+  function setPage(next: number) {
+    setPageState(next);
+    writeUrl("push", { page: next, gameId: null });
+  }
+
+  /** A shared account URL is useful without a matching localStorage session. */
+  useEffect(() => {
+    if (!startup.route.username) return;
+    const required = Math.max(DEFAULT_MAX, startup.route.page * PAGE_SIZE);
+    if (!startupNeedsFetch) return;
+    // This also suppresses the stale-session refresh below: one foreground
+    // request is enough, and it must be large enough to contain the shared page.
+    refreshed.current = true;
+    void fetchGames(required, false).finally(() => setIsRestoringRoute(false));
+    // Startup-only by construction. The URL can change later through popstate,
+    // whose listener below owns restoring that state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Open a game named by the startup URL once its account list is available. */
+  useEffect(() => {
+    const gameId = startup.route.gameId;
+    if (
+      gameId === null ||
+      startupGameHandled.current ||
+      games.length === 0 ||
+      phase !== "picking"
+    ) {
+      return;
+    }
+    startupGameHandled.current = true;
+    const game = games.find((entry) => entry.id === gameId);
+    if (game) {
+      void review(game, false);
+    } else {
+      setError(`Game "${gameId}" was not found in ${username}'s fetched games.`);
+    }
+    // The target itself is immutable startup state; later navigation is handled
+    // by popstate rather than re-consuming this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [games, phase]);
+
+  /** Keep a stale or hand-edited page number inside the fetched list. */
+  useEffect(() => {
+    if (games.length === 0 || isRestoringRoute) return;
+    const count = Math.max(1, Math.ceil(games.length / PAGE_SIZE));
+    const bounded = Math.min(page, count - 1);
+    if (bounded === page) return;
+    setPageState(bounded);
+    writeUrl(
+      "replace",
+      { page: bounded, gameId: current?.id ?? null },
+      current ? "review" : "picker",
+    );
+    // Primitive list shape is sufficient; grades never alter picker pagination.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [games.length, isRestoringRoute, page]);
+
+  /** Browser Back/Forward restores page and game without reloading this account. */
+  useEffect(() => {
+    const onPopState = () => {
+      const route = parseReviewUrl(window.location.search);
+      const routeAccount = route.username
+        ? { site: route.site ?? "lichess", username: route.username }
+        : null;
+      if (routeAccount === null || !sameAccount({ site, username }, routeAccount)) {
+        // Cross-account history is uncommon and materially changes every piece of
+        // review state. A reload re-enters through the tested startup path and can
+        // still paint instantly from the matching session cache.
+        window.location.reload();
+        return;
+      }
+
+      const count = Math.max(1, Math.ceil(games.length / PAGE_SIZE));
+      setPageState(Math.min(route.page - 1, count - 1));
+      if (route.gameId === null) {
+        if (current !== null) leaveReview();
+        return;
+      }
+
+      if (current?.id === route.gameId) return;
+      const game = games.find((entry) => entry.id === route.gameId);
+      if (game) void review(game, false);
+      else {
+        setError(
+          `Game "${route.gameId}" was not found in ${username}'s fetched games.`,
+        );
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+    // Rebind with current account/list/review state so the event handler never
+    // restores against a stale render.
+  }, [current, games, site, username]);
 
   /** Refresh an expired restored list once without hiding it during the request. */
   useEffect(() => {

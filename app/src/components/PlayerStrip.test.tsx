@@ -31,11 +31,60 @@ describe("PlayerStrip", () => {
         clock={91}
         isWhite
         fen={START}
-        resultChip="Won"
+        resultChip={{ label: "Won", kind: "win", method: "Resignation" }}
       />,
     );
     expect(screen.getByText("Won")).toBeInTheDocument();
     expect(screen.queryByText("you")).not.toBeInTheDocument();
+  });
+
+  it("states how the game ended, not only that it did", () => {
+    const { container } = render(
+      <PlayerStrip
+        name="Alice"
+        rating={1832}
+        clock={91}
+        isWhite
+        fen={START}
+        resultChip={{ label: "Lost", kind: "loss", method: "Checkmate" }}
+      />,
+    );
+    expect(screen.getByText("Checkmate", { exact: false })).toBeInTheDocument();
+    // Won and Lost previously rendered identically; the kind is what colours it.
+    expect(container.querySelector(".player-result.is-loss")).not.toBeNull();
+  });
+
+  it("carries captured material in the label, since the icons are decorative", () => {
+    const missingBlackKnight =
+      "r1bqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    render(
+      <PlayerStrip
+        name="Alice"
+        rating={1832}
+        clock={91}
+        isWhite
+        fen={missingBlackKnight}
+      />,
+    );
+    // The icons are aria-hidden, so a label naming only the group would leave a
+    // screen reader with nothing after it.
+    expect(screen.getByLabelText(/1 knight/)).toBeInTheDocument();
+  });
+
+  it("marks the captured set so the dark pieces can be outlined", () => {
+    const missingBlackKnight =
+      "r1bqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const { container } = render(
+      <PlayerStrip
+        name="Alice"
+        rating={1832}
+        clock={91}
+        isWhite
+        fen={missingBlackKnight}
+      />,
+    );
+    // Black on the dark olive canvas is ~1.4:1 without this hook.
+    expect(container.querySelector(".captured-icon.is-black")).not.toBeNull();
   });
 
   it("uses the board piece artwork for captured material", () => {

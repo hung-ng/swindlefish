@@ -1,22 +1,76 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { GameToolbar } from "./GameToolbar";
+
+function renderToolbar(overrides = {}) {
+  return render(
+    <GameToolbar
+      white="Alice"
+      black="bob"
+      timeControl="600"
+      progress={null}
+      isComplete
+      soundOn
+      onToggleSound={() => {}}
+      onFlip={() => {}}
+      onBack={() => {}}
+      {...overrides}
+    />,
+  );
+}
 
 describe("GameToolbar", () => {
   it("shows a bare time control in minutes with an explicit zero increment", () => {
-    render(
+    renderToolbar();
+
+    expect(screen.getByText("Alice vs bob · 10+0")).toBeInTheDocument();
+    expect(screen.queryByText(/· 600$/)).not.toBeInTheDocument();
+  });
+
+  it("states the sound control's current state and toggles it", async () => {
+    const onToggleSound = vi.fn();
+    renderToolbar({ onToggleSound });
+
+    const button = screen.getByRole("button", { name: "Turn move sounds off" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(button);
+    expect(onToggleSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to turn sound back on when it is off", () => {
+    renderToolbar({ soundOn: false });
+
+    const button = screen.getByRole("button", { name: "Turn move sounds on" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows analysis progress as a rule, and drops it once complete", () => {
+    const { container, rerender } = renderToolbar({
+      isComplete: false,
+      progress: { done: 21, total: 84 },
+    });
+
+    const rule = container.querySelector(".toolbar-progress-rule");
+    expect(rule).not.toBeNull();
+    expect((rule as HTMLElement).style.transform).toBe("scaleX(0.25)");
+
+    // The toolbar's height is load-bearing for the board, so the rule is an
+    // overlay that appears and disappears without adding a row.
+    rerender(
       <GameToolbar
         white="Alice"
         black="bob"
         timeControl="600"
-        progress={null}
+        progress={{ done: 84, total: 84 }}
         isComplete
+        soundOn
+        onToggleSound={() => {}}
         onFlip={() => {}}
         onBack={() => {}}
       />,
     );
-
-    expect(screen.getByText("Alice vs bob · 10+0")).toBeInTheDocument();
-    expect(screen.queryByText(/· 600$/)).not.toBeInTheDocument();
+    expect(container.querySelector(".toolbar-progress-rule")).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { formatClock } from "../review/divergence";
+import type { PickerOutcome } from "../review/gameMeta";
 import { materialFrom, type PieceKind } from "../review/material";
 
 const PIECE_NAMES: Record<PieceKind, string> = {
@@ -32,7 +33,31 @@ function CapturedPieceIcon({
   // Chessground's artwork is keyed to its custom <piece> element. Insert that
   // element outside React's tree so React does not warn about an unknown HTML
   // tag while the icon still uses the exact same embedded SVG as the board.
-  return <span ref={attach} className="captured-icon cg-wrap" aria-hidden="true" />;
+  //
+  // The set is carried on the wrapper as well as the piece: the outline that
+  // lifts these off the canvas is light for the dark set and dark for the light
+  // one, and only the wrapper is reachable from the stylesheet.
+  return (
+    <span
+      ref={attach}
+      className={`captured-icon cg-wrap is-${color}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+/** "2 pawns, 1 knight" — the icons are decorative, so the label carries them. */
+function describeCaptured(
+  captured: Record<PieceKind, number>,
+  advantage: number,
+): string {
+  const parts = ORDER.filter((kind) => captured[kind] > 0).map((kind) => {
+    const count = captured[kind];
+    return `${count} ${PIECE_NAMES[kind]}${count > 1 ? "s" : ""}`;
+  });
+  if (parts.length === 0) return "No captures";
+  const ahead = advantage > 0 ? `; ahead by ${advantage}` : "";
+  return `Captured: ${parts.join(", ")}${ahead}`;
 }
 
 interface PlayerStripProps {
@@ -44,8 +69,12 @@ interface PlayerStripProps {
   isWhite: boolean;
   /** The displayed position, which is what captured material is read from. */
   fen: string;
-  /** "Won" / "Lost" / "Draw" at the final position, else null. */
-  resultChip?: string | null;
+  /**
+   * The outcome at the final position, else null. Carries the method — Checkmate,
+   * Resignation, Time — so the board view states how the game ended rather than
+   * only that it did.
+   */
+  resultChip?: PickerOutcome | null;
 }
 
 /**
@@ -71,9 +100,19 @@ export function PlayerStrip({
   return (
     <div className="player-strip">
       <span className="player-name">{name}</span>
-      <span className="player-rating num">{rating === null ? "Unknown" : rating}</span>
-      {resultChip ? <span className="player-result">{resultChip}</span> : null}
-      <span className="player-material" aria-label={`Captured material for ${name}`}>
+      <span className="player-rating">{rating === null ? "Unknown" : rating}</span>
+      {resultChip ? (
+        <span className={`player-result is-${resultChip.kind}`}>
+          {resultChip.label}
+          {resultChip.method ? (
+            <span className="player-result-method"> · {resultChip.method}</span>
+          ) : null}
+        </span>
+      ) : null}
+      <span
+        className="player-material"
+        aria-label={`${name}. ${describeCaptured(captured, advantage)}`}
+      >
         {ORDER.filter((kind) => captured[kind] > 0).map((kind) => (
           <span key={kind} className="captured">
             <CapturedPieceIcon kind={kind} color={capturedColor} />

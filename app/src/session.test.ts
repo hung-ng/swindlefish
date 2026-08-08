@@ -37,6 +37,7 @@ function game(id: string): ParsedGame {
     increment: 0,
     result: "1-0",
     ending: "resignation",
+    playedAt: null,
     positions: [],
   };
 }
