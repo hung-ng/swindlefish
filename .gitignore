@@ -1,12 +1,15 @@
-# Local working notes, never shared.
-*.local.md
-*.draft.md
-
-# AI session artifacts. CLAUDE.md and AGENTS.md are tracked project files and
-# are deliberately NOT ignored here — they are the project guide.
+# AI session artifacts, including the agent project guide.
 .claude/
 .agents/
 .superpowers/
+CLAUDE.md
+AGENTS.md
+
+# Working notes and project docs.
+STATUS.md
+
+# Private working docs.
+docs/plans/
 
 # Research data — Lichess dumps, fitted models, engine caches, gate outputs.
 # 315MB and fully regenerable. Anchored to the repo root so it cannot swallow
@@ -27,9 +30,7 @@ __pycache__/
 # macOS
 .DS_Store
 
-# Frontend build artifacts. Unanchored so they match at any depth: an
-# exact-path rule stops matching the moment a directory is renamed, which is
-# how node_modules has been committed to this repo before.
+# Frontend build artifacts.
 node_modules/
 dist/
 *.tsbuildinfo
