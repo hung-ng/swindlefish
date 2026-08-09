@@ -27,8 +27,8 @@ export function GamePanel({
     return (
       <div className="game-panel">
         <p className="figure-line">
-          Full game figures appear once every one of your moves has been graded.
-          {progress ? ` ${progress.done} of ${progress.total} analysed.` : ""}
+          Full game figures appear when analysis finishes.
+          {progress ? ` ${progress.done} of ${progress.total} positions ready.` : ""}
         </p>
       </div>
     );

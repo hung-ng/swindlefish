@@ -10,12 +10,20 @@ import type { Playback } from "../useReviewPlayback";
 export function NotableNavigator({ playback }: { playback: Playback }) {
   return (
     // Both buttons previously read "Biggest swings", so the group announced the
-    // same name twice and the two were distinguishable only by arrow position.
+      // same name twice and the two were distinguishable only by arrow position.
     <div className="notable-navigator" role="group" aria-label="Biggest swings">
-      <button type="button" onClick={playback.toPreviousNotable}>
+      <button
+        type="button"
+        disabled={!playback.canGoPreviousNotable}
+        onClick={playback.toPreviousNotable}
+      >
         <span aria-hidden="true">◀ </span>Previous swing
       </button>
-      <button type="button" onClick={playback.toNextNotable}>
+      <button
+        type="button"
+        disabled={!playback.canGoNextNotable}
+        onClick={playback.toNextNotable}
+      >
         Next swing<span aria-hidden="true"> ▶</span>
       </button>
     </div>

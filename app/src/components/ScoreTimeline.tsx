@@ -11,10 +11,12 @@ export function ScoreTimeline({
   frames,
   selectedPly,
   onSelect,
+  locked = false,
 }: {
   frames: MoveFrame[];
   selectedPly: number | null;
   onSelect: (ply: number) => void;
+  locked?: boolean;
 }) {
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   const graded = frames.filter((frame) => frame.scoreAfter !== null);
@@ -56,7 +58,12 @@ export function ScoreTimeline({
   };
 
   return (
-    <div className="score-timeline" role="group" aria-label="Practical score timeline">
+    <div
+      className={locked ? "score-timeline is-locked" : "score-timeline"}
+      role="group"
+      aria-label="Practical score timeline"
+      aria-disabled={locked || undefined}
+    >
       {frames.map((frame, index) => (
         <button
           key={frame.ply}
@@ -67,7 +74,8 @@ export function ScoreTimeline({
           type="button"
           className={frame.ply === selectedPly ? "spark is-selected" : "spark"}
           style={{ height: `${(frame.scoreAfter ?? 0) * 100}%` }}
-          tabIndex={frame.ply === activePly ? 0 : -1}
+          tabIndex={!locked && frame.ply === activePly ? 0 : -1}
+          disabled={locked}
           aria-current={frame.ply === selectedPly ? "true" : undefined}
           aria-label={`Move ${frame.ply}, ${frame.san}, practical score ${
             frame.scoreAfter === null ? "unknown" : Math.round(frame.scoreAfter * 100)

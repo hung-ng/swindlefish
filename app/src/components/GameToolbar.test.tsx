@@ -10,7 +10,7 @@ function renderToolbar(overrides = {}) {
       black="bob"
       timeControl="600"
       progress={null}
-      isComplete
+      isAnalyzing={false}
       soundOn
       onToggleSound={() => {}}
       onFlip={() => {}}
@@ -59,10 +59,11 @@ describe("GameToolbar", () => {
 
   it("shows analysis progress as a rule, and drops it once complete", () => {
     const { container, rerender } = renderToolbar({
-      isComplete: false,
+      isAnalyzing: true,
       progress: { done: 21, total: 84 },
     });
 
+    expect(screen.getByText("Analyzing 21 / 84 positions")).toBeInTheDocument();
     const rule = container.querySelector(".toolbar-progress-rule");
     expect(rule).not.toBeNull();
     expect((rule as HTMLElement).style.transform).toBe("scaleX(0.25)");
@@ -75,7 +76,7 @@ describe("GameToolbar", () => {
         black="bob"
         timeControl="600"
         progress={{ done: 84, total: 84 }}
-        isComplete
+        isAnalyzing={false}
         soundOn
         onToggleSound={() => {}}
         onFlip={() => {}}
@@ -83,6 +84,10 @@ describe("GameToolbar", () => {
         onHome={() => {}}
       />,
     );
+    expect(screen.getByText("Analysis complete")).toBeInTheDocument();
+    expect(
+      screen.getByText("Analysis complete. Move review is ready."),
+    ).toHaveClass("visually-hidden");
     expect(container.querySelector(".toolbar-progress-rule")).toBeNull();
   });
 });

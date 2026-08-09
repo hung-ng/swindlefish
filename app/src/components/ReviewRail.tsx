@@ -44,6 +44,7 @@ export function ReviewRail({
   const [tab, setTab] = useState<Tab>("moves");
   const baseId = useId();
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
+  const totalPositions = progress?.total ?? frames.length;
 
   /** Roving arrow-key movement between tabs, as the tab role requires. */
   const onTabKeyDown = (event: KeyboardEvent, index: number) => {
@@ -87,25 +88,36 @@ export function ReviewRail({
       >
         {tab === "moves" ? (
           <>
-            <MoveInsight
-              frame={selected}
-              moverName={
-                selected === null
-                  ? null
-                  : selected.moverIsWhite
-                    ? whiteName
-                    : blackName
-              }
-            />
+            {playback.locked ? (
+              <div className="analysis-lock-note">
+                <strong>Analyzing game</strong>
+                <span>
+                  Move review unlocks when all {totalPositions} positions are ready.
+                </span>
+              </div>
+            ) : (
+              <MoveInsight
+                frame={selected}
+                moverName={
+                  selected === null
+                    ? null
+                    : selected.moverIsWhite
+                      ? whiteName
+                      : blackName
+                }
+              />
+            )}
             <MoveTable
               frames={frames}
               selectedPly={playback.selectedPly}
               onSelect={playback.select}
+              locked={playback.locked}
             />
             <ScoreTimeline
               frames={frames}
               selectedPly={playback.selectedPly}
               onSelect={playback.select}
+              locked={playback.locked}
             />
             <NotableNavigator playback={playback} />
           </>
@@ -114,7 +126,7 @@ export function ReviewRail({
           <GamePanel
             report={report}
             game={game}
-            isComplete={isComplete}
+            isComplete={isComplete && !playback.locked}
             progress={progress}
           />
         ) : null}

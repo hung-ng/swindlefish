@@ -16,6 +16,7 @@ interface MoveTableProps {
   frames: MoveFrame[];
   selectedPly: number | null;
   onSelect: (ply: number) => void;
+  locked?: boolean;
 }
 
 /** One move's cell: SAN plus whatever is honestly known about it. */
@@ -23,10 +24,12 @@ function MoveCell({
   frame,
   isSelected,
   onSelect,
+  locked,
 }: {
   frame: MoveFrame | undefined;
   isSelected: boolean;
   onSelect: (ply: number) => void;
+  locked: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
 
@@ -62,6 +65,7 @@ function MoveCell({
         type="button"
         className={className}
         aria-current={isSelected ? "true" : undefined}
+        disabled={locked}
         onClick={() => onSelect(frame.ply)}
       >
         <span className="move-san">{frame.san}</span>
@@ -101,7 +105,12 @@ function MoveCell({
  * (018 §5.1). Rows never reorder as grades arrive — that is what keeps the
  * workspace from resizing during analysis.
  */
-export function MoveTable({ frames, selectedPly, onSelect }: MoveTableProps) {
+export function MoveTable({
+  frames,
+  selectedPly,
+  onSelect,
+  locked = false,
+}: MoveTableProps) {
   const rows: Array<{ number: number; white?: MoveFrame; black?: MoveFrame }> = [];
   for (const frame of frames) {
     const moveNumber = Math.ceil(frame.ply / 2);
@@ -115,8 +124,8 @@ export function MoveTable({ frames, selectedPly, onSelect }: MoveTableProps) {
   }
 
   return (
-    <div className="move-table-scroll">
-      <table className="move-table">
+    <div className="move-table-scroll" aria-disabled={locked || undefined}>
+      <table className={locked ? "move-table is-locked" : "move-table"}>
         <caption className="visually-hidden">Game score with practical grades</caption>
         <tbody>
           {rows.map((row) => (
@@ -128,11 +137,13 @@ export function MoveTable({ frames, selectedPly, onSelect }: MoveTableProps) {
                 frame={row.white}
                 isSelected={row.white?.ply === selectedPly}
                 onSelect={onSelect}
+                locked={locked}
               />
               <MoveCell
                 frame={row.black}
                 isSelected={row.black?.ply === selectedPly}
                 onSelect={onSelect}
+                locked={locked}
               />
             </tr>
           ))}

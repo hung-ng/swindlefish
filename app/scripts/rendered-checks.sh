@@ -85,11 +85,19 @@ check_viewport() {
             return r.width > 0 && r.height > 0 && r.bottom <= ${height} + 1;
           };
           const table = q('.move-table-scroll');
+          const transport = q('.transport');
+          const strips = [...d.querySelectorAll('.player-strip')];
+          const lowerStrip = strips[strips.length - 1];
+          const transportGap = transport && lowerStrip
+            ? transport.getBoundingClientRect().top - lowerStrip.getBoundingClientRect().bottom
+            : null;
           resolve(JSON.stringify({
             viewport: [w.innerWidth, w.innerHeight],
             pageDoesNotScroll: root.scrollHeight <= root.clientHeight + 1,
+            pageDoesNotScrollHorizontally: root.scrollWidth <= root.clientWidth + 1,
             boardVisible: visible(q('.board-pane')),
-            transportVisible: visible(q('.transport')),
+            transportVisible: visible(transport),
+            transportAttachedToBoard: transportGap !== null && transportGap <= 140,
             bothStrips: d.querySelectorAll('.player-strip').length === 2,
             evaluationVisible: visible(q('.evaluation-rail')),
             moveTableScrollsInternally:
@@ -106,6 +114,7 @@ check_viewport 1280 720
 check_viewport 1440 900
 # The responsive fallback: board and transport stay together, targets stay usable.
 check_viewport 820 1180
+check_viewport 390 844
 
 cmux browser "$SURFACE" eval "document.getElementById('rc-frame')?.remove(); 'cleaned'" >/dev/null
 echo "--- done ---"

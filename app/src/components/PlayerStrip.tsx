@@ -1,7 +1,7 @@
-import { useCallback } from "react";
 import { formatClock } from "../review/divergence";
 import type { PickerOutcome } from "../review/gameMeta";
 import { materialFrom, type PieceKind } from "../review/material";
+import { CapturedPieceGlyph } from "./CapturedPieceGlyph";
 
 const PIECE_NAMES: Record<PieceKind, string> = {
   q: "queen",
@@ -12,39 +12,6 @@ const PIECE_NAMES: Record<PieceKind, string> = {
 };
 
 const ORDER: PieceKind[] = ["q", "r", "b", "n", "p"];
-
-function CapturedPieceIcon({
-  kind,
-  color,
-}: {
-  kind: PieceKind;
-  color: "white" | "black";
-}) {
-  const attach = useCallback(
-    (container: HTMLSpanElement | null) => {
-      if (container === null) return;
-      const piece = document.createElement("piece");
-      piece.className = `${PIECE_NAMES[kind]} ${color}`;
-      container.replaceChildren(piece);
-    },
-    [color, kind],
-  );
-
-  // Chessground's artwork is keyed to its custom <piece> element. Insert that
-  // element outside React's tree so React does not warn about an unknown HTML
-  // tag while the icon still uses the exact same embedded SVG as the board.
-  //
-  // The set is carried on the wrapper as well as the piece: the outline that
-  // lifts these off the canvas is light for the dark set and dark for the light
-  // one, and only the wrapper is reachable from the stylesheet.
-  return (
-    <span
-      ref={attach}
-      className={`captured-icon cg-wrap is-${color}`}
-      aria-hidden="true"
-    />
-  );
-}
 
 /** "2 pawns, 1 knight" — the icons are decorative, so the label carries them. */
 function describeCaptured(
@@ -96,11 +63,14 @@ export function PlayerStrip({
   const captured = isWhite ? material.capturedByWhite : material.capturedByBlack;
   const advantage = isWhite ? material.advantage : -material.advantage;
   const capturedColor = isWhite ? "black" : "white";
+  const hasMaterial = ORDER.some((kind) => captured[kind] > 0);
 
   return (
-    <div className="player-strip">
-      <span className="player-name">{name}</span>
-      <span className="player-rating">{rating === null ? "Unknown" : rating}</span>
+    <div className={`player-strip${hasMaterial ? " has-material" : ""}`}>
+      <span className="player-identity">
+        <span className="player-name">{name}</span>
+        <span className="player-rating">{rating === null ? "Unknown" : rating}</span>
+      </span>
       {resultChip ? (
         <span className={`player-result is-${resultChip.kind}`}>
           {resultChip.label}
@@ -112,11 +82,20 @@ export function PlayerStrip({
       <span
         className="player-material"
         aria-label={`${name}. ${describeCaptured(captured, advantage)}`}
+        hidden={!hasMaterial}
       >
         {ORDER.filter((kind) => captured[kind] > 0).map((kind) => (
-          <span key={kind} className="captured">
-            <CapturedPieceIcon kind={kind} color={capturedColor} />
-            {captured[kind] > 1 ? <span className="num">{captured[kind]}</span> : null}
+          <span
+            key={kind}
+            className={`captured captured-group is-${PIECE_NAMES[kind]}`}
+          >
+            {Array.from({ length: captured[kind] }, (_, index) => (
+              <CapturedPieceGlyph
+                key={`${kind}-${index}`}
+                kind={kind}
+                color={capturedColor}
+              />
+            ))}
           </span>
         ))}
         {advantage > 0 ? <span className="advantage num">+{advantage}</span> : null}

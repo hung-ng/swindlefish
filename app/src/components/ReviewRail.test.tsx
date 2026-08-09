@@ -17,6 +17,9 @@ const PLAYBACK = {
   togglePlay: () => {},
   canGoBack: true,
   canGoForward: true,
+  canGoNextNotable: false,
+  canGoPreviousNotable: false,
+  locked: false,
 };
 
 const FRAME: MoveFrame = {
@@ -68,6 +71,8 @@ describe("ReviewRail", () => {
     // same name twice and were separable only by the arrow glyph.
     expect(screen.getByRole("button", { name: /previous swing/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /next swing/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /previous swing/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /next swing/i })).toBeDisabled();
   });
 
   it("defaults to the Moves tab", () => {
@@ -128,5 +133,29 @@ describe("ReviewRail", () => {
     await userEvent.click(screen.getByRole("tab", { name: /summary/i }));
     expect(screen.queryByText(/Clock Tax/)).not.toBeInTheDocument();
     expect(screen.getByText(/3 of 10/)).toBeInTheDocument();
+  });
+
+  it("explains why move controls are locked during analysis", () => {
+    render(
+      <ReviewRail
+        frames={[FRAME]}
+        playback={{ ...PLAYBACK, locked: true }}
+        report={null}
+        game={null}
+        whiteName="respects_55"
+        blackName="amiratou210913"
+        isComplete={false}
+        progress={{ done: 3, total: 10 }}
+      />,
+    );
+
+    expect(
+      screen.getByText(/move review unlocks when all 10 positions are ready/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /Qh5/ }).every((button) =>
+        button.hasAttribute("disabled"),
+      ),
+    ).toBe(true);
   });
 });

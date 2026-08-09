@@ -6,13 +6,34 @@ interface GameToolbarProps {
   black: string;
   timeControl: string | null;
   progress: { done: number; total: number } | null;
-  isComplete: boolean;
+  isAnalyzing: boolean;
   soundOn: boolean;
   onToggleSound: () => void;
   onFlip: () => void;
   onBack: () => void;
   onHome: () => void;
   homeHref?: string;
+}
+
+function FlipIcon() {
+  return (
+    <svg
+      className="toolbar-flip-icon"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M7 7h10l-2.8-2.8M17 17H7l2.8 2.8" />
+      <path d="M17 7l2.3 2.3M7 17l-2.3-2.3" />
+    </svg>
+  );
 }
 
 /* Drawn on the same 24x24 box as the transport glyphs, and aria-hidden for the
@@ -70,7 +91,7 @@ export function GameToolbar({
   black,
   timeControl,
   progress,
-  isComplete,
+  isAnalyzing,
   soundOn,
   onToggleSound,
   onFlip,
@@ -81,9 +102,21 @@ export function GameToolbar({
   // A hairline along the toolbar's own bottom border, so the longest wait in the
   // product has a sense of pace without the row changing height (018 §4.1).
   const fraction =
-    isComplete || progress === null || progress.total === 0
+    !isAnalyzing || progress === null || progress.total === 0
       ? null
       : progress.done / progress.total;
+  const visualStatus =
+    isAnalyzing && progress
+      ? `Analyzing ${progress.done} / ${progress.total} positions`
+      : isAnalyzing
+        ? "Analyzing positions…"
+        : "Analysis complete";
+  const compactStatus =
+    isAnalyzing && progress
+      ? `Analyzing ${progress.done}/${progress.total}`
+      : isAnalyzing
+        ? "Analyzing…"
+        : "Complete";
 
   return (
     <header className="game-toolbar">
@@ -96,24 +129,33 @@ export function GameToolbar({
       >
         Swindlefish
       </ViewLink>
-      <button type="button" className="toolbar-action" onClick={onBack}>
-        Choose another game
+      <button
+        type="button"
+        className="toolbar-action is-back"
+        aria-label="Choose another game"
+        onClick={onBack}
+      >
+        <span className="toolbar-action-long">Choose another game</span>
+        <span className="toolbar-action-short" aria-hidden="true">
+          Games
+        </span>
       </button>
       <span className="toolbar-matchup">
         {white} vs {black}
         {timeControl ? ` · ${formatTimeControl(timeControl)}` : ""}
       </span>
-      {/*
-        A throttled live region rather than one announcement per completed
-        search, which would flood assistive technology over a four-minute
-        analysis (018 §8, §10).
-      */}
-      <span className="toolbar-progress num" role="status" aria-live="polite">
-        {isComplete
-          ? "Analysis complete"
-          : progress
-            ? `${progress.done} of ${progress.total}`
-            : ""}
+      <span className="toolbar-progress num" aria-label={visualStatus}>
+        <span className="toolbar-progress-long">{visualStatus}</span>
+        <span className="toolbar-progress-short" aria-hidden="true">
+          {compactStatus}
+        </span>
+      </span>
+      {/* The spoken state changes only when the lock changes. The visible count
+          may update after every search without flooding a screen reader. */}
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {isAnalyzing
+          ? "Analysis in progress. Move review is locked."
+          : "Analysis complete. Move review is ready."}
       </span>
       <button
         type="button"
@@ -125,8 +167,15 @@ export function GameToolbar({
       >
         <SoundIcon on={soundOn} />
       </button>
-      <button type="button" className="toolbar-action" onClick={onFlip}>
-        Flip board
+      <button
+        type="button"
+        className="toolbar-action is-flip"
+        aria-label="Flip board"
+        title="Flip board"
+        onClick={onFlip}
+      >
+        <FlipIcon />
+        <span className="toolbar-action-label">Flip board</span>
       </button>
 
       {fraction === null ? null : (

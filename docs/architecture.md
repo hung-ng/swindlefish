@@ -505,7 +505,11 @@ Module boundaries:
   fetch succeeds, so a typo or source error cannot strand the picker. Selection and
   playback are deliberately *not* here: `useReviewPlayback.ts` owns selected ply,
   navigation bounds, autoplay and keyboard shortcuts, so the asynchronous engine
-  lifecycle and the synchronous view state cannot entangle.
+  lifecycle and the synchronous view state cannot entangle. `ReviewWorkspace` passes
+  the engine-run state into that hook as a lock: while `progress` is non-null every
+  move-changing entry point is inert and playback stays at the initial position.
+  This gate deliberately does not use `isReviewComplete`, whose narrower contract is
+  only that every reviewed-player move has an honest grade.
 - **`src/App.tsx` and the entry components** — `App` owns only the presentation state
   between `LandingPage`, `GamePicker`, and `ReviewWorkspace`. First visits open the
   explanatory landing page; a restored/shared account opens the picker. `view=home`
@@ -526,7 +530,12 @@ Module boundaries:
   component retired with the stacked report. `ScoreTimeline` keeps one button per
   labelled point for pointer and assistive-technology access, but uses roving
   `tabIndex` plus Left/Right/Home/End movement so even a 200-ply game contributes
-  one Tab stop rather than 200.
+  one Tab stop rather than 200. During the engine lock the score and trajectory stay
+  visible but their controls leave the tab order; an adjacent note explains when
+  review will unlock. `CapturedPieceGlyph` is a separate, monochrome vector set for
+  the player-strip material ledger: it renders one tightly overlapped glyph per
+  missing piece on a separate line beneath the player's identity, while
+  `material.ts` remains the source of counts and advantage.
 
 **The app never claims the viewer played the game.** Mover labels come from the
 parsed player name and the delta is a neutral `Score change`, because reviewing

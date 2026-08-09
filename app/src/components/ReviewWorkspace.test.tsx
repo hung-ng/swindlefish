@@ -35,8 +35,8 @@ function renderWorkspace(overrides = {}) {
       reviewed={null}
       report={null}
       orientation="white"
-      isComplete={false}
-      progress={{ done: 0, total: 3 }}
+      isComplete
+      progress={null}
       site="lichess"
       onBack={() => {}}
       {...overrides}
@@ -65,6 +65,26 @@ describe("ReviewWorkspace", () => {
     // Plan 018 §7: all SAN rows exist as soon as the PGN parses.
     renderWorkspace();
     expect(screen.getByRole("button", { name: /Nf3/ })).toBeInTheDocument();
+  });
+
+  it("keeps the score readable but locks move review while analysis runs", async () => {
+    renderWorkspace({
+      isComplete: false,
+      progress: { done: 1, total: 3 },
+    });
+
+    expect(screen.getByText("Analyzing 1 / 3 positions")).toBeInTheDocument();
+    expect(
+      screen.getByText(/move review unlocks when all 3 positions are ready/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^e4/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Next move/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /flip board/i })).toBeEnabled();
+
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button", { name: /^e4/ })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("shows the same state whether selected by row or by transport", async () => {

@@ -56,7 +56,11 @@ export function ReviewWorkspace({
     [game, playerIsWhite, reviewed],
   );
 
-  const playback = useReviewPlayback(frames);
+  // Progress remains non-null for the complete engine run. That is the honest
+  // gate for move review; `isComplete` has the narrower reporting meaning that
+  // every reviewed-player move is graded and can become true earlier.
+  const reviewLocked = progress !== null;
+  const playback = useReviewPlayback(frames, { locked: reviewLocked });
   const [soundOn, toggleSound] = useSoundPreference();
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
 
@@ -135,7 +139,7 @@ export function ReviewWorkspace({
         black={game.black}
         timeControl={game.timeControl}
         progress={progress}
-        isComplete={isComplete}
+        isAnalyzing={reviewLocked}
         soundOn={soundOn}
         onToggleSound={toggleSound}
         onFlip={() => setFlipped((value) => !value)}

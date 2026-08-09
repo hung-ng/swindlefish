@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PlayerStrip } from "./PlayerStrip";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -87,25 +87,24 @@ describe("PlayerStrip", () => {
     expect(container.querySelector(".captured-icon.is-black")).not.toBeNull();
   });
 
-  it("uses the board piece artwork for captured material", () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const missingBlackKnight =
-      "r1bqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  it("renders every captured piece as an individual vector glyph", () => {
+    const missingBlackMaterial =
+      "rn1qk1nr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     const { container } = render(
       <PlayerStrip
         name="Alice"
         rating={1832}
         clock={91}
         isWhite
-        fen={missingBlackKnight}
+        fen={missingBlackMaterial}
       />,
     );
-    expect(container.querySelector(".captured-icon piece.knight.black")).not.toBeNull();
-    expect(consoleError).not.toHaveBeenCalledWith(
-      expect.stringContaining("unrecognized in this browser"),
-      expect.anything(),
-      expect.anything(),
-    );
-    consoleError.mockRestore();
+
+    expect(container.querySelectorAll(".captured-group.is-bishop svg")).toHaveLength(2);
+    expect(container.querySelectorAll(".captured-group.is-pawn svg")).toHaveLength(3);
+    expect(container.querySelectorAll(".captured-glyph")).toHaveLength(5);
+    expect(container.querySelector(".captured .num")).toBeNull();
+    expect(container.querySelector(".player-strip.has-material")).not.toBeNull();
+    expect(screen.getByText("+9")).toBeInTheDocument();
   });
 });

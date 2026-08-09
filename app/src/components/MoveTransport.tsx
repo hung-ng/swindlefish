@@ -120,7 +120,12 @@ export function MoveTransport({ playback }: { playback: Playback }) {
   ];
 
   return (
-    <div className="transport" role="group" aria-label="Move navigation">
+    <div
+      className="transport"
+      role="group"
+      aria-label="Move navigation"
+      aria-disabled={playback.locked || undefined}
+    >
       {controls.map((control) => (
         <button
           key={control.label}

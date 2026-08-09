@@ -101,4 +101,19 @@ describe("ScoreTimeline keyboard navigation", () => {
     expect(points[0]).toHaveAttribute("aria-current", "true");
     expect(bubbled).not.toHaveBeenCalled();
   });
+
+  it("keeps the trajectory visible but removes every tab stop while locked", () => {
+    render(
+      <ScoreTimeline
+        frames={FRAMES}
+        selectedPly={null}
+        onSelect={() => {}}
+        locked
+      />,
+    );
+
+    const points = screen.getAllByRole("button");
+    expect(points.every((point) => point.hasAttribute("disabled"))).toBe(true);
+    expect(points.every((point) => point.tabIndex === -1)).toBe(true);
+  });
 });

@@ -9,7 +9,7 @@
   --rail-width: 1.25rem;
   /* One player strip. Fixed rather than content-sized because the board's side is
      computed from the height the two strips leave behind (022 §2.2). */
-  --strip-height: 2.25rem;
+  --strip-height: 3rem;
 }
 
 /* --- Landing and game picker --- */
@@ -1128,11 +1128,30 @@
 /* --- Review workspace (plan 018 / 020) --- */
 
 .player-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "identity result clock";
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-2);
   min-height: var(--strip-height);
   padding: 0 var(--space-1);
+}
+
+.player-strip.has-material {
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "identity result clock"
+    "material material clock";
+  align-content: center;
+  row-gap: 0.05rem;
+}
+
+.player-identity {
+  grid-area: identity;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .player-name {
@@ -1143,6 +1162,7 @@
 }
 
 .player-rating {
+  flex: 0 0 auto;
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -1153,6 +1173,7 @@
  * the interface states the result looked the same either way.
  */
 .player-result {
+  grid-area: result;
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1180,9 +1201,9 @@
 }
 
 .player-clock {
+  grid-area: clock;
   /* Pushed to the board's right edge, not the window's — the strip is bounded
      to the board column, which is what stops the ~1000px gap (022 §1.5). */
-  margin-left: auto;
   font-size: 1.0625rem;
   padding: 0.1rem var(--space-2);
   border-radius: var(--radius);
@@ -1191,9 +1212,10 @@
 }
 
 .player-material {
+  grid-area: material;
   display: flex;
   align-items: center;
-  gap: 0.15rem;
+  gap: 0.22rem;
   color: var(--muted);
   font-size: 0.9375rem;
   line-height: 1;
@@ -1204,62 +1226,53 @@
 .captured {
   display: inline-flex;
   align-items: center;
-  gap: 0.05rem;
+  gap: 0;
   height: 1.35rem;
   flex: 0 0 auto;
 }
 
-.captured-icon.cg-wrap {
-  position: relative;
-  display: inline-block;
-  /* Cburnett is drawn for a ~64px square; below about 1.3rem the knight and
-     bishop stop being separable. The strip has the room — `--strip-height` is
-     2.25rem. */
-  width: 1.35rem;
-  height: 1.35rem;
+.captured-glyph {
+  width: 1.42rem;
+  height: 1.42rem;
   flex: 0 0 auto;
+  overflow: visible;
 }
 
-/*
- * Same-piece runs overlap like a held hand rather than sitting in a row: eight
- * captured pawns are a third of the width this way, and the shape of the run
- * reads faster than counting discrete icons.
- */
-.captured-icon.cg-wrap + .captured-icon.cg-wrap {
-  margin-left: -0.55rem;
+.captured-glyph + .captured-glyph {
+  margin-left: -0.58rem;
 }
 
-.captured-icon.cg-wrap piece {
-  position: static;
-  display: block;
-  width: 100%;
-  height: 100%;
-  background-size: contain;
-  background-position: center;
-  background-repeat: no-repeat;
-  /*
-   * The dark set is a near-black silhouette on a very dark olive canvas — about
-   * 1.4:1, effectively invisible. Stacked drop-shadows trace the piece's own
-   * alpha rather than its bounding box, so this reads as an outline on the
-   * artwork itself. The light set gets the inverse so it does not bloat.
-   */
-  filter:
-    drop-shadow(0 0 0.5px var(--capture-edge))
-    drop-shadow(0 0 0.5px var(--capture-edge))
-    drop-shadow(0 0 1px var(--capture-edge));
+.captured-glyph-body,
+.captured-glyph-crown {
+  fill: var(--capture-fill);
+  stroke: var(--capture-stroke);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.captured-icon.is-black {
-  --capture-edge: rgb(233 230 220 / 85%);
+.captured-glyph-detail {
+  fill: none;
+  stroke: var(--capture-detail);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.captured-icon.is-white {
-  --capture-edge: rgb(0 0 0 / 55%);
+.captured-glyph-eye {
+  fill: var(--capture-detail);
 }
 
-.captured .num {
-  font-size: 0.6875rem;
-  line-height: 1;
+.captured-glyph.is-black {
+  --capture-fill: #202936;
+  --capture-stroke: var(--muted);
+  --capture-detail: var(--muted);
+}
+
+.captured-glyph.is-white {
+  --capture-fill: var(--ink);
+  --capture-stroke: var(--line-strong);
+  --capture-detail: #465367;
 }
 
 /* The most informative token in the strip; the icons around it stay muted, so
@@ -1458,6 +1471,15 @@
   background: var(--selected-edge);
 }
 
+.score-timeline .spark:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.score-timeline.is-locked .spark {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .notable-navigator {
   display: flex;
   gap: var(--space-2);
@@ -1477,9 +1499,14 @@
   font-size: 0.8125rem;
 }
 
-.notable-navigator button:hover {
+.notable-navigator button:hover:not(:disabled) {
   color: var(--ink);
   border-color: var(--ink);
+}
+
+.notable-navigator button:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
 
 /*
@@ -1548,6 +1575,12 @@
   justify-content: center;
   min-width: 36px;
   padding: 0;
+}
+
+.toolbar-action-short,
+.toolbar-progress-short,
+.toolbar-flip-icon {
+  display: none;
 }
 
 .toolbar-action.is-icon[aria-pressed="false"] {
@@ -1629,8 +1662,48 @@
 /* The product name and matchup are the first things to go when the toolbar runs
    out of room; the controls and progress must always stay reachable. */
 @media (max-width: 799px) {
-  .toolbar-product {
+  .game-toolbar {
+    gap: var(--space-2);
+    padding-inline: 0;
+  }
+
+  .toolbar-product,
+  .toolbar-matchup {
     display: none;
+  }
+
+  .toolbar-action.is-back {
+    flex: 0 0 auto;
+    padding-inline: var(--space-3);
+  }
+
+  .toolbar-action-long,
+  .toolbar-progress-long,
+  .toolbar-action.is-flip .toolbar-action-label {
+    display: none;
+  }
+
+  .toolbar-action-short,
+  .toolbar-progress-short,
+  .toolbar-flip-icon {
+    display: block;
+  }
+
+  .toolbar-progress {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+  }
+
+  .toolbar-action.is-flip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    width: 36px;
+    padding: 0;
   }
 }
 
@@ -1809,6 +1882,17 @@
   }
 }
 
+/* A portrait tablet has enough width for two columns, but its board is
+   width-bound. Content-sizing this stack keeps transport attached to the board
+   instead of dropping it to the bottom of a tall viewport. */
+@media (min-width: 800px) and (orientation: portrait) {
+  .board-stack {
+    flex: 0 0 auto;
+    container-type: inline-size;
+    --board-side: calc(100cqw - var(--gutter));
+  }
+}
+
 /*
  * The move table scrolls vertically and never horizontally. `overflow-y: auto`
  * alone does not say that: with the other axis left `visible` CSS promotes it to
@@ -1920,6 +2004,11 @@
   opacity: 0.7;
 }
 
+.move-table.is-locked .move-cell-button {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
 .move-cell-button.is-selected {
   background: var(--selected);
   outline: 2px solid var(--selected-edge);
@@ -1937,6 +2026,26 @@
   padding: var(--space-3) var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
   min-height: 4.5rem;
+}
+
+.analysis-lock-note {
+  display: grid;
+  align-content: center;
+  gap: 0.15rem;
+  min-height: 4.5rem;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.analysis-lock-note strong {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.analysis-lock-note span {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .insight-line {

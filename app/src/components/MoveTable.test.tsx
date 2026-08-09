@@ -173,6 +173,23 @@ describe("MoveTable", () => {
     expect(onSelect).toHaveBeenCalledWith(2);
   });
 
+  it("leaves notation readable but disables selection while review is locked", () => {
+    const onSelect = vi.fn();
+    render(
+      <MoveTable
+        frames={[frame(1), frame(2)]}
+        selectedPly={null}
+        onSelect={onSelect}
+        locked
+      />,
+    );
+
+    expect(screen.getByText("e4")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /e4/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /e5/ })).toBeDisabled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("distinguishes reviewed-player rows from the opponent's", () => {
     // Plan 018 §5.1: the score must still read as one player's review rather than
     // a symmetric report card.

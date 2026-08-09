@@ -19,6 +19,14 @@ export interface Playback {
   togglePlay: () => void;
   canGoBack: boolean;
   canGoForward: boolean;
+  canGoNextNotable: boolean;
+  canGoPreviousNotable: boolean;
+  /** True while the engine is still producing the final review. */
+  locked: boolean;
+}
+
+interface PlaybackOptions {
+  locked?: boolean;
 }
 
 /** Whether a keyboard event came from somewhere the user is typing. */
@@ -39,7 +47,10 @@ function isEditable(target: EventTarget | null): boolean {
  * `selectedPly` of null is the initial position, before any move: a real state the
  * user can navigate to, distinct from "nothing selected yet".
  */
-export function useReviewPlayback(frames: MoveFrame[]): Playback {
+export function useReviewPlayback(
+  frames: MoveFrame[],
+  { locked = false }: PlaybackOptions = {},
+): Playback {
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -57,15 +68,23 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
     setIsPlaying(false);
   }, [gameKey]);
 
-  const select = useCallback((ply: number | null) => {
-    setSelectedPly(ply);
-  }, []);
+  const select = useCallback(
+    (ply: number | null) => {
+      if (locked) return;
+      setSelectedPly(ply);
+    },
+    [locked],
+  );
 
   /** Manual navigation stops autoplay — otherwise the board fights the user. */
-  const manual = useCallback((ply: number | null) => {
-    setIsPlaying(false);
-    setSelectedPly(ply);
-  }, []);
+  const manual = useCallback(
+    (ply: number | null) => {
+      if (locked) return;
+      setIsPlaying(false);
+      setSelectedPly(ply);
+    },
+    [locked],
+  );
 
   const indexOf = useCallback(
     (ply: number | null): number => frames.findIndex((frame) => frame.ply === ply),
@@ -90,22 +109,34 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
   const next = useCallback(() => manual(step(1)), [manual, step]);
 
   const toNextNotable = useCallback(() => {
+    if (locked) return;
     const target = nextNotable(frames, selectedPly);
     if (target !== null) manual(target);
-  }, [frames, manual, selectedPly]);
+  }, [frames, locked, manual, selectedPly]);
 
   const toPreviousNotable = useCallback(() => {
+    if (locked) return;
     const target = previousNotable(frames, selectedPly);
     if (target !== null) manual(target);
-  }, [frames, manual, selectedPly]);
+  }, [frames, locked, manual, selectedPly]);
 
   const togglePlay = useCallback(() => {
+    if (locked) return;
     setIsPlaying((playing) => !playing);
-  }, []);
+  }, [locked]);
+
+  // A lock is a state boundary, not only a visual treatment. Returning to the
+  // start ensures an in-flight review can never leave a provisional frame on the
+  // board if the same hook instance is reused for another engine run.
+  useEffect(() => {
+    if (!locked) return;
+    setSelectedPly(null);
+    setIsPlaying(false);
+  }, [locked]);
 
   // Autoplay. Advances without going through `manual`, which would stop it.
   useEffect(() => {
-    if (!isPlaying) return undefined;
+    if (!isPlaying || locked) return undefined;
     const timer = setInterval(() => {
       setSelectedPly((current) => {
         const index = current === null ? -1 : frames.findIndex((f) => f.ply === current);
@@ -118,7 +149,7 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
       });
     }, AUTOPLAY_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [frames, isPlaying]);
+  }, [frames, isPlaying, locked]);
 
   // A hidden page should not keep stepping a board nobody is watching.
   useEffect(() => {
@@ -130,6 +161,7 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
   }, []);
 
   useEffect(() => {
+    if (locked) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditable(event.target)) return;
       switch (event.key) {
@@ -159,7 +191,14 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [first, last, next, previous, togglePlay]);
+  }, [first, last, locked, next, previous, togglePlay]);
+
+  const canGoNextNotable =
+    !locked && nextNotable(frames, selectedPly) !== null;
+  const canGoPreviousNotable =
+    !locked &&
+    selectedPly !== null &&
+    previousNotable(frames, selectedPly) !== null;
 
   return {
     selectedPly,
@@ -172,7 +211,10 @@ export function useReviewPlayback(frames: MoveFrame[]): Playback {
     toPreviousNotable,
     isPlaying,
     togglePlay,
-    canGoBack: selectedPly !== null,
-    canGoForward: lastPly !== null && selectedPly !== lastPly,
+    canGoBack: !locked && selectedPly !== null,
+    canGoForward: !locked && lastPly !== null && selectedPly !== lastPly,
+    canGoNextNotable,
+    canGoPreviousNotable,
+    locked,
   };
 }

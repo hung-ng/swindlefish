@@ -59,6 +59,40 @@ describe("navigation bounds", () => {
     act(() => result.current.previous());
     expect(result.current.selectedPly).toBeNull();
   });
+
+  it("blocks every navigation entry point while review is locked", () => {
+    const { result } = renderHook(() =>
+      useReviewPlayback(FRAMES, { locked: true }),
+    );
+
+    act(() => {
+      result.current.select(2);
+      result.current.next();
+      result.current.last();
+      result.current.toNextNotable();
+      result.current.togglePlay();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+
+    expect(result.current.locked).toBe(true);
+    expect(result.current.selectedPly).toBeNull();
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.canGoBack).toBe(false);
+    expect(result.current.canGoForward).toBe(false);
+  });
+
+  it("returns to the initial position when an active review becomes locked", () => {
+    const { result, rerender } = renderHook(
+      ({ locked }) => useReviewPlayback(FRAMES, { locked }),
+      { initialProps: { locked: false } },
+    );
+    act(() => result.current.select(2));
+
+    rerender({ locked: true });
+
+    expect(result.current.selectedPly).toBeNull();
+    expect(result.current.isPlaying).toBe(false);
+  });
 });
 
 describe("autoplay", () => {
