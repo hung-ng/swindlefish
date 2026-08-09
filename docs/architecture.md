@@ -475,11 +475,21 @@ Module boundaries:
   orchestration, cancellation guard, progress, session restore, and browser-history
   reconciliation. A shared URL automatically fetches its account when no matching
   session exists; its one-based page determines the minimum fetch window, and the
-  named game opens once that list is available. Selection and playback are
-  deliberately *not* here: `useReviewPlayback.ts` owns selected ply, navigation
-  bounds, autoplay and keyboard shortcuts, so the asynchronous engine lifecycle and
-  the synchronous view state cannot entangle.
-- **`src/components/`** — the view, a fixed desktop workspace at 1280×720 and wider
+  named game opens once that list is available. Account replacement is atomic:
+  `loadAccount` keeps the active identity and game list until a non-empty replacement
+  fetch succeeds, so a typo or source error cannot strand the picker. Selection and
+  playback are deliberately *not* here: `useReviewPlayback.ts` owns selected ply,
+  navigation bounds, autoplay and keyboard shortcuts, so the asynchronous engine
+  lifecycle and the synchronous view state cannot entangle.
+- **`src/App.tsx` and the entry components** — `App` owns only the presentation state
+  between `LandingPage`, `GamePicker`, and `ReviewWorkspace`. First visits open the
+  explanatory landing page; a restored/shared account opens the picker. `view=home`
+  makes the landing page addressable without discarding cached games, and normal
+  history entries make browser Back restore the previous view. `AccountForm` keeps
+  draft identity separate from the active account and delegates the two supported
+  sources to the keyboard navigable `SitePicker`. `GamePicker` reveals that shared
+  form only under `Change player` once games exist.
+- **`src/components/`** — the review view, a fixed desktop workspace at 1280×720 and wider
   (`ReviewWorkspace` over `GameToolbar`, `PlayerStrip`, `EvaluationRail`,
   `BoardPane`, `MoveTransport`, and a tabbed `ReviewRail` of Moves / Summary).
   `PickerFooter` owns the game list's three-part pager and separates source

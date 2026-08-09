@@ -25,6 +25,8 @@ interface ReviewWorkspaceProps {
   progress: { done: number; total: number } | null;
   site: "lichess" | "chesscom";
   onBack: () => void;
+  onHome?: () => void;
+  homeHref?: string;
 }
 
 /**
@@ -43,6 +45,8 @@ export function ReviewWorkspace({
   isComplete,
   progress,
   onBack,
+  onHome = onBack,
+  homeHref,
 }: ReviewWorkspaceProps) {
   const [flipped, setFlipped] = useState(false);
   const playerIsWhite = orientation === "white";
@@ -122,7 +126,10 @@ export function ReviewWorkspace({
   );
 
   return (
-    <div className="review-workspace">
+    <main className="review-workspace">
+      <a className="skip-link" href="#review-board">
+        Skip to board
+      </a>
       <GameToolbar
         white={game.white}
         black={game.black}
@@ -133,9 +140,11 @@ export function ReviewWorkspace({
         onToggleSound={toggleSound}
         onFlip={() => setFlipped((value) => !value)}
         onBack={onBack}
+        onHome={onHome}
+        homeHref={homeHref}
       />
 
-      <div className="workspace-board">
+      <div id="review-board" className="workspace-board" tabIndex={-1}>
         {/*
           The rail sits beside the board and spans its full height, so it is a
           sibling of the stacked strips-and-board column rather than a sibling of
@@ -179,6 +188,6 @@ export function ReviewWorkspace({
         isComplete={isComplete}
         progress={progress}
       />
-    </div>
+    </main>
   );
 }

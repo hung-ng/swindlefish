@@ -21,18 +21,23 @@ beforeEach(() => {
 });
 
 describe("the entry screen", () => {
-  it("names the product and states the premise", () => {
+  it("opens on the Board & Clock landing page without a stored session", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: /swindlefish/i })).toBeInTheDocument();
     expect(
-      screen.getByText(/re-graded for the players and clocks that were actually there/i),
+      screen.getByRole("heading", {
+        name: "You were losing. They had 18 seconds.",
+      }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Swindlefish")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Find my games" })).toBeEnabled();
+    expect(screen.getByLabelText("Username")).toBeRequired();
   });
 
   it("does not explain the project's own engine constraints", async () => {
     // The chess.com search cost is the project's reasoning, not the user's task.
     render(<App />);
-    await userEvent.selectOptions(screen.getByLabelText("Site"), "chesscom");
+    await userEvent.click(screen.getByRole("button", { name: "Site" }));
+    await userEvent.click(screen.getByRole("option", { name: "chess.com" }));
     expect(screen.queryByText(/does not publish evaluations/i)).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ParsedGame } from "./lichess/pgn";
@@ -14,10 +14,29 @@ vi.mock("./engine/stockfish", () => ({
 }));
 vi.mock("./engine/idbCacheStore", () => ({ openCacheStore: () => Promise.resolve(null) }));
 vi.mock("./components/ReviewWorkspace", () => ({
-  ReviewWorkspace: ({ onBack }: { onBack: () => void }) => (
-    <button type="button" onClick={onBack}>
-      Choose another game
-    </button>
+  ReviewWorkspace: ({
+    onBack,
+    onHome,
+    homeHref,
+  }: {
+    onBack: () => void;
+    onHome: () => void;
+    homeHref: string;
+  }) => (
+    <>
+      <button type="button" onClick={onBack}>
+        Choose another game
+      </button>
+      <a
+        href={homeHref}
+        onClick={(event) => {
+          event.preventDefault();
+          onHome();
+        }}
+      >
+        Swindlefish home
+      </a>
+    </>
   ),
 }));
 
@@ -53,6 +72,62 @@ beforeEach(() => {
     max: 30,
   };
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+});
+
+it("moves between cached games and the landing page without refetching", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(screen.getByRole("heading", { name: "Pick a game" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /vs opponent-g0/ })).toBeVisible();
+
+  await user.click(screen.getByRole("link", { name: "How it works" }));
+  expect(
+    screen.getByRole("heading", {
+      name: "You were losing. They had 18 seconds.",
+    }),
+  ).toBeVisible();
+  expect(window.location.search).toContain("view=home");
+
+  await user.click(screen.getByRole("link", { name: "Back to my games" }));
+  expect(screen.getByRole("heading", { name: "Pick a game" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /vs opponent-g0/ })).toBeVisible();
+  expect(window.location.search).not.toContain("view=home");
+});
+
+it("restores the cached picker when browser history leaves the landing view", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("link", { name: "How it works" }));
+  expect(window.location.search).toContain("view=home");
+
+  act(() => {
+    window.history.replaceState(null, "", "/?site=chesscom&user=alice");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+
+  expect(screen.getByRole("heading", { name: "Pick a game" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /vs opponent-g0/ })).toBeVisible();
+});
+
+it("leaves an active review for home without carrying the game into its URL", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: /vs opponent-g0/ }));
+  const home = screen.getByRole("link", { name: "Swindlefish home" });
+  expect(home.getAttribute("href")).not.toContain("game=");
+
+  await user.click(home);
+  expect(
+    screen.getByRole("heading", {
+      name: "You were losing. They had 18 seconds.",
+    }),
+  ).toBeVisible();
+  expect(window.location.search).toContain("view=home");
+  expect(window.location.search).not.toContain("game=");
+  expect(screen.getByRole("link", { name: "Back to my games" })).toBeVisible();
 });
 
 it("returns from a review to the same cached picker page", async () => {

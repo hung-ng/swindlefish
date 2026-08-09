@@ -45,7 +45,7 @@ export async function fetchRecentGames(username: string, max = 10): Promise<Pars
     // That makes a site-side outage indistinguishable from a local network
     // failure, so this names both rather than blaming the user's connection.
     throw new Error(
-      "Could not reach Lichess. Their API may be down — check your connection, " +
+      "Could not reach Lichess. Their API may be down. Check your connection, " +
         "then try again in a few minutes.",
     );
   }
@@ -86,7 +86,7 @@ export async function fetchRecentGames(username: string, max = 10): Promise<Pars
       // remedy that covers both, without asserting a cause.
       throw new Error(
         `"${username}" exists on Lichess, but their games could not be exported right now. ` +
-          "Wait about a minute and retry — if it keeps failing, Lichess's export service " +
+          "Wait about a minute and retry. If it keeps failing, Lichess's export service " +
           "may be down, and chess.com will still work in the meantime.",
       );
     }
@@ -101,7 +101,7 @@ export async function fetchRecentGames(username: string, max = 10): Promise<Pars
     // "waiting one minute will be sufficient, but some limits may require
     // longer" — so that is what this says.
     throw new Error(
-      "Lichess is rate-limiting requests from your network. Wait about a minute and " +
+      "Lichess is limiting requests from your network. Wait about a minute and " +
         "retry; if it persists, chess.com will still work in the meantime.",
     );
   }

@@ -122,7 +122,9 @@ describe("fetchRecentGames error reporting", () => {
       "fetch",
       vi.fn(async () => ({ status: 429, ok: false }) as Response),
     );
-    await expect(fetchRecentGames("alice")).rejects.toThrow(/rate-limiting.*Wait about a minute/s);
+    await expect(fetchRecentGames("alice")).rejects.toThrow(
+      /limiting requests.*Wait about a minute/s,
+    );
   });
 
   it("still reports a genuinely unknown account as missing", async () => {

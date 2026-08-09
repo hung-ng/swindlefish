@@ -1,6 +1,6 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { EvaluationRail } from "./EvaluationRail";
+import { EvaluationRail, EvaluationReadings } from "./EvaluationRail";
 
 describe("EvaluationRail", () => {
   it("states which piece color belongs at the bottom while retaining both readings", () => {
@@ -17,5 +17,12 @@ describe("EvaluationRail", () => {
     expect(track).toHaveClass("is-black-bottom");
     expect(container.querySelector(".rail-practical")).toHaveStyle({ height: "30%" });
     expect(container.querySelector(".rail-engine-rule")).toHaveStyle({ bottom: "40%" });
+  });
+
+  it("uses words instead of dash placeholders while readings are unavailable", () => {
+    render(<EvaluationReadings practical={null} engine={null} bottomSide="white" />);
+
+    expect(screen.getAllByText("Not ready")).toHaveLength(2);
+    expect(screen.queryByText(/[—-]/)).toBeNull();
   });
 });

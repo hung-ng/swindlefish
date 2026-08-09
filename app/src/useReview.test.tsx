@@ -286,6 +286,58 @@ describe("backToPicker", () => {
 });
 
 describe("account invalidation", () => {
+  it("keeps the active account when a replacement fetch fails", async () => {
+    seedSession({ username: "alice", games: games(30) });
+    mockFetch.mockRejectedValue(new Error("Lichess is rate-limiting"));
+    const { result } = renderHook(() => useReview());
+
+    let loaded = true;
+    await act(async () => {
+      loaded = await result.current.loadAccount({
+        site: "lichess",
+        username: "bob",
+      });
+    });
+
+    expect(loaded).toBe(false);
+    expect(result.current.username).toBe("alice");
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.phase).toBe("picking");
+    expect(result.current.error).toMatch(/rate-limiting/);
+  });
+
+  it("keeps the active account when a replacement has no games", async () => {
+    seedSession({ username: "alice", games: games(30) });
+    mockFetch.mockResolvedValue([]);
+    const { result } = renderHook(() => useReview());
+
+    await act(async () => {
+      expect(
+        await result.current.loadAccount({ site: "lichess", username: "bob" }),
+      ).toBe(false);
+    });
+
+    expect(result.current.username).toBe("alice");
+    expect(result.current.games).toHaveLength(30);
+    expect(result.current.error).toMatch(/No games with clocks found for "bob"/);
+  });
+
+  it("replaces the active account only after a successful fetch", async () => {
+    seedSession({ username: "alice", games: games(30) });
+    mockFetch.mockResolvedValue([game("bob-1", "bob")]);
+    const { result } = renderHook(() => useReview());
+
+    await act(async () => {
+      expect(
+        await result.current.loadAccount({ site: "lichess", username: "bob" }),
+      ).toBe(true);
+    });
+
+    expect(result.current.username).toBe("bob");
+    expect(result.current.games.map((entry) => entry.id)).toEqual(["bob-1"]);
+    expect(window.location.search).toBe("?site=lichess&user=bob");
+  });
+
   it("drops a list fetched for a different account", () => {
     seedSession({ username: "alice", games: games(30) });
     const { result } = renderHook(() => useReview());

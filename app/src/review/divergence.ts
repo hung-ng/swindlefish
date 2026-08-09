@@ -66,8 +66,8 @@ export function divergenceReason(input: PracticalInput): string | null {
   if (clock / total >= DOMINANCE) {
     const stm = formatClock(input.stmClock);
     const opp = formatClock(input.oppClock);
-    if (input.stmClock < input.oppClock) return `Behind on time — ${stm} against ${opp}.`;
-    if (input.stmClock > input.oppClock) return `Ahead on time — ${stm} against ${opp}.`;
+    if (input.stmClock < input.oppClock) return `Behind on time: ${stm} against ${opp}.`;
+    if (input.stmClock > input.oppClock) return `Ahead on time: ${stm} against ${opp}.`;
     return null;
   }
 

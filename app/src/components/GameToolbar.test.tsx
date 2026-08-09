@@ -15,6 +15,7 @@ function renderToolbar(overrides = {}) {
       onToggleSound={() => {}}
       onFlip={() => {}}
       onBack={() => {}}
+      onHome={() => {}}
       {...overrides}
     />,
   );
@@ -37,6 +38,16 @@ describe("GameToolbar", () => {
 
     await userEvent.click(button);
     expect(onToggleSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the product name to return to the landing page", async () => {
+    const onHome = vi.fn();
+    renderToolbar({ onHome });
+
+    await userEvent.click(
+      screen.getByRole("link", { name: "Swindlefish home" }),
+    );
+    expect(onHome).toHaveBeenCalledTimes(1);
   });
 
   it("offers to turn sound back on when it is off", () => {
@@ -69,6 +80,7 @@ describe("GameToolbar", () => {
         onToggleSound={() => {}}
         onFlip={() => {}}
         onBack={() => {}}
+        onHome={() => {}}
       />,
     );
     expect(container.querySelector(".toolbar-progress-rule")).toBeNull();

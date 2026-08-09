@@ -1,18 +1,40 @@
-import { ClockSparkline } from "./components/ClockSparkline";
-import { PickerFooter } from "./components/PickerFooter";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { GamePicker } from "./components/GamePicker";
+import { LandingPage } from "./components/LandingPage";
 import { ReviewWorkspace } from "./components/ReviewWorkspace";
-import { clockTrace, formatLowClock } from "./review/clockTrace";
-import { formatPlayedAt, formatTimeControl, pickerOutcome } from "./review/gameMeta";
 import { FETCH_MORE_STEP, useReview } from "./useReview";
 
 export { playerSide } from "./playerSide";
 
+type AppView = "landing" | "games";
+
+function requestedView(search: string): AppView | null {
+  const value = new URLSearchParams(search).get("view");
+  return value === "home" ? "landing" : null;
+}
+
+function hasSharedAccount(search: string): boolean {
+  return (new URLSearchParams(search).get("user")?.trim().length ?? 0) > 0;
+}
+
+function viewHref(next: AppView): string {
+  if (typeof window === "undefined") return next === "landing" ? "?view=home" : ".";
+
+  const params = new URLSearchParams(window.location.search);
+  if (next === "landing") {
+    params.set("view", "home");
+    params.delete("game");
+  } else {
+    params.delete("view");
+  }
+  const encoded = params.toString();
+  return `${window.location.pathname}${encoded ? `?${encoded}` : ""}${window.location.hash}`;
+}
+
 export function App() {
   const {
     username,
-    setUsername,
     site,
-    setSite,
     phase,
     error,
     games,
@@ -23,6 +45,8 @@ export function App() {
     isComplete,
     orientation,
     loadGames,
+    loadAccount,
+    clearError,
     review,
     page,
     setPage,
@@ -34,14 +58,58 @@ export function App() {
     backToPicker,
   } = useReview();
 
-  const now = Date.now();
+  const [view, setView] = useState<AppView>(() => {
+    if (typeof window !== "undefined" && requestedView(window.location.search)) {
+      return "landing";
+    }
+    if (
+      games.length > 0 ||
+      (typeof window !== "undefined" && hasSharedAccount(window.location.search))
+    ) {
+      return "games";
+    }
+    return "landing";
+  });
 
-  // Once a game is picked the masthead and import form collapse into the
-  // toolbar, which is what frees the vertical space the board needs (018 §4.1).
-  //
-  // `backToPicker` returns to the list the user came from, clearing reviewed
-  // state without discarding the fetched games (018 §5.3 covers the former, not
-  // the latter).
+  function showView(next: AppView, mode: "push" | "replace") {
+    setView(next);
+    if (typeof window === "undefined") return;
+
+    const state = { ...window.history.state, swindlefishView: next };
+    if (mode === "push") window.history.pushState(state, "", viewHref(next));
+    else window.history.replaceState(state, "", viewHref(next));
+  }
+
+  function showLanding() {
+    if (current !== null) backToPicker();
+    showView("landing", "push");
+  }
+
+  async function loadAndShowGames(account: {
+    site: "lichess" | "chesscom";
+    username: string;
+  }): Promise<boolean> {
+    const loaded = await loadAccount(account);
+    if (loaded) showView("games", "replace");
+    return loaded;
+  }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const fromUrl = requestedView(window.location.search);
+      setView(fromUrl ?? (games.length > 0 ? "games" : "landing"));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [games.length]);
+
+  useLayoutEffect(() => {
+    // These are distinct screens even though the app stays on one document.
+    // Do not carry a scrolled landing/list position into the next screen.
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [view, current?.id]);
+
   if (current && (phase === "reviewing" || phase === "done")) {
     return (
       <ReviewWorkspace
@@ -53,161 +121,48 @@ export function App() {
         progress={progress}
         site={site}
         onBack={backToPicker}
+        onHome={showLanding}
+        homeHref={viewHref("landing")}
+      />
+    );
+  }
+
+  if (view === "landing" || games.length === 0) {
+    return (
+      <LandingPage
+        site={site}
+        username={username}
+        busy={phase === "fetching"}
+        error={error}
+        hasGames={games.length > 0}
+        gamesHref={viewHref("games")}
+        onLoadAccount={loadAndShowGames}
+        onBackToGames={() => showView("games", "push")}
       />
     );
   }
 
   return (
-    <main className="app">
-      <header className="masthead">
-        <h1>
-          Swindlefish
-          <span className="masthead-tool">Practical Review</span>
-        </h1>
-        <p className="tagline">
-          Your games re-graded for the players and clocks that were actually there.
-        </p>
-      </header>
-
-      <section className="entry">
-        <label htmlFor="site">Site</label>
-        <select
-          id="site"
-          value={site}
-          onChange={(event) => setSite(event.target.value as "lichess" | "chesscom")}
-        >
-          <option value="lichess">Lichess</option>
-          <option value="chesscom">chess.com</option>
-        </select>
-        <label htmlFor="username">Username</label>
-        <input
-          id="username"
-          value={username}
-          autoComplete="username"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="your-username…"
-          onChange={(event) => setUsername(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && username) void loadGames();
-          }}
-        />
-        <button type="button" onClick={() => void loadGames()} disabled={!username}>
-          {phase === "fetching" ? "Fetching…" : "Fetch games"}
-        </button>
-      </section>
-
-      {/*
-        Always mounted, so an error arriving after the fetch is announced rather
-        than appearing silently — a live region added at the same moment as its
-        text is not reliably read. Empty, it collapses and occupies nothing.
-      */}
-      <p className="error" role="status" aria-live="polite" hidden={!error}>
-        {error ?? ""}
-      </p>
-
-      {phase === "picking" && games.length === 0 ? (
-        <p className="status">
-          No games found for that account. Check the spelling, or try the other
-          site.
-        </p>
-      ) : null}
-
-      {phase === "picking" && games.length > 0 ? (
-        <>
-          {/*
-            One reading for the whole list, so two rows cannot disagree about
-            which is more recent, and the relative phrases stay consistent
-            within a single render.
-          */}
-          <ul className="game-picker">
-            {pageGames.map((game) => {
-              const playerIsWhite =
-                game.white.toLowerCase() === username.trim().toLowerCase();
-              const outcome = pickerOutcome({
-                ending: game.ending,
-                result: game.result,
-                playerIsWhite,
-              });
-
-              const opponent = playerIsWhite ? game.black : game.white;
-              const opponentRating = playerIsWhite
-                ? game.blackRating
-                : game.whiteRating;
-              const trace = clockTrace(game, playerIsWhite);
-              const played = formatPlayedAt(game.playedAt, now);
-
-              return (
-                <li key={game.id} className={`game-picker-row is-${outcome.kind}`}>
-                  <button type="button" onClick={() => void review(game)}>
-                    <span className="game-players">
-                      {/* Which side you had, so the reader does not re-derive it
-                          from the name order on every row. The dot is decorative;
-                          the side is named in text for anyone not seeing it. */}
-                      <span
-                        className={`game-side is-${playerIsWhite ? "white" : "black"}`}
-                        aria-hidden="true"
-                      />
-                      <span className="visually-hidden">
-                        {playerIsWhite ? "As White," : "As Black,"}
-                      </span>
-                      <span className="game-opponent">vs {opponent}</span>
-                      {opponentRating !== null ? (
-                        <span className="game-opponent-rating num">
-                          {opponentRating}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className={`game-outcome is-${outcome.kind}`}>
-                      <span>{outcome.label}</span>
-                      {outcome.method ? (
-                        <span className="game-method"> · {outcome.method}</span>
-                      ) : null}
-                    </span>
-                    <span className="game-time num">
-                      {formatTimeControl(game.timeControl)}
-                    </span>
-                    {/* Absent, not zero, when the export carried no %clk tags. */}
-                    <span className="game-clock-trace">
-                      {trace ? (
-                        <>
-                          <ClockSparkline trace={trace} />
-                          <span
-                            className="game-clock-low num"
-                            aria-label={`Lowest clock reached: ${formatLowClock(trace.low)}`}
-                          >
-                            low {formatLowClock(trace.low)}
-                          </span>
-                        </>
-                      ) : null}
-                    </span>
-                    <span className="game-played">{played ?? ""}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
-          <PickerFooter
-            page={page}
-            pageCount={pageCount}
-            fetchStep={FETCH_MORE_STEP}
-            isFetchingMore={isFetchingMore}
-            lastFetchedAt={lastFetchedAt}
-            onPrevious={() => setPage(page - 1)}
-            onNext={() => setPage(page + 1)}
-            onFetchMore={() => void fetchMore()}
-            onRefresh={() => void loadGames()}
-          />
-        </>
-      ) : null}
-
-      {/*
-        Analysis progress is reported by the workspace's own toolbar now: once a
-        game is picked this component has already returned above, so a status
-        line here would be unreachable.
-      */}
-    </main>
+    <GamePicker
+      site={site}
+      username={username}
+      phase={phase}
+      error={error}
+      games={games}
+      pageGames={pageGames}
+      page={page}
+      pageCount={pageCount}
+      fetchStep={FETCH_MORE_STEP}
+      isFetchingMore={isFetchingMore}
+      lastFetchedAt={lastFetchedAt}
+      homeHref={viewHref("landing")}
+      onLoadAccount={loadAndShowGames}
+      onReview={review}
+      onSetPage={setPage}
+      onFetchMore={fetchMore}
+      onRefresh={loadGames}
+      onShowLanding={showLanding}
+      onClearError={clearError}
+    />
   );
 }

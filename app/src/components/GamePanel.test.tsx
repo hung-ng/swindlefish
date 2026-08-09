@@ -12,6 +12,20 @@ const report: AccountReport = {
 };
 
 describe("GamePanel", () => {
+  it("uses plain wording while full game figures are still unavailable", () => {
+    render(
+      <GamePanel
+        report={null}
+        game={null}
+        isComplete={false}
+        progress={{ done: 3, total: 10 }}
+      />,
+    );
+
+    expect(screen.getByText(/full game figures appear/i)).toBeInTheDocument();
+    expect(screen.queryByText(/[—-]/)).toBeNull();
+  });
+
   it("leads with the figure and one line, not a method paragraph", () => {
     render(<GamePanel report={report} game={null} isComplete={true} progress={null} />);
     expect(screen.getByText("4.6")).toBeInTheDocument();

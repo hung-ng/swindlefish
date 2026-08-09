@@ -39,7 +39,7 @@ export async function fetchArchives(username: string): Promise<string[]> {
     // user's connection alone would therefore be wrong, since an outage at
     // api.chess.com that drops its CORS headers lands here identically.
     throw new Error(
-      "Could not reach chess.com. Their public API may be down — check your " +
+      "Could not reach chess.com. Their public API may be down. Check your " +
         "connection, then try again in a few minutes.",
     );
   }
@@ -48,7 +48,9 @@ export async function fetchArchives(username: string): Promise<string[]> {
     throw new Error(`No chess.com account found for "${username}".`);
   }
   if (response.status === 429) {
-    throw new Error("chess.com is rate-limiting this client. Wait a minute and retry.");
+    throw new Error(
+      "chess.com is limiting requests from this browser. Wait a minute and retry.",
+    );
   }
   if (!response.ok) {
     throw new Error(`chess.com archive list failed (HTTP ${response.status}).`);

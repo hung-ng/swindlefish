@@ -21,6 +21,11 @@ export type Phase = "idle" | "fetching" | "picking" | "reviewing" | "done";
  */
 export type Site = "lichess" | "chesscom";
 
+export interface AccountIdentity {
+  site: Site;
+  username: string;
+}
+
 /** Games per picker page. Pure local slicing — turning pages never fetches. */
 export const PAGE_SIZE = 10;
 
@@ -130,11 +135,12 @@ export function useReview() {
     mode: "push" | "replace",
     next: { page?: number; gameId?: string | null } = {},
     marker: "picker" | "review" = "picker",
+    account: AccountIdentity = { site, username },
   ) {
     if (typeof window === "undefined") return;
     const search = reviewSearch(window.location.search, {
-      site,
-      username,
+      site: account.site,
+      username: account.username,
       page: (next.page ?? page) + 1,
       gameId: next.gameId,
     });
@@ -145,13 +151,18 @@ export function useReview() {
   }
 
   /** Record a successful fetch in memory, state, and browser storage. */
-  function persist(nextGames: ParsedGame[], nextMax: number, at: number) {
-    fetchedFor.current = username;
+  function persist(
+    nextGames: ParsedGame[],
+    nextMax: number,
+    at: number,
+    account: AccountIdentity = { site, username },
+  ) {
+    fetchedFor.current = account.username;
     lastFetched.current = nextGames;
     setLastFetchedAt(at);
     saveSession(browserStorage(), {
-      site,
-      username,
+      site: account.site,
+      username: account.username,
       games: nextGames,
       fetchedAt: at,
       max: nextMax,
@@ -202,36 +213,67 @@ export function useReview() {
     requested: number,
     background: boolean,
     urlMode: "push" | "replace" | null = null,
-  ) {
+    requestedAccount: AccountIdentity = { site, username },
+    replaceAccount = false,
+  ): Promise<boolean> {
+    const account = {
+      site: requestedAccount.site,
+      username: requestedAccount.username.trim(),
+    };
     setError(null);
     if (!background) setPhase("fetching");
     try {
-      const fetch = site === "lichess" ? fetchLichessGames : fetchChesscomGames;
+      const fetch =
+        account.site === "lichess" ? fetchLichessGames : fetchChesscomGames;
       // Spawn engines while the network call is in flight. Each costs about two
       // seconds of wasm startup, which would otherwise become visible latency.
       // The cache opens alongside rather than before, so neither waits.
       store.current ??= new SwappableCacheStore(openCacheStore());
       engine.current ??= new EnginePool({ store: store.current });
-      const fetched = await fetch(username, requested);
+      const fetched = await fetch(account.username, requested);
+      if (fetched.length === 0) {
+        setError(
+          `No games with clocks found for "${account.username}". Check the spelling or try the other site.`,
+        );
+        setPhase(games.length > 0 ? "picking" : "idle");
+        return false;
+      }
+
+      if (replaceAccount) {
+        activeRun.current = null;
+        setReviewed(null);
+        setCurrent(null);
+        setSelectedPly(null);
+        setProgress(null);
+        setSiteState(account.site);
+        setUsernameState(account.username);
+      }
       setGames(fetched);
       setMax(requested);
       if (urlMode !== null) setPageState(0);
-      persist(fetched, requested, Date.now());
-      if (fetched.length === 0) {
-        setError(`No games with clocks found for "${username}".`);
-        setPhase("idle");
-        return;
-      }
+      persist(fetched, requested, Date.now(), account);
       setPhase("picking");
-      if (urlMode) writeUrl(urlMode, { page: 0, gameId: null });
+      if (urlMode) {
+        writeUrl(urlMode, { page: 0, gameId: null }, "picker", account);
+      }
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-      setPhase(background && lastFetched.current.length > 0 ? "picking" : "idle");
+      setPhase(background || games.length > 0 ? "picking" : "idle");
+      return false;
     }
   }
 
-  async function loadGames(requested: number = DEFAULT_MAX) {
-    await fetchGames(requested, false, "push");
+  async function loadGames(requested: number = DEFAULT_MAX): Promise<boolean> {
+    return fetchGames(requested, false, "push");
+  }
+
+  async function loadAccount(account: AccountIdentity): Promise<boolean> {
+    return fetchGames(DEFAULT_MAX, false, "push", account, true);
+  }
+
+  function clearError() {
+    setError(null);
   }
 
   /** Re-fetch a larger newest-first window without moving the visible page. */
@@ -458,6 +500,8 @@ export function useReview() {
     isComplete,
     orientation,
     loadGames,
+    loadAccount,
+    clearError,
     review,
     page,
     setPage,

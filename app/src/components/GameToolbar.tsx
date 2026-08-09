@@ -1,4 +1,5 @@
 import { formatTimeControl } from "../review/gameMeta";
+import { ViewLink } from "./ViewLink";
 
 interface GameToolbarProps {
   white: string;
@@ -10,6 +11,8 @@ interface GameToolbarProps {
   onToggleSound: () => void;
   onFlip: () => void;
   onBack: () => void;
+  onHome: () => void;
+  homeHref?: string;
 }
 
 /* Drawn on the same 24x24 box as the transport glyphs, and aria-hidden for the
@@ -72,6 +75,8 @@ export function GameToolbar({
   onToggleSound,
   onFlip,
   onBack,
+  onHome,
+  homeHref = "?view=home",
 }: GameToolbarProps) {
   // A hairline along the toolbar's own bottom border, so the longest wait in the
   // product has a sense of pace without the row changing height (018 §4.1).
@@ -82,7 +87,15 @@ export function GameToolbar({
 
   return (
     <header className="game-toolbar">
-      <span className="toolbar-product">Swindlefish</span>
+      <ViewLink
+        href={homeHref}
+        className="toolbar-product"
+        ariaLabel="Swindlefish home"
+        translate="no"
+        onNavigate={onHome}
+      >
+        Swindlefish
+      </ViewLink>
       <button type="button" className="toolbar-action" onClick={onBack}>
         Choose another game
       </button>

@@ -77,11 +77,11 @@ export function EvaluationReadings({
     <p className="rail-readings">
       <span className="rail-reading practical">
         <span className="rail-label">practical</span>
-        <span className="num">{practical === null ? "—" : percent(practical)}</span>
+        <span className="num">{practical === null ? "Not ready" : percent(practical)}</span>
       </span>
       <span className="rail-reading engine">
         <span className="rail-label">engine</span>
-        <span className="num">{engine === null ? "—" : percent(engine)}</span>
+        <span className="num">{engine === null ? "Not ready" : percent(engine)}</span>
       </span>
       <span className="visually-hidden">for {bottomSide}</span>
     </p>

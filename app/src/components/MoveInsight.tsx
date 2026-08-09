@@ -3,11 +3,11 @@ import type { MoveFrame } from "../review/timeline";
 import { formatSpent } from "./MoveTable";
 
 function percent(value: number | null): string {
-  return value === null ? "—" : `${Math.round(value * 100)}`;
+  return value === null ? "Not ready" : `${Math.round(value * 100)}`;
 }
 
 function scoreChange(cost: number | null): string {
-  if (cost === null) return "—";
+  if (cost === null) return "Not ready";
   const points = Math.round(cost * 100);
   return points === 0 ? "0" : `−${points}`;
 }

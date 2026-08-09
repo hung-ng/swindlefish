@@ -1,38 +1,39 @@
 /*
  * Shared design materials for both web apps.
  *
- * The palette comes from the board: olive-black squares, ivory for the human
- * reading, and slate for the engine. Amber is reserved exclusively for
+ * The palette comes from a board at a dim chess club: blue-black canvas,
+ * chalky type, and weathered green squares. Amber is reserved exclusively for
  * narrowness (k); if amber is visible, it is about k.
  */
 
 /*
- * The webfonts are linked from index.html, not imported here. An `@import` is
- * the slowest way to load them: the browser has to fetch and parse this file
- * before it discovers the font CSS, then parse that before requesting a single
- * font — two round-trips before first paint on a static app that has nothing
- * else to wait for.
+ * System typefaces keep the first paint immediate. Charter and Avenir Next are
+ * used when the platform has them, with sturdy serif/sans fallbacks elsewhere.
  */
 
 :root {
   color-scheme: dark;
 
-  --canvas: #1e2318;
-  --surface: #252b1e;
-  --surface-raised: #2c3324;
-  --ink: #e9e6dc;
-  --muted: #9aa08d;
-  --faint: #6f7563;
-  --line: #3a4230;
-  --line-strong: #4c5540;
+  --canvas: #1c2330;
+  --surface: #273141;
+  --surface-raised: #313d50;
+  --ink: #f2f1eb;
+  --muted: #abb4c3;
+  --faint: #8793a3;
+  --line: #465367;
+  --line-strong: #667387;
+  --interactive: #8fa9ff;
+  --interactive-ink: #141a24;
+  --board-light: #c9d2b8;
+  --board-dark: #667561;
 
-  --practical: #e9e6dc;
-  --engine: #8a8f80;
+  --practical: var(--ink);
+  --engine: #a3acba;
 
   /* Reserved for k. Never decorative. */
   --narrow: #efba66;
 
-  --danger: #e0836f;
+  --danger: #f1a49e;
 
   /*
    * Grade and selection colours. These were previously written only as fallbacks
@@ -42,18 +43,19 @@
    * loss and an error are the same red — two hexes for one meaning is what the
    * fallbacks had drifted into.
    */
-  --warn: #d8a657;
+  --warn: #e4b766;
   --bad: var(--danger);
-  --selected: #3a4234;
-  --selected-edge: #8fa07c;
+  --selected: #36445a;
+  --selected-edge: #a8b9ff;
 
   /* Outcome colours, shared by the picker rows and the board result chip. */
-  --win: #a7c89a;
-  --loss: #d1948e;
-  --neutral: #8a897f;
+  --win: #b8d7af;
+  --loss: #f1a49e;
+  --neutral: #b0b8c3;
 
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-body: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+  --font-body: "Avenir Next", Avenir, Inter, ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, sans-serif;
   --font-data: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
   --step-0: 0.9375rem;
@@ -95,12 +97,14 @@ body {
 
 button,
 input,
-select {
+select,
+a {
   font: inherit;
   color: inherit;
   /* Removes the ~300ms double-tap zoom delay on touch, which on the move table
      and transport reads as the interface lagging behind the finger. */
   touch-action: manipulation;
+  -webkit-tap-highlight-color: rgb(143 169 255 / 0.22);
 }
 
 /* Native controls in a dark scheme: stated explicitly so Windows does not
@@ -114,6 +118,7 @@ option {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+a:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
@@ -136,6 +141,7 @@ h3 {
   font-weight: 600;
   font-optical-sizing: auto;
   letter-spacing: -0.01em;
+  scroll-margin-top: var(--space-6);
 }
 
 @media (prefers-reduced-motion: reduce) {

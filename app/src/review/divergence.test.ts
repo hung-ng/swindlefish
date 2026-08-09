@@ -25,12 +25,12 @@ describe("divergenceReason", () => {
 
   it("names the mover's clock when they are far behind on time", () => {
     const reason = divergenceReason({ ...EVEN, stmClock: 14, oppClock: 62 });
-    expect(reason).toBe("Behind on time — 0:14 against 1:02.");
+    expect(reason).toBe("Behind on time: 0:14 against 1:02.");
   });
 
   it("names the opponent's clock when they are the one in trouble", () => {
     const reason = divergenceReason({ ...EVEN, stmClock: 62, oppClock: 14 });
-    expect(reason).toBe("Ahead on time — 1:02 against 0:14.");
+    expect(reason).toBe("Ahead on time: 1:02 against 0:14.");
   });
 
   // 320 points, not 240: the v2 refit moved `rating_diff` from -0.3455 to
