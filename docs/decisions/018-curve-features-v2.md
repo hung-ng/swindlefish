@@ -184,11 +184,14 @@ construction rather than by luck of the fit.
 
 **Watch for:**
 
-- **The low-rating scramble corner is still mis-levelled.** `winning_scramble` is inside
-  its bar at +3.81pp, but at ≤1000 rated with <10s the fitted curve runs 0.445→0.588
-  against an empirical 0.234→0.375. Monotonicity is fixed there; *calibration* is not.
-  That corner is 0.24% of the corpus and the fit trades it for global accuracy. Not
-  papered over — recorded so it can be picked up deliberately.
+- **Correction, 2026-08-08 — the apparent 20pp level error was an unmatched
+  comparison.** The 0.445→0.588 curve fixed both ratings and clocks at 800/5s,
+  while the 0.234→0.375 empirical rows mixed opponent ratings and clocks. Direct
+  held-out comparison on the non-mate corner is 0.343 predicted against 0.326
+  actual (+1.69pp); when both players are ≤1000 and under 10s the full-corpus gap
+  is +1.41pp. A symmetry-preserving rating×clock level term was identifiable
+  (*z* = −24.66) but worsened held-out corner calibration from +0.50pp to +2.66pp
+  while improving global log-loss by only 0.000079. No correction is scheduled.
 - **Three clock terms now correlate.** ADR 001 already warned that `panic` and
   `clock_level` correlate at ~0.985 and are not individually identified. Adding a second
   clock scale makes this worse, and the fitted signs are not individually interpretable —

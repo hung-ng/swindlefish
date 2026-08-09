@@ -48,12 +48,14 @@ swindlefish/
 │   │   ├── data/           Lichess ingestion
 │   │   │   ├── stream.py   streaming .zst PGN reader
 │   │   │   ├── extract.py  PGN → position records
+│   │   │   ├── narrowness_sample.py  whole-game FEN sampling
 │   │   │   └── schema.py   record definitions
 │   │   ├── winprob/        the fitted curve
 │   │   │   ├── fit.py      model fitting
 │   │   │   ├── model.py    protocol + FittedWinProb
 │   │   │   └── baselines.py Stockfish WDL, Lichess formula
 │   │   ├── cache.py        persistent engine cache
+│   │   ├── narrowness.py   fitted-k definition + checkpoint identity
 │   │   ├── opponent.py     swappable reply models
 │   │   ├── scoring.py      expectimax + practical score
 │   │   └── delta.py        delta + clock pressure
@@ -62,6 +64,9 @@ swindlefish/
 │   │   ├── fit_winprob.py          fit + acceptance checks
 │   │   ├── generate_winprob_goldens.py  → app/src/model/goldens.json
 │   │   ├── regional_calibration.py per-region calibration report
+│   │   ├── extract_narrowness_sample.py  nested 100k/500k FEN sample
+│   │   ├── search_narrowness.py  checkpointed depth-12/MultiPV-20 k search
+│   │   ├── fit_narrowness.py  matched control/candidate gate
 │   │   └── …                       gates, trap probes, sweeps, samplers
 │   └── tests/              conftest.py puts research/ on sys.path
 │
@@ -146,6 +151,26 @@ Lichess games.
 `result` is the fitting target. Storing it side-to-move-relative rather than
 White-relative removes a whole class of sign errors downstream — the same
 convention as `eval_cp`.
+
+### Narrowness experiment
+
+The fitted-`k` experiment is isolated from production and has three explicit artifact
+boundaries:
+
+1. `extract_narrowness_sample.py` streams the January fitting corpus, retains the
+   lowest deterministic whole-game ranks, and replays only those games to write
+   `data/narrowness_sample.parquet`. The 100k pilot is a complete-game prefix of the
+   500k sample; FEN alignment is checked against the fast production extractor.
+2. `search_narrowness.py` runs depth 12 / MultiPV 20 through six native Stockfish
+   processes. The parent alone appends `data/narrowness_search.jsonl`; a manifest binds
+   resume to the input hash, engine identity, depth, width, and +150cp hold threshold.
+3. `fit_narrowness.py` fits a fourteen-feature control and a `log1p(k)` candidate on
+   identical rows and the same game-level split. The 100k pilot and 500k confirmation
+   have pre-registered machine-readable gates.
+
+The experiment never writes `winprob_fit.json`, TypeScript coefficients, or goldens.
+Even a passing 500k report is evidence for a later decision, not a production model
+change.
 
 ### `winprob/model.py`
 

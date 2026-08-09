@@ -24,6 +24,7 @@ from swindlefish.winprob.fit import (
     fit_monotone,
     log_loss,
     max_calibration_error,
+    monotone_constraint_rows,
     predict,
     reliability,
     split_by_game,
@@ -470,3 +471,24 @@ class TestMonotoneFit:
         assert log_loss(target, predict(features, *constrained)) <= log_loss(
             target, predict(features, *plain)
         ) + 5e-3
+
+    def test_accepts_a_zero_delta_external_feature(self):
+        features, target, _, _ = _synthetic(5_000, seed=4)
+        external = np.log1p(np.arange(len(features)) % 21)[:, None]
+        base_constraints = monotone_constraint_rows()
+        constraints = np.column_stack(
+            [base_constraints, np.zeros(len(base_constraints))]
+        )
+
+        coefficients, _intercept = fit_monotone(
+            np.column_stack([features, external]),
+            target,
+            constraint_rows=constraints,
+        )
+
+        assert len(coefficients) == len(FEATURE_NAMES) + 1
+
+    def test_rejects_constraint_width_mismatch(self):
+        features, target, _, _ = _synthetic(100, seed=5)
+        with pytest.raises(ValueError, match="constraint columns"):
+            fit_monotone(features, target, constraint_rows=np.zeros((2, 3)))

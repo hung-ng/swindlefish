@@ -96,6 +96,23 @@ error that a passing aggregate gate could not see. Held-out log-loss **0.575**,
 re-validated off-corpus on 4,000,032 positions where calibration *improved* to
 1.86pp against a 3pp bar.
 
+**One more proxy evaporates.** [019](019-maia-entropy-carries-no-outcome-signal.md)
+tests the cheap substitute for narrowness and finds Maia policy entropy scores
+**0.2357** log-loss when predicting `threw`, against an intercept-only **0.2357** —
+zero information, at
+*z* = 0.06 — despite rising monotonically across every `k` bucket. The same measurement
+clears narrowness of being time trouble in disguise (`corr` 0.082 with the v2 scramble
+term; the gradient holds inside every clock stratum). This leaves direct `k` fitting as
+the last plausible route.
+
+**The direct test closes the curve.** [020](020-fitted-narrowness-adds-no-outcome-accuracy.md)
+pays for the depth-12 / MultiPV-20 measurement on a deterministic 100,004-position pilot.
+Adding fitted `log1p(k)` improves matched held-out log-loss by only **0.000016**, against
+the pre-registered **0.0030** continuation bar; its bootstrap interval crosses zero and
+its coefficient has *z* = 0.99. The 500k continuation is refused. Narrowness remains a
+separate fragility signal, while the fourteen-feature outcome curve is mature absent new
+evidence.
+
 The same arc is narrated end to end, with the reasoning between the decisions, in
 [`research-closure.md`](../research-closure.md).
 
@@ -131,6 +148,8 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
 - [016 — The bait-mass lift is engine rank in disguise](016-bait-mass-lift-is-engine-rank-in-disguise.md)
 - [017 — The move-level objective is closed: the divergent region is empty](017-move-level-objective-closed.md)
 - [018 — Curve features v2: scramble clock, mate, rating curvature, and a no-inversion constraint](018-curve-features-v2.md)
+- [019 — Maia policy entropy carries no outcome signal; narrowness is not time trouble](019-maia-entropy-carries-no-outcome-signal.md)
+- [020 — Fitted narrowness adds no measurable outcome accuracy](020-fitted-narrowness-adds-no-outcome-accuracy.md)
 
 ## Instrument defects, recorded
 

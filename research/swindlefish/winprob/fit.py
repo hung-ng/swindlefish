@@ -318,6 +318,7 @@ def fit_monotone(
     penalty: float = MONOTONE_PENALTY,
     margin: float = MONOTONE_MARGIN,
     max_iter: int = 1500,
+    constraint_rows: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float]:
     """Fit under a **no-inversion** constraint. Returns `(coefficients, intercept)`.
 
@@ -341,7 +342,16 @@ def fit_monotone(
 
     n_samples = features.shape[0]
     design = np.column_stack([features, np.ones(n_samples)])
-    constraint = monotone_constraint_rows()
+    constraint = (
+        monotone_constraint_rows()
+        if constraint_rows is None
+        else np.asarray(constraint_rows, dtype=np.float64)
+    )
+    if constraint.ndim != 2 or constraint.shape[1] != features.shape[1]:
+        actual = constraint.shape[1] if constraint.ndim == 2 else "not 2D"
+        raise ValueError(
+            f"constraint columns must match {features.shape[1]} features; got {actual}"
+        )
     # The intercept cancels in a difference of feature vectors, so it gets a zero
     # column rather than being dropped — keeps the vector shapes aligned.
     constraint = np.column_stack([constraint, np.zeros(len(constraint))])
