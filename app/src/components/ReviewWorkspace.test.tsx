@@ -141,6 +141,8 @@ describe("ReviewWorkspace", () => {
           },
           graded: {
             cost: 0.05,
+            scoreBefore: 0.6095636985442263,
+            scoreAfter: 0.5595636985442263,
             label: "cheap" as const,
             k: null,
             candidateCount: 0,
@@ -213,6 +215,8 @@ describe("ReviewWorkspace", () => {
           },
           graded: {
             cost: 0.5,
+            scoreBefore: 0.8426431573578052,
+            scoreAfter: 0.34264315735780515,
             label: "decisive" as const,
             k: null,
             candidateCount: 0,
@@ -380,6 +384,8 @@ describe("ReviewWorkspace", () => {
           },
           graded: {
             cost: 0.02,
+            scoreBefore: 0.552495265619853,
+            scoreAfter: 0.5324952656198529,
             label: "cheap" as const,
             k: null,
             candidateCount: 0,

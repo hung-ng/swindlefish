@@ -3,7 +3,15 @@ import type { GradedMove } from "./grade";
 import { accountReport, gameClockTax } from "./report";
 import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
-const cheap: GradedMove = { cost: 0.01, label: "cheap", k: 12, candidateCount: 20, narrowNote: null };
+const cheap: GradedMove = {
+  cost: 0.01,
+  scoreBefore: 0.6,
+  scoreAfter: 0.59,
+  label: "cheap",
+  k: 12,
+  candidateCount: 20,
+  narrowNote: null,
+};
 
 function position(stmClock: number, threwNarrowWin = false): ReviewedPosition {
   return {
@@ -40,6 +48,8 @@ function reviewedRow(overrides: {
     },
     graded: {
       cost: 0,
+      scoreBefore: 0.5,
+      scoreAfter: 0.5,
       label: "cheap" as const,
       k: null,
       candidateCount: 0,

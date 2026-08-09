@@ -1,4 +1,3 @@
-import { practicalScore } from "../model/winprob";
 import { decidedScore, engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
 import type { MoveLabel } from "./grade";
@@ -109,10 +108,13 @@ export function buildTimeline(args: {
     const asReviewed = (score: number): number =>
       isReviewedPlayer ? score : 1 - score;
 
-    const scoreBefore = graded ? asReviewed(practicalScore(graded.input)) : null;
-    const scoreAfter = graded
-      ? asReviewed(practicalScore(graded.input) - graded.graded.cost)
-      : null;
+    // Both readings come from `gradeMove`, which evaluated the curve on each side
+    // of the move. Re-deriving the after-score as `before - cost` would drop the
+    // post-move board: `cost` is floored at zero, so a capture that removes the
+    // opponent's last mating material (ADR 021) reconstructs back to the unbounded
+    // pre-move score and can read as an advantage for the side that cannot win.
+    const scoreBefore = graded ? asReviewed(graded.graded.scoreBefore) : null;
+    const scoreAfter = graded ? asReviewed(graded.graded.scoreAfter) : null;
 
     // `afterEvalCp` is the search of the position the move produced, so it is
     // stated from the *opponent's* side; negating brings it back to the mover's,

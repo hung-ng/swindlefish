@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { GradedMove } from "./grade";
 import { gameVerdicts, type ReviewedGame, type ReviewedPosition } from "./verdict";
 
-const cheap: GradedMove = { cost: 0.01, label: "cheap", k: 12, candidateCount: 20, narrowNote: null };
+const cheap: GradedMove = {
+  cost: 0.01,
+  scoreBefore: 0.6,
+  scoreAfter: 0.59,
+  label: "cheap",
+  k: 12,
+  candidateCount: 20,
+  narrowNote: null,
+};
 
 function position(ply: number, evalCp: number, stmClock: number): ReviewedPosition {
   return {

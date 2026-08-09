@@ -607,6 +607,14 @@ the after-score while retaining the mover's colour. This distinction is load-bea
 the active colour flips after every move, while a capture or promotion can change the
 rules-derived score interval at the same boundary.
 
+`GradedMove` therefore returns `scoreBefore` and `scoreAfter` alongside `cost`, and
+consumers read those rather than re-deriving the after-score as `scoreBefore - cost`.
+That subtraction is lossy: `cost` is floored at zero, so a move that *raises* the
+score — a capture that removes the opponent's last mating material, bounding the
+mover up to 0.5 — reconstructs back to the unbounded pre-move number and can render
+as an advantage for the side that cannot win. The bound is not idempotent under
+subtraction, which is the same reason it lives inside `practicalScore` (ADR 021).
+
 **The unified timeline, and its two coexisting conventions.** `buildTimeline`
 produces one display-ready `MoveFrame[]`: every ply of the game with review data
 attached where it exists, so components never merge PGN and review data themselves.

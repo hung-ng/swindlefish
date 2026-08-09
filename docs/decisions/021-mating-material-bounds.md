@@ -118,7 +118,7 @@ game identifiers do not reproduce the production split.
 
 All **9,408** no-FEN goldens remain unchanged. The completed repository gates were:
 
-- app: **53 files / 521 tests passed**;
+- app: **53 files / 522 tests passed**;
 - production TypeScript and Vite build passed; and
 - research: **321 tests passed**.
 
@@ -146,6 +146,16 @@ Expected scores, move costs, timelines, verdicts, and Clock Tax now share one
 rules-derived invariant because the clamp lives at the model boundary. Captures
 and promotions use their actual post-move material. Positions where both colours
 retain mating material are unchanged.
+
+Placing the clamp inside `practicalScore` is necessary but not sufficient: a
+consumer that never calls the function cannot inherit the bound. `buildTimeline`
+reconstructed its after-score as `scoreBefore - cost`, and because `gradeMove`
+floors `cost` at zero, a bound that *raises* the score was silently discarded — a
+queen capture leaving K+Q against a bare king still displayed 0.77 for the side
+that cannot win. `GradedMove` now returns `scoreBefore` and `scoreAfter` directly
+and the timeline reads them. The general rule this confirms: the bound is not
+idempotent under subtraction, so any consumer reconstructing a score by arithmetic
+on `cost` reintroduces the defect.
 
 The browser prediction path is no longer only a pure port of `fit.py`:
 `buildFeatures` remains identical, while `practicalScore` may clamp the sigmoid

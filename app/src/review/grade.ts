@@ -15,6 +15,18 @@ export const DECISIVE_THRESHOLD = 0.25;
 export interface GradedMove {
   /** Expected points given up, in [0, 1]. */
   cost: number;
+  /**
+   * The two curve readings the cost came from, mover-relative.
+   *
+   * Returned rather than left to callers to reconstruct as `scoreBefore - cost`.
+   * That subtraction is lossy in both directions: `cost` is floored at zero, so a
+   * move that *raises* the score — including one whose capture triggers the
+   * rules-derived material bound (ADR 021) — reconstructs back to the pre-move
+   * number. The after-score is also the only place the post-move board's bound
+   * is known, since `before.fen` describes the position the move left.
+   */
+  scoreBefore: number;
+  scoreAfter: number;
   label: MoveLabel;
   /** Win-preserving candidate count, or null when the position was not searched. */
   k: number | null;
@@ -77,5 +89,13 @@ export function gradeMove(args: {
       ? `narrow: ${k} of ${candidates.length} moves held the win here`
       : null;
 
-  return { cost, label, k, candidateCount: candidates.length, narrowNote };
+  return {
+    cost,
+    scoreBefore,
+    scoreAfter,
+    label,
+    k,
+    candidateCount: candidates.length,
+    narrowNote,
+  };
 }

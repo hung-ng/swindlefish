@@ -19,6 +19,8 @@ function row(ply: number, isReviewedPlayer: boolean) {
     input: { evalCp: 0, stmRating: 1800, oppRating: 1700, stmClock: 90, oppClock: 90 },
     graded: {
       cost: 0,
+      scoreBefore: 0.5,
+      scoreAfter: 0.5,
       label: "cheap" as const,
       k: 1,
       candidateCount: 20,

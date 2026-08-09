@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePgn } from "../lichess/pgn";
+import { gradeMove } from "./grade";
 import { buildTimeline } from "./timeline";
 
 const PGN = `[Event "Rated blitz game"]
@@ -54,6 +55,8 @@ describe("buildTimeline", () => {
           },
           graded: {
             cost: 0.3,
+            scoreBefore: 0.5364890876751012,
+            scoreAfter: 0.2364890876751012,
             label: "decisive" as const,
             k: 2,
             candidateCount: 20,
@@ -99,7 +102,11 @@ describe("buildTimeline", () => {
             oppClock: 175,
           },
           graded: {
+            // Black's own score falls across their blunder, which is what makes
+            // White's rise on the flipped row below.
             cost: 0.4,
+            scoreBefore: 0.17823113162305,
+            scoreAfter: 0.07823113162305,
             label: "decisive" as const,
             k: null,
             candidateCount: 0,
@@ -254,6 +261,68 @@ describe("time spent", () => {
     });
 
     expect(frames[0].secondsSpent).toBeNull();
+  });
+
+  it("states the bounded after-score when a capture removes mating material", () => {
+    // The mover's queen captures Black's last piece, leaving K+Q vs K. Black
+    // cannot mate from there, so the mover's after-score is floored at 0.5 and
+    // Black's row can never read as an advantage.
+    //
+    // Reconstructing this as `scoreBefore - cost` cannot recover it: cost is
+    // floored at zero by `gradeMove`, so a bound that *raises* the score is lost
+    // in the subtraction. The frame must carry the graded after-score itself.
+    const capture = `[Event "G"]
+[Site "https://lichess.org/qcap01"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteElo "1600"]
+[BlackElo "1600"]
+[TimeControl "180+0"]
+
+1. e4 { [%clk 0:00:02] } 1-0`;
+    const captureGame = parsePgn(capture);
+    const before = {
+      evalCp: 10000,
+      isMate: true,
+      stmRating: 1600,
+      oppRating: 1600,
+      stmClock: 2,
+      oppClock: 60,
+      fen: "7k/7r/8/8/8/8/Q7/K7 w - - 0 1",
+      side: "w" as const,
+    };
+    const graded = gradeMove({
+      before,
+      afterEvalCp: -10000,
+      afterIsMate: true,
+      afterFen: "7k/7Q/8/8/8/8/8/K7 b - - 0 1",
+      candidates: [],
+    });
+    const reviewed = {
+      id: captureGame.id,
+      initialClock: captureGame.initialClock,
+      result: "win" as const,
+      positions: [
+        {
+          ply: 1,
+          input: before,
+          graded,
+          afterEvalCp: -10000,
+          moverIsWhite: true,
+          isReviewedPlayer: true,
+          wasNarrowWin: false,
+          threwNarrowWin: false,
+        },
+      ],
+    };
+
+    const white = buildTimeline({ game: captureGame, playerIsWhite: true, reviewed });
+    expect(white[0].scoreAfter).toBeCloseTo(0.5, 6);
+
+    // Read from Black's side the same position must not show an advantage.
+    const black = buildTimeline({ game: captureGame, playerIsWhite: false, reviewed });
+    expect(black[0].scoreAfter).toBeLessThanOrEqual(0.5);
   });
 
   it("clamps to zero rather than reporting negative thinking time", () => {
