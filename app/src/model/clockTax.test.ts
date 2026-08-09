@@ -30,6 +30,35 @@ describe("positionClockTax", () => {
     const tax = positionClockTax({ ...base, oppClock: 5 }, 180);
     expect(Number.isFinite(tax)).toBe(true);
   });
+
+  it("bounds clock tax when the opponent has no way to win", () => {
+    const matingSide = {
+      evalCp: 10000,
+      stmRating: 1600,
+      oppRating: 1600,
+      stmClock: 2,
+      oppClock: 60,
+      isMate: true,
+      fen: "7k/8/6K1/8/8/8/Q7/8 w - - 0 1",
+      side: "w" as const,
+    };
+    const unbounded = positionClockTax(
+      {
+        evalCp: matingSide.evalCp,
+        stmRating: matingSide.stmRating,
+        oppRating: matingSide.oppRating,
+        stmClock: matingSide.stmClock,
+        oppClock: matingSide.oppClock,
+        isMate: matingSide.isMate,
+      },
+      180,
+    );
+    const bounded = positionClockTax(matingSide, 180);
+
+    expect(unbounded).toBeGreaterThan(0.7);
+    expect(bounded).toBeLessThan(0.5);
+    expect(bounded).toBeLessThan(unbounded);
+  });
 });
 
 describe("totalClockTax", () => {

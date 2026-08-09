@@ -32,7 +32,7 @@ swindlefish/
 │   ├── index.html · vite.config.ts · vitest.config.ts
 │   ├── scripts/rendered-checks.sh
 │   └── src/
-│       ├── model/          coefficients, features, winprob, goldens, clockTax
+│       ├── model/          coefficients, features, winprob, material bounds, clockTax
 │       ├── components/     Board and the review panes
 │       ├── styles/         tokens.css, styles.css
 │       ├── engine/         Stockfish in a Web Worker
@@ -67,6 +67,7 @@ swindlefish/
 │   │   ├── extract_narrowness_sample.py  nested 100k/500k FEN sample
 │   │   ├── search_narrowness.py  checkpointed depth-12/MultiPV-20 k search
 │   │   ├── fit_narrowness.py  matched control/candidate gate
+│   │   ├── measure_mating_material_bounds.py  independent FEN-bound audit
 │   │   └── …                       gates, trap probes, sweeps, samplers
 │   └── tests/              conftest.py puts research/ on sys.path
 │
@@ -171,6 +172,12 @@ boundaries:
 The experiment never writes `winprob_fit.json`, TypeScript coefficients, or goldens.
 Even a passing 500k report is evidence for a later decision, not a production model
 change.
+
+`measure_mating_material_bounds.py` reuses the deterministic 100,004-position FEN
+pilot for a separate same-row audit of the browser's rules-derived score clamp. It
+uses python-chess's independent per-colour insufficient-material predicate, not the
+TypeScript implementation. The production fitting parquet has no FEN, so this report
+is explicitly not a repeat of the 0.575 held-out measurement.
 
 ### `winprob/model.py`
 
@@ -465,8 +472,11 @@ Module boundaries:
 - **`app/src/model/`** — the fitted curve port. `features.ts` mirrors
   `winprob/fit.py:build_features` exactly; `coefficients.ts` holds the fourteen
   fitted numbers as source; `winprob.test.ts` pins the port to generated Python
-  goldens. `clockTax.ts` is product-specific counterfactual logic sitting beside
-  them; it reads the curve twice with only the mover's clock swapped.
+  goldens. `matingMaterial.ts` proves conservative per-colour score bounds from
+  the whole FEN and `winprob.ts` applies them after the fitted sigmoid; no material
+  enters the feature vector or coefficients. `clockTax.ts` is product-specific
+  counterfactual logic sitting beside them; it reads the bounded curve twice with
+  only the mover's clock swapped.
 - **`app/src/components/Board.tsx`** — the Chessground board wrapper.
 - **`app/src/styles/`** — `tokens.css` defines the custom properties `styles.css`
   consumes, so `main.tsx` must import tokens first.
@@ -590,6 +600,12 @@ interpreting `bestEval([])` as neutral would charge the mating player a large fa
 loss and label mate as a throw. `assembleReview` therefore supplies `-MATE_CP` for
 the side to move at a terminal checkmate. The mating move consequently grades as
 zero cost, while `buildTimeline` still states the final 100/0 result for both bars.
+
+Each production `PracticalInput` also carries its pre-move FEN and the colour whose
+score it describes. `gradeMove` receives the post-move FEN separately and uses it for
+the after-score while retaining the mover's colour. This distinction is load-bearing:
+the active colour flips after every move, while a capture or promotion can change the
+rules-derived score interval at the same boundary.
 
 **The unified timeline, and its two coexisting conventions.** `buildTimeline`
 produces one display-ready `MoveFrame[]`: every ply of the game with review data

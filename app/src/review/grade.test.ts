@@ -90,4 +90,29 @@ describe("gradeMove", () => {
     });
     expect(rushed.cost).not.toBeCloseTo(calm.cost, 6);
   });
+
+  it("uses post-move material when a capture removes the opponent's mating material", () => {
+    const boundedBefore = {
+      ...before,
+      evalCp: 10000,
+      isMate: true,
+      stmClock: 2,
+      fen: "7k/7r/8/8/8/8/Q7/K7 w - - 0 1",
+      side: "w" as const,
+    };
+    const withoutAfterFen = gradeMove({
+      before: boundedBefore,
+      afterEvalCp: 0,
+      candidates: wide,
+    });
+    const withAfterFen = gradeMove({
+      before: boundedBefore,
+      afterEvalCp: 0,
+      afterFen: "7k/8/8/8/8/8/7Q/K7 b - - 0 1",
+      candidates: wide,
+    });
+
+    expect(withoutAfterFen.cost).toBeGreaterThan(0);
+    expect(withAfterFen.cost).toBe(0);
+  });
 });

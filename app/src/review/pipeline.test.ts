@@ -55,6 +55,15 @@ describe("grading both sides", () => {
     expect(positions.find((p) => p.ply === 2)?.moverIsWhite).toBe(false);
   });
 
+  it("carries each mover's FEN and colour into the model input", () => {
+    const positions = assembleReview(game, true, analyses);
+
+    expect(positions[0].input.fen).toBe(game.positions[0].fen);
+    expect(positions[0].input.side).toBe("w");
+    expect(positions[1].input.fen).toBe(game.positions[1].fen);
+    expect(positions[1].input.side).toBe("b");
+  });
+
   it("states an opponent row's clocks from the opponent's own side", () => {
     // Mover-relative, so an opponent row reports what *they* had and gave up.
     const positions = assembleReview(game, true, analyses);

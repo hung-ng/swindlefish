@@ -113,6 +113,12 @@ its coefficient has *z* = 0.99. The 500k continuation is refused. Narrowness rem
 separate fragility signal, while the fourteen-feature outcome curve is mature absent new
 evidence.
 
+**A chess rule bounds the closed curve without refitting it.**
+[021](021-mating-material-bounds.md) fixes a 0.23 score for a mating side whose opponent
+cannot possibly mate. A position-aware floor/ceiling is applied after prediction; no
+feature, coefficient, golden, or accuracy claim moves. An independent 100,004-FEN audit
+finds 25 affected rows and a same-row log-loss delta of −0.00003771.
+
 The same arc is narrated end to end, with the reasoning between the decisions, in
 [`research-closure.md`](../research-closure.md).
 
@@ -124,8 +130,8 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
   author) → [016](016-bait-mass-lift-is-engine-rank-in-disguise.md) (a passing
   criterion refused) → [017](017-move-level-objective-closed.md) (closure earned
   rather than assumed).
-- **For the model that ships** — [001](001-winprob-model-family.md) then
-  [018](018-curve-features-v2.md).
+- **For the model that ships** — [001](001-winprob-model-family.md) →
+  [018](018-curve-features-v2.md) → [021](021-mating-material-bounds.md).
 - **For the negative result in full** — 003 through 017 in order.
 
 ## Index
@@ -150,6 +156,7 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
 - [018 — Curve features v2: scramble clock, mate, rating curvature, and a no-inversion constraint](018-curve-features-v2.md)
 - [019 — Maia policy entropy carries no outcome signal; narrowness is not time trouble](019-maia-entropy-carries-no-outcome-signal.md)
 - [020 — Fitted narrowness adds no measurable outcome accuracy](020-fitted-narrowness-adds-no-outcome-accuracy.md)
+- [021 — Mating-material bounds constrain rules-impossible scores](021-mating-material-bounds.md)
 
 ## Instrument defects, recorded
 

@@ -158,6 +158,8 @@ export function assembleReview(
       stmClock,
       oppClock,
       initialClock: game.initialClock,
+      fen: position.fen,
+      side: moverIsWhite ? "w" : "b",
     });
 
     // Only the reviewed player's plies are searched at MULTI_PV, so only they
@@ -168,6 +170,7 @@ export function assembleReview(
       before: input,
       afterEvalCp: afterEval,
       afterIsMate: isMateEval(afterEval),
+      afterFen: position.fenAfter,
       candidates,
     });
 

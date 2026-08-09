@@ -109,6 +109,10 @@ def build_features(
     Kept as one function so a feature added for the fit cannot silently go missing
     at predict time — the classic way a fitted model quietly degrades.
 
+    The browser applies a rules-derived mating-material bound after prediction.
+    It deliberately does not enter this fitted feature function: the bound adds
+    no parameter, and the committed no-FEN goldens continue to test the pure port.
+
     `is_mate` marks forced mates, whose eval arrives as +/-10000 and would otherwise
     be clamped to exactly the same input as a ten-pawn deficit. The outcomes differ
     (0.091 actual against 0.133 predicted when mated), so mate gets its own level

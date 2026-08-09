@@ -25,6 +25,22 @@ describe("toModelInput", () => {
     });
   });
 
+  it("carries a complete material-bound context through", () => {
+    const input = toModelInput({
+      evalCp: 900,
+      stmRating: 1800,
+      oppRating: 1750,
+      stmClock: 12,
+      oppClock: 45,
+      initialClock: 180,
+      fen: "7k/8/8/8/8/8/8/KQ6 w - - 0 1",
+      side: "w",
+    });
+
+    expect(input.fen).toBe("7k/8/8/8/8/8/8/KQ6 w - - 0 1");
+    expect(input.side).toBe("w");
+  });
+
   it("flags a mate score, and only a mate score", () => {
     const base = {
       stmRating: 1500,

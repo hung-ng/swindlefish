@@ -55,15 +55,18 @@ export function gradeMove(args: {
    * mate it is but not *whether* it is one, so this passes through unnegated.
    */
   afterIsMate?: boolean;
+  /** Board after the move; material can change across captures and promotions. */
+  afterFen?: string;
   candidates: Candidate[];
 }): GradedMove {
-  const { before, afterEvalCp, afterIsMate = false, candidates } = args;
+  const { before, afterEvalCp, afterIsMate = false, afterFen, candidates } = args;
 
   const scoreBefore = practicalScore(before);
   const scoreAfter = practicalScore({
     ...before,
     evalCp: -afterEvalCp,
     isMate: afterIsMate,
+    ...(afterFen === undefined ? {} : { fen: afterFen }),
   });
   const cost = Math.max(0, scoreBefore - scoreAfter);
   const label = labelFor(cost);

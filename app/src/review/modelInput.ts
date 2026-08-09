@@ -1,4 +1,5 @@
 import { MATE_CP } from "../engine/uci";
+import type { Side } from "../model/matingMaterial";
 import type { PracticalInput } from "../model/winprob";
 
 /**
@@ -20,6 +21,9 @@ export interface SourceInput {
   oppClock: number | null;
   /** The game's own starting clock, preferred over the flat fallback. */
   initialClock: number | null;
+  /** Present together in production so the rules-derived material bound can fire. */
+  fen?: string;
+  side?: Side;
 }
 
 /**
@@ -42,5 +46,8 @@ export function toModelInput(source: SourceInput): PracticalInput {
     // centipawn score ever lands on that value. Deriving it in the one place that
     // builds a model input means every caller carries the flag (ADR 018).
     isMate: Math.abs(source.evalCp) === MATE_CP,
+    ...(source.fen !== undefined && source.side !== undefined
+      ? { fen: source.fen, side: source.side }
+      : {}),
   };
 }

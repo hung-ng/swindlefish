@@ -1,5 +1,6 @@
 import { COEFFICIENTS, INTERCEPT } from "./coefficients";
 import { buildFeatures } from "./features";
+import { scoreBounds, type Side } from "./matingMaterial";
 
 export interface PracticalInput {
   /** Engine evaluation in centipawns, side-to-move view. Mate scores (±10000) are fine. */
@@ -11,6 +12,9 @@ export interface PracticalInput {
   oppClock: number;
   /** Set when the evaluation is a forced mate rather than a centipawn score. */
   isMate?: boolean;
+  /** Board state and colour whose expected score these mover-relative inputs describe. */
+  fen?: string;
+  side?: Side;
 }
 
 /** Numerically stable logistic: exp() never sees a large positive argument. */
@@ -39,5 +43,11 @@ export function practicalScore(input: PracticalInput): number {
   for (let i = 0; i < features.length; i += 1) {
     z += features[i] * COEFFICIENTS[i];
   }
-  return sigmoid(z);
+  const fitted = sigmoid(z);
+  if (input.fen === undefined || input.side === undefined) return fitted;
+
+  // Deliberate divergence from the Python fit: material was not a fitted feature.
+  // This post-prediction clamp enforces only outcomes the rules make impossible.
+  const { lo, hi } = scoreBounds(input.fen, input.side);
+  return Math.min(hi, Math.max(lo, fitted));
 }
