@@ -24,7 +24,9 @@ export class MemoryCacheStore implements CacheStore {
 
   async get(key: string): Promise<Candidate[] | null> {
     const hit = this.entries.get(key);
-    return hit ? hit.map((candidate) => ({ ...candidate })) : null;
+    return hit
+      ? hit.map((candidate) => ({ ...candidate, pv: [...candidate.pv] }))
+      : null;
   }
 
   async set(key: string, value: Candidate[]): Promise<void> {
@@ -32,7 +34,7 @@ export class MemoryCacheStore implements CacheStore {
     // and a later mutation there must not rewrite history here.
     this.entries.set(
       key,
-      value.map((candidate) => ({ ...candidate })),
+      value.map((candidate) => ({ ...candidate, pv: [...candidate.pv] })),
     );
   }
 

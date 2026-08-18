@@ -51,3 +51,27 @@ export function toModelInput(source: SourceInput): PracticalInput {
       : {}),
   };
 }
+
+/** Build a model input for either colour while keeping frozen scratch clocks. */
+export function scratchModelInput(args: {
+  fen: string;
+  evalCp: number;
+  sideToMove: "w" | "b";
+  whiteRating: number | null;
+  blackRating: number | null;
+  whiteClock: number | null;
+  blackClock: number | null;
+  initialClock: number | null;
+}): PracticalInput {
+  const white = args.sideToMove === "w";
+  return toModelInput({
+    evalCp: args.evalCp,
+    stmRating: white ? args.whiteRating : args.blackRating,
+    oppRating: white ? args.blackRating : args.whiteRating,
+    stmClock: white ? args.whiteClock : args.blackClock,
+    oppClock: white ? args.blackClock : args.whiteClock,
+    initialClock: args.initialClock,
+    fen: args.fen,
+    side: args.sideToMove,
+  });
+}

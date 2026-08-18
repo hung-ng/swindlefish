@@ -16,7 +16,7 @@ const PGN = `[Event "Rated blitz game"]
 
 /** Returns a fixed candidate list for every position. */
 function fakeAnalyser(evals: number[]): Analyser {
-  const candidates: Candidate[] = evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1,
+  const candidates: Candidate[] = evals.map((evalCp, index) => ({ uci: `m${index}`, pv: [`m${index}`], evalCp, isMate: false, rank: index + 1,
   }));
   return { analyse: async () => candidates };
 }
@@ -24,10 +24,10 @@ function fakeAnalyser(evals: number[]): Analyser {
 describe("grading both sides", () => {
   const game = parsePgn(PGN);
   const analyses = [
-    [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
-    [{ uci: "e7e5", evalCp: 15, isMate: false, rank: 1 }],
-    [{ uci: "g1f3", evalCp: 25, isMate: false, rank: 1 }],
-    [{ uci: "b8c6", evalCp: 30, isMate: false, rank: 1 }],
+    [{ uci: "e2e4", pv: ["e2e4"], evalCp: 20, isMate: false, rank: 1 }],
+    [{ uci: "e7e5", pv: ["e7e5"], evalCp: 15, isMate: false, rank: 1 }],
+    [{ uci: "g1f3", pv: ["g1f3"], evalCp: 25, isMate: false, rank: 1 }],
+    [{ uci: "b8c6", pv: ["b8c6"], evalCp: 30, isMate: false, rank: 1 }],
   ];
 
   it("grades the opponent's moves for cost and label", () => {
@@ -38,7 +38,7 @@ describe("grading both sides", () => {
     expect(positions.map((p) => p.ply)).toContain(2);
     const opponentMove = positions.find((p) => p.ply === 2);
     expect(opponentMove?.graded.cost).toBeTypeOf("number");
-    expect(opponentMove?.graded.label).toBeTypeOf("string");
+    expect(opponentMove?.classification?.label).toBeTypeOf("string");
   });
 
   it("never gives an opponent move a k", () => {
@@ -86,10 +86,10 @@ describe("the final move", () => {
 
 1. f3 e5 2. g4 Qh4# 0-1`);
     const analyses = [
-      [{ uci: "f2f3", evalCp: 0, isMate: false, rank: 1 }],
-      [{ uci: "e7e5", evalCp: 0, isMate: false, rank: 1 }],
-      [{ uci: "g2g4", evalCp: 0, isMate: false, rank: 1 }],
-      [{ uci: "d8h4", evalCp: 900, isMate: false, rank: 1 }],
+      [{ uci: "f2f3", pv: ["f2f3"], evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", pv: ["e7e5"], evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "g2g4", pv: ["g2g4"], evalCp: 0, isMate: false, rank: 1 }],
+      [{ uci: "d8h4", pv: ["d8h4"], evalCp: 900, isMate: false, rank: 1 }],
       [],
     ];
 
@@ -97,7 +97,7 @@ describe("the final move", () => {
     const matingMove = positions.find((position) => position.ply === 4);
 
     expect(matingMove?.graded.cost).toBe(0);
-    expect(matingMove?.graded.label).toBe("cheap");
+    expect(matingMove?.graded.baseLabel).toBe("good");
   });
 
   it("grades a losing final move as costly, not cheap", () => {
@@ -108,16 +108,16 @@ describe("the final move", () => {
     // One search per board state: three plies, so four states. The last entry is
     // the position the final move produced, catastrophic for the side to move.
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
-      [{ uci: "e7e5", evalCp: 20, isMate: false, rank: 1 }],
-      [{ uci: "g1f3", evalCp: 20, isMate: false, rank: 1 }],
-      [{ uci: "b8c6", evalCp: 900, isMate: false, rank: 1 }],
+      [{ uci: "e2e4", pv: ["e2e4"], evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", pv: ["e7e5"], evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "g1f3", pv: ["g1f3"], evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "b8c6", pv: ["b8c6"], evalCp: 900, isMate: false, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     const last = positions[positions.length - 1];
     expect(last.ply).toBe(3);
     expect(last.graded.cost).toBeGreaterThan(0);
-    expect(last.graded.label).not.toBe("cheap");
+    expect(last.graded.baseLabel).not.toBe("good");
   });
 
   it("omits the final ply rather than grading it against a fabricated successor", () => {
@@ -126,9 +126,9 @@ describe("the final move", () => {
     // cost identically zero. Absent beats wrong (018 §7.1).
     const game = parsePgn(PGN);
     const analyses = [
-      [{ uci: "e2e4", evalCp: 20, isMate: false, rank: 1 }],
-      [{ uci: "e7e5", evalCp: 20, isMate: false, rank: 1 }],
-      [{ uci: "g1f3", evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "e2e4", pv: ["e2e4"], evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "e7e5", pv: ["e7e5"], evalCp: 20, isMate: false, rank: 1 }],
+      [{ uci: "g1f3", pv: ["g1f3"], evalCp: 20, isMate: false, rank: 1 }],
     ];
     const positions = assembleReview(game, true, analyses);
     expect(positions.some((p) => p.ply === 3)).toBe(false);
@@ -218,6 +218,23 @@ describe("reviewGame", () => {
   it("carries the initial clock as the tax reference", async () => {
     const game = parsePgn(PGN);
     expect((await reviewGame(game, true, fakeAnalyser([50]))).initialClock).toBe(180);
+  });
+
+  it("carries the reviewed side's actual berserk clock as the tax reference", async () => {
+    const game = parsePgn(`[Event "Berserk"]
+[Site "https://lichess.org/berserk1"]
+[White "alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteElo "1500"]
+[BlackElo "1500"]
+[WhiteBerserk "true"]
+[TimeControl "300+0"]
+
+1. e4 { [%clk 0:02:25] } e5 { [%clk 0:04:55] } 1-0`);
+
+    expect((await reviewGame(game, true, fakeAnalyser([50]))).initialClock).toBe(150);
+    expect((await reviewGame(game, false, fakeAnalyser([50]))).initialClock).toBe(300);
   });
 
   it("marks a thrown narrow win when a winning narrow position was lost", async () => {
@@ -328,7 +345,9 @@ describe("assembleReview seeding from Lichess evals", () => {
 
   it("prefers the engine search over the seeded eval once it arrives", () => {
     const game = parsePgn(EVAL_PGN);
-    const searched: Candidate[] = [{ uci: "e2e4", evalCp: 640, isMate: false, rank: 1 }];
+    const searched: Candidate[] = [
+      { uci: "e2e4", pv: ["e2e4"], evalCp: 640, isMate: false, rank: 1 },
+    ];
     const positions = assembleReview(game, true, [searched, null, null]);
     expect(positions[0].input.evalCp).toBe(640);
     expect(positions[0].graded.k).not.toBeNull();

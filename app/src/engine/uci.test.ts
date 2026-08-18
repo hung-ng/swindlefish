@@ -19,6 +19,22 @@ describe("parseInfoLine", () => {
       evalCp: 145,
       isMate: false,
       uci: "e2e4",
+      pv: ["e2e4", "e7e5", "g1f3"],
+    });
+  });
+
+  it("keeps the complete principal variation", () => {
+    expect(
+      parseInfoLine(
+        "info depth 12 multipv 2 score cp 34 pv e2e4 e7e5 g1f3 b8c6",
+      ),
+    ).toEqual({
+      multipv: 2,
+      depth: 12,
+      evalCp: 34,
+      isMate: false,
+      uci: "e2e4",
+      pv: ["e2e4", "e7e5", "g1f3", "b8c6"],
     });
   });
 

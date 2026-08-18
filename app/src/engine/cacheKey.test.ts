@@ -39,6 +39,7 @@ describe("cacheKey", () => {
 
   it("includes the engine identity so a settings change cannot serve stale entries", () => {
     expect(cacheKey(START, 20)).toContain(ENGINE_ID);
+    expect(cacheKey(START, 20)).toContain("/schema2/");
   });
 
   it("matches across two fens differing only in the counters", () => {
@@ -50,6 +51,6 @@ describe("cacheKey", () => {
 describe("ENGINE_ID", () => {
   it("names the build and the search settings", () => {
     // Depth is part of identity: the narrowness thresholds were measured at 12.
-    expect(ENGINE_ID).toBe("sf16-nnue/d12");
+    expect(ENGINE_ID).toBe("sf16-nnue/d12/schema2");
   });
 });

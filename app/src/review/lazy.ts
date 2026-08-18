@@ -1,6 +1,6 @@
 import { MULTI_PV } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
-import type { ParsedGame } from "../lichess/pgn";
+import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
 import { assembleReview, resultFor, type Analyser } from "./pipeline";
 import type { ReviewedGame } from "./verdict";
 
@@ -139,6 +139,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
   const analyses: Array<Candidate[] | null> = stateFens.map(() => null);
   const total = stateFens.length;
   const result = resultFor(game, playerIsWhite);
+  const initialClock = initialClockForSide(game, playerIsWhite);
   let done = 0;
 
   // Emit once before searching anything. For a game Lichess has analysed this is
@@ -147,7 +148,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
   onUpdate(
     {
       id: game.id,
-      initialClock: game.initialClock,
+      initialClock,
       result,
       positions: assembleReview(game, playerIsWhite, analyses),
     },
@@ -199,6 +200,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
           analyses[index] = await analyser.analyse(
             stateFens[index],
             needsCandidates ? MULTI_PV : 1,
+            "background",
           );
         } catch {
           analyses[index] = null;
@@ -212,7 +214,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
         onUpdate(
           {
             id: game.id,
-            initialClock: game.initialClock,
+            initialClock,
             result,
             positions: assembleReview(game, playerIsWhite, analyses),
           },
@@ -225,7 +227,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
 
   return {
     id: game.id,
-    initialClock: game.initialClock,
+    initialClock,
     result,
     positions: assembleReview(game, playerIsWhite, analyses),
   };

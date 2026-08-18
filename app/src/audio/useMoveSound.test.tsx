@@ -9,7 +9,7 @@ function Harness({
   kind = "move",
   muted = false,
 }: {
-  ply: number | null;
+  ply: string | number | null;
   play: (kind: MoveSoundKind) => void;
   kind?: MoveSoundKind;
   muted?: boolean;
@@ -65,5 +65,16 @@ describe("useMoveSound", () => {
 
     rerender(<Harness ply={1} play={play} kind="check" />);
     expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays for distinct scratch-move identities", () => {
+    const play = vi.fn();
+    const { rerender } = render(<Harness ply={1} play={play} />);
+
+    rerender(<Harness ply="scratch:move-a" play={play} />);
+    rerender(<Harness ply="scratch:move-b" play={play} kind="capture" />);
+
+    expect(play).toHaveBeenCalledTimes(3);
+    expect(play).toHaveBeenLastCalledWith("capture");
   });
 });

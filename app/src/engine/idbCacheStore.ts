@@ -2,8 +2,11 @@ import { NullCacheStore, type CacheStore } from "./cacheStore";
 import type { Candidate } from "./stockfish";
 
 export const DB_NAME = "swindlefish-review";
-export const DB_VERSION = 1;
-export const STORE_NAME = "searches";
+export const DB_VERSION = 3;
+export const SEARCH_STORE_NAME = "searches";
+const LEGACY_VARIATION_STORE_NAME = "variations";
+/** Compatibility alias for existing engine-cache consumers. */
+export const STORE_NAME = SEARCH_STORE_NAME;
 
 /**
  * Create the object store on first open.
@@ -19,8 +22,11 @@ export const STORE_NAME = "searches";
  * trim pass, not a smaller cache.
  */
 export function upgradeSchema(db: IDBDatabase): void {
-  if (!db.objectStoreNames.contains(STORE_NAME)) {
-    db.createObjectStore(STORE_NAME);
+  if (!db.objectStoreNames.contains(SEARCH_STORE_NAME)) {
+    db.createObjectStore(SEARCH_STORE_NAME);
+  }
+  if (db.objectStoreNames.contains(LEGACY_VARIATION_STORE_NAME)) {
+    db.deleteObjectStore(LEGACY_VARIATION_STORE_NAME);
   }
 }
 

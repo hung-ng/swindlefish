@@ -9,12 +9,12 @@ import { playMoveSound, unlockMoveSound, type MoveSoundKind } from "./moveSound"
  * board. `muted` short-circuits before any audio work happens.
  */
 export function useMoveSound(
-  ply: number | null,
+  positionKey: string | number | null,
   play: (kind: MoveSoundKind) => void = playMoveSound,
   kind: MoveSoundKind = "move",
   muted = false,
 ): void {
-  const previous = useRef<number | null>(null);
+  const previous = useRef<string | number | null>(null);
   // Read through a ref so a change of `kind` alone never triggers the effect:
   // the sound belongs to the arrival of a new ply, not to a re-render.
   const currentKind = useRef(kind);
@@ -30,8 +30,8 @@ export function useMoveSound(
   }, []);
 
   useEffect(() => {
-    const changed = ply !== null && ply !== previous.current;
-    previous.current = ply;
+    const changed = positionKey !== null && positionKey !== previous.current;
+    previous.current = positionKey;
     if (changed && !muted) play(currentKind.current);
-  }, [muted, play, ply]);
+  }, [muted, play, positionKey]);
 }

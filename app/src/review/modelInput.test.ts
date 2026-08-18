@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MODEL_FALLBACK_CLOCK,
   MODEL_FALLBACK_RATING,
+  scratchModelInput,
   toModelInput,
 } from "./modelInput";
 
@@ -102,5 +103,24 @@ describe("toModelInput", () => {
     expect(input.oppRating).toBe(MODEL_FALLBACK_RATING);
     expect(input.stmClock).toBe(12);
     expect(input.oppClock).toBe(MODEL_FALLBACK_CLOCK);
+  });
+});
+
+describe("scratchModelInput", () => {
+  it("reverses rating and frozen-clock roles for Black to move", () => {
+    const input = scratchModelInput({
+      fen: "8/8/8/8/8/8/7k/K7 b - - 0 1",
+      evalCp: 20,
+      sideToMove: "b",
+      whiteRating: 1400,
+      blackRating: 1700,
+      whiteClock: 12,
+      blackClock: 45,
+      initialClock: 180,
+    });
+    expect(input.stmRating).toBe(1700);
+    expect(input.oppRating).toBe(1400);
+    expect(input.stmClock).toBe(45);
+    expect(input.oppClock).toBe(12);
   });
 });

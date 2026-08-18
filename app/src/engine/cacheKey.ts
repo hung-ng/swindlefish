@@ -12,7 +12,8 @@ import { SEARCH_DEPTH } from "./uci";
  *
  * MultiPV is not folded in here because it varies per call; `cacheKey` adds it.
  */
-export const ENGINE_ID = `sf16-nnue/d${SEARCH_DEPTH}`;
+export const ENGINE_CACHE_SCHEMA = 2;
+export const ENGINE_ID = `sf16-nnue/d${SEARCH_DEPTH}/schema${ENGINE_CACHE_SCHEMA}`;
 
 /**
  * A FEN reduced to the fields that identify the position.

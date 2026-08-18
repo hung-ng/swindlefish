@@ -1,16 +1,7 @@
 import { countWinPreserving, isNarrow } from "../engine/narrowness";
 import type { Candidate } from "../engine/stockfish";
 import { practicalScore, type PracticalInput } from "../model/winprob";
-
-/**
- * Three tiers, in expected points. Deliberately not the blunder taxonomy: the
- * point is to be kinder *and* more honest than "blunder", which charges the same
- * word to a drop that lost the game and a drop that lost a won game's polish.
- */
-export type MoveLabel = "cheap" | "costly" | "decisive";
-
-export const COSTLY_THRESHOLD = 0.1;
-export const DECISIVE_THRESHOLD = 0.25;
+import { baseLabelFor, type MoveLabel } from "./classification";
 
 export interface GradedMove {
   /** Expected points given up, in [0, 1]. */
@@ -27,7 +18,7 @@ export interface GradedMove {
    */
   scoreBefore: number;
   scoreAfter: number;
-  label: MoveLabel;
+  baseLabel: MoveLabel;
   /** Win-preserving candidate count, or null when the position was not searched. */
   k: number | null;
   /**
@@ -36,14 +27,8 @@ export interface GradedMove {
    * instead of always claiming "of 20".
    */
   candidateCount: number;
-  /** Set only when a costly move happened in a narrow position. */
+  /** Set only when a mistake or blunder happened in a narrow position. */
   narrowNote: string | null;
-}
-
-function labelFor(cost: number): MoveLabel {
-  if (cost >= DECISIVE_THRESHOLD) return "decisive";
-  if (cost >= COSTLY_THRESHOLD) return "costly";
-  return "cheap";
 }
 
 /**
@@ -81,11 +66,11 @@ export function gradeMove(args: {
     ...(afterFen === undefined ? {} : { fen: afterFen }),
   });
   const cost = Math.max(0, scoreBefore - scoreAfter);
-  const label = labelFor(cost);
+  const baseLabel = baseLabelFor(cost);
 
   const k = candidates.length > 0 ? countWinPreserving(candidates) : null;
   const narrowNote =
-    label !== "cheap" && isNarrow(candidates)
+    cost > 0.1 && isNarrow(candidates)
       ? `narrow: ${k} of ${candidates.length} moves held the win here`
       : null;
 
@@ -93,7 +78,7 @@ export function gradeMove(args: {
     cost,
     scoreBefore,
     scoreAfter,
-    label,
+    baseLabel,
     k,
     candidateCount: candidates.length,
     narrowNote,

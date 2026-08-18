@@ -1,5 +1,18 @@
 import type { ReactNode } from "react";
-import type { Playback } from "../useReviewPlayback";
+
+export interface MoveNavigation {
+  first(): void;
+  previous(): void;
+  next(): void;
+  last(): void;
+  togglePlay(): void;
+  isPlaying: boolean;
+  canFirst: boolean;
+  canPrevious: boolean;
+  canNext: boolean;
+  canLast: boolean;
+  canPlay: boolean;
+}
 
 /*
  * Glyphs are inline so they inherit `currentColor` and need no icon font. Each
@@ -80,42 +93,48 @@ const SKIP_FORWARD = icon(
  * accessible name and as the tooltip, so nothing is lost to a screen reader or
  * to a user hovering for a reminder (022 §2.3).
  */
-export function MoveTransport({ playback }: { playback: Playback }) {
+export function MoveTransport({
+  navigation,
+  disabled = false,
+}: {
+  navigation: MoveNavigation;
+  disabled?: boolean;
+}) {
   const controls = [
     {
       label: "Start",
       hint: "Home",
       glyph: SKIP_BACK,
-      action: playback.first,
-      disabled: !playback.canGoBack,
+      action: navigation.first,
+      disabled: !navigation.canFirst,
     },
     {
       label: "Previous move",
       hint: "Left arrow",
       glyph: STEP_BACK,
-      action: playback.previous,
-      disabled: !playback.canGoBack,
+      action: navigation.previous,
+      disabled: !navigation.canPrevious,
     },
     {
-      label: playback.isPlaying ? "Pause" : "Play",
+      label: navigation.isPlaying ? "Pause" : "Play",
       hint: "Space",
-      glyph: playback.isPlaying ? PAUSE : PLAY,
-      action: playback.togglePlay,
-      disabled: !playback.canGoForward && !playback.isPlaying,
+      glyph: navigation.isPlaying ? PAUSE : PLAY,
+      action: navigation.togglePlay,
+      disabled: !navigation.canPlay,
     },
     {
       label: "Next move",
       hint: "Right arrow",
       glyph: STEP_FORWARD,
-      action: playback.next,
-      disabled: !playback.canGoForward,
+      action: navigation.next,
+      disabled: !navigation.canNext,
     },
     {
       label: "End",
       hint: "End",
       glyph: SKIP_FORWARD,
-      action: playback.last,
-      disabled: !playback.canGoForward,
+      action: navigation.last,
+      disabled: !navigation.canLast,
     },
   ];
 
@@ -124,7 +143,7 @@ export function MoveTransport({ playback }: { playback: Playback }) {
       className="transport"
       role="group"
       aria-label="Move navigation"
-      aria-disabled={playback.locked || undefined}
+      aria-disabled={disabled || undefined}
     >
       {controls.map((control) => (
         <button
@@ -133,7 +152,7 @@ export function MoveTransport({ playback }: { playback: Playback }) {
           className="transport-button"
           title={`${control.label} (${control.hint})`}
           aria-label={`${control.label}, ${control.hint}`}
-          disabled={control.disabled}
+          disabled={disabled || control.disabled}
           onClick={control.action}
         >
           {control.glyph}

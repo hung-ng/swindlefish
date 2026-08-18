@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { LABEL_COPY, type MoveLabel } from "../review/classification";
 import type { MoveFrame } from "../review/timeline";
 import { MoveTable } from "./MoveTable";
 
@@ -23,7 +24,7 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     engineBefore: null,
     engineAfter: null,
     cost: null,
-    label: null,
+    classification: null,
     k: null,
     candidateCount: null,
     narrowness: ply % 2 === 1 ? "pending" : "inapplicable",
@@ -31,6 +32,15 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     wasNarrowWin: false,
     threwNarrowWin: false,
     ...overrides,
+  };
+}
+
+function classified(label: MoveLabel, pointsLost: number) {
+  return {
+    label,
+    symbol: LABEL_COPY[label].symbol,
+    pointsLost,
+    achievement: label === "brilliant" || label === "great",
   };
 }
 
@@ -55,30 +65,21 @@ describe("MoveTable", () => {
     expect(screen.queryByText(/cost|threw/i)).not.toBeInTheDocument();
   });
 
-  it("shows only compact narrow and thrown markers", () => {
+  it("shows only visible chess annotations in routine score cells", () => {
     render(
       <MoveTable
         frames={[
-          frame(1, { label: "costly", cost: 0.14 }),
-          frame(2, { label: "decisive", cost: 0.28 }),
-          frame(3, {
-            label: "cheap",
-            cost: 0,
-            k: 2,
-            candidateCount: 20,
-            narrowness: "known",
-            wasNarrowWin: true,
-          }),
+          frame(1, { classification: classified("good", 1) }),
+          frame(2, { classification: classified("mistake", 14) }),
         ]}
         selectedPly={null}
         onSelect={() => {}}
       />,
     );
-    expect(screen.queryByText(/cost 14|threw 28|narrow 2\/20/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Threw 28 practical points")).toHaveTextContent("▼");
-    expect(
-      screen.getByLabelText("Narrow: 2 of 20 moves held the win"),
-    ).toHaveTextContent("▲");
+    expect(screen.queryByText("Good")).not.toBeInTheDocument();
+    expect(screen.queryByText("▲")).not.toBeInTheDocument();
+    expect(screen.queryByText("▼")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Mistake, 14 practical points lost")).toHaveTextContent("?");
   });
 
   it("shows time spent when it is known, and nothing when it is not", () => {
@@ -106,55 +107,15 @@ describe("MoveTable", () => {
     expect(screen.queryByText(/cost|threw/i)).not.toBeInTheDocument();
   });
 
-  it("shows narrowness only on reviewed-player moves", () => {
+  it("uses an accessible compact ellipsis while analysis is pending", () => {
     render(
       <MoveTable
-        frames={[
-          frame(1, {
-            label: "costly",
-            cost: 0.2,
-            k: 2,
-            candidateCount: 20,
-            narrowness: "known",
-            wasNarrowWin: true,
-          }),
-          frame(2, {
-            label: "costly",
-            cost: 0.2,
-            narrowness: "inapplicable",
-            wasNarrowWin: true,
-          }),
-        ]}
+        frames={[frame(1)]}
         selectedPly={null}
         onSelect={() => {}}
       />,
     );
-    const narrow = screen.getAllByLabelText(/narrow:/i);
-    expect(narrow).toHaveLength(1);
-  });
-
-  it("does not badge a quiet position as narrow", () => {
-    // Regression, caught in the browser: `countWinPreserving` returns 0 in any
-    // position where nothing is winning, so gating the badge on `k <= 3` alone
-    // labelled every ordinary opening move "narrow 0/20". Narrowness requires a
-    // *winning* position, which is what `wasNarrowWin` carries.
-    render(
-      <MoveTable
-        frames={[
-          frame(1, {
-            label: "cheap",
-            cost: 0,
-            k: 0,
-            candidateCount: 20,
-            narrowness: "known",
-            wasNarrowWin: false,
-          }),
-        ]}
-        selectedPly={null}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.queryByLabelText(/narrow:/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Analysis pending")).toHaveTextContent("…");
   });
 
   it("marks the selected move with state, not colour alone", () => {
@@ -173,7 +134,7 @@ describe("MoveTable", () => {
     expect(onSelect).toHaveBeenCalledWith(2);
   });
 
-  it("leaves notation readable but disables selection while review is locked", () => {
+  it("keeps the score visible but disables move selection while locked", async () => {
     const onSelect = vi.fn();
     render(
       <MoveTable
@@ -184,9 +145,9 @@ describe("MoveTable", () => {
       />,
     );
 
-    expect(screen.getByText("e4")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /e4/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /e5/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /e5/ }));
     expect(onSelect).not.toHaveBeenCalled();
   });
 

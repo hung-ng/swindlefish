@@ -29,15 +29,8 @@ interface PlaybackOptions {
   locked?: boolean;
 }
 
-/** Whether a keyboard event came from somewhere the user is typing. */
-function isEditable(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  return ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName);
-}
-
 /**
- * Selected state, navigation, autoplay, and keyboard handling for the workspace.
+ * Selected state, navigation, and autoplay for the workspace.
  *
  * Split from `useReview` (018 §6), which keeps import and the asynchronous engine
  * lifecycle. Every navigation mechanism — move row, transport, timeline, shortcut,
@@ -125,9 +118,9 @@ export function useReviewPlayback(
     setIsPlaying((playing) => !playing);
   }, [locked]);
 
-  // A lock is a state boundary, not only a visual treatment. Returning to the
-  // start ensures an in-flight review can never leave a provisional frame on the
-  // board if the same hook instance is reused for another engine run.
+  // The lock is a state boundary, not only a disabled treatment. If analysis
+  // restarts while this hook is mounted, no provisional frame may remain on
+  // the board and autoplay must stop immediately.
   useEffect(() => {
     if (!locked) return;
     setSelectedPly(null);
@@ -159,39 +152,6 @@ export function useReviewPlayback(
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
-
-  useEffect(() => {
-    if (locked) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditable(event.target)) return;
-      switch (event.key) {
-        case "Home":
-          event.preventDefault();
-          first();
-          break;
-        case "ArrowLeft":
-          event.preventDefault();
-          previous();
-          break;
-        case " ":
-          event.preventDefault();
-          togglePlay();
-          break;
-        case "ArrowRight":
-          event.preventDefault();
-          next();
-          break;
-        case "End":
-          event.preventDefault();
-          last();
-          break;
-        default:
-          break;
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [first, last, locked, next, previous, togglePlay]);
 
   const canGoNextNotable =
     !locked && nextNotable(frames, selectedPly) !== null;

@@ -44,6 +44,7 @@ export function App() {
     report,
     isComplete,
     orientation,
+    analysisServices,
     loadGames,
     loadAccount,
     clearError,
@@ -120,6 +121,7 @@ export function App() {
         isComplete={isComplete}
         progress={progress}
         site={site}
+        analysisServices={analysisServices}
         onBack={backToPicker}
         onHome={showLanding}
         homeHref={viewHref("landing")}

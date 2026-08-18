@@ -55,9 +55,9 @@ export interface ParsedGame {
   /** Null when the PGN carried no TimeControl header. */
   timeControl: string | null;
   /**
-   * Seconds on each clock at move one, or null when TimeControl was absent or
-   * unparseable. Plan 018 §4.2 forbids showing a fallback as if it were real;
-   * `toModelInput` supplies the model's own fallback instead.
+   * The larger actual move-one clock, or null when TimeControl was absent or
+   * unparseable. Use `initialClockForSide` for player-specific comparisons: a
+   * Lichess berserk can make the two starting clocks differ.
    */
   initialClock: number | null;
   /**
@@ -83,6 +83,16 @@ export interface ParsedGame {
    */
   playedAt: number | null;
   positions: GamePosition[];
+}
+
+/** The actual move-one clock for one side, including a Lichess berserk. */
+export function initialClockForSide(
+  game: ParsedGame,
+  playerIsWhite: boolean,
+): number | null {
+  const first = game.positions[0];
+  if (!first) return game.initialClock;
+  return playerIsWhite ? first.whiteClock : first.blackClock;
 }
 
 const HEADER_RE = /^\[(\w+)\s+"([^"]*)"\]$/;

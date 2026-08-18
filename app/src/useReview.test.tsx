@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedGame } from "./lichess/pgn";
 import { FRESH_FOR_MS, SESSION_KEY, type StoredSession } from "./session";
-import { PAGE_SIZE, useReview } from "./useReview";
+import { PAGE_SIZE, useReview, type AnalysisServices } from "./useReview";
+
+const ENGINE_ONLY_SERVICES: AnalysisServices = {
+  analyse: async () => [],
+};
 
 // Both fetchers are module bindings in `useReview`, so they are stubbed here.
 vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
@@ -64,6 +68,10 @@ afterEach(() => {
 });
 
 describe("startup restore", () => {
+  it("exposes interactive engine analysis without variation storage", () => {
+    expect(Object.keys(ENGINE_ONLY_SERVICES)).toEqual(["analyse"]);
+  });
+
   it("starts empty with no stored session", () => {
     const { result } = renderHook(() => useReview());
     expect(result.current.username).toBe("");

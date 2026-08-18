@@ -1,9 +1,15 @@
 import { cacheKey } from "./cacheKey";
 import { MemoryCacheStore, type CacheStore } from "./cacheStore";
+import {
+  PriorityLeasePool,
+  type SearchPriority,
+} from "./priorityLeasePool";
 import { MULTI_PV, SEARCH_DEPTH, parseInfoLine } from "./uci";
 
 export interface Candidate {
   uci: string;
+  /** Complete principal variation, beginning with `uci`. */
+  pv: string[];
   /** Side-to-move view, centipawns. Mate is collapsed to +/-MATE_CP. */
   evalCp: number;
   /** Whether `evalCp` came from a mate score rather than a centipawn one. */
@@ -118,7 +124,11 @@ export class Engine {
    * Only the deepest info line seen per multipv slot is kept: the engine reports
    * every iteration, and shallow lines would otherwise overwrite deep ones.
    */
-  analyse(fen: string, multipv: number = MULTI_PV): Promise<Candidate[]> {
+  analyse(
+    fen: string,
+    multipv: number = MULTI_PV,
+    _priority: SearchPriority = "background",
+  ): Promise<Candidate[]> {
     const run = async (): Promise<Candidate[]> => {
       await this.ready;
       if (multipv !== this.currentMultiPv) {
@@ -128,7 +138,7 @@ export class Engine {
       return new Promise<Candidate[]>((resolve) => {
         const best = new Map<
           number,
-          { evalCp: number; isMate: boolean; uci: string; depth: number }
+          { evalCp: number; isMate: boolean; uci: string; pv: string[]; depth: number }
         >();
 
         const onMessage = (event: MessageEvent) => {
@@ -141,6 +151,7 @@ export class Engine {
                 evalCp: info.evalCp,
                 isMate: info.isMate,
                 uci: info.uci,
+                pv: info.pv,
                 depth: info.depth,
               });
             }
@@ -152,6 +163,7 @@ export class Engine {
               .sort((a, b) => a[0] - b[0])
               .map(([rank, entry]) => ({
                 uci: entry.uci,
+                pv: entry.pv,
                 evalCp: entry.evalCp,
                 isMate: entry.isMate,
                 rank,
@@ -306,9 +318,7 @@ export async function readThrough(
  */
 export class EnginePool {
   private engines: Engine[];
-  /** Resolves when an engine goes idle, for callers that arrived while all were busy. */
-  private waiting: Array<(engine: Engine) => void> = [];
-  private idle: Engine[];
+  private leases: PriorityLeasePool<Engine>;
   /**
    * Searches currently running, keyed by cache key.
    *
@@ -328,7 +338,7 @@ export class EnginePool {
     const count = Math.max(1, options.size ?? plan.engines);
     const threads = options.threadsEach ?? plan.threadsEach;
     this.engines = Array.from({ length: count }, () => new Engine(threads));
-    this.idle = [...this.engines];
+    this.leases = new PriorityLeasePool(this.engines);
     // Defaults to a process-lifetime store, which is exactly the behaviour this
     // class had before persistence. A persistent store is injected by the
     // caller (see `useReview`).
@@ -357,18 +367,6 @@ export class EnginePool {
     return this.inFlight.size;
   }
 
-  private acquire(): Promise<Engine> {
-    const free = this.idle.pop();
-    if (free) return Promise.resolve(free);
-    return new Promise((resolve) => this.waiting.push(resolve));
-  }
-
-  private release(engine: Engine): void {
-    const next = this.waiting.shift();
-    if (next) next(engine);
-    else this.idle.push(engine);
-  }
-
   /**
    * Analyse one position on whichever engine is free first.
    *
@@ -385,7 +383,11 @@ export class EnginePool {
    * depended on the searching engine's history would not be safe to hand to a
    * later caller, let alone a later session.
    */
-  analyse(fen: string, multipv: number = MULTI_PV): Promise<Candidate[]> {
+  analyse(
+    fen: string,
+    multipv: number = MULTI_PV,
+    priority: SearchPriority = "background",
+  ): Promise<Candidate[]> {
     // Keyed by width as well as position: a multipv-1 result cannot satisfy a
     // caller that needs the full candidate list, though the reverse would be
     // safe. Keeping them separate is the simpler correctness story, and the
@@ -400,11 +402,11 @@ export class EnginePool {
     const missesBefore = this.misses;
     const search = readThrough(this.store, fen, multipv, async () => {
       this.misses += 1;
-      const engine = await this.acquire();
+      const engine = await this.leases.acquire(priority);
       try {
-        return await engine.analyse(fen, multipv);
+        return await engine.analyse(fen, multipv, priority);
       } finally {
-        this.release(engine);
+        this.leases.release(engine);
       }
     }).then((value) => {
       this.inFlight.delete(key);

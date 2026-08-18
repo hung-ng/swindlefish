@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MoveFrame } from "./review/timeline";
+import { useMoveNavigationShortcuts } from "./useMoveNavigationShortcuts";
 import { AUTOPLAY_INTERVAL_MS, useReviewPlayback } from "./useReviewPlayback";
 
 function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
@@ -22,7 +23,7 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
     engineBefore: null,
     engineAfter: null,
     cost: null,
-    label: null,
+    classification: null,
     k: null,
     candidateCount: null,
     narrowness: "pending",
@@ -34,6 +35,24 @@ function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
 }
 
 const FRAMES = [frame(1), frame(2), frame(3)];
+
+function usePlaybackWithShortcuts(locked = false) {
+  const playback = useReviewPlayback(FRAMES, { locked });
+  useMoveNavigationShortcuts({
+    first: playback.first,
+    previous: playback.previous,
+    next: playback.next,
+    last: playback.last,
+    togglePlay: playback.togglePlay,
+    isPlaying: playback.isPlaying,
+    canFirst: playback.canGoBack,
+    canPrevious: playback.canGoBack,
+    canNext: playback.canGoForward,
+    canLast: playback.canGoForward,
+    canPlay: playback.canGoForward || playback.isPlaying,
+  });
+  return playback;
+}
 
 describe("navigation bounds", () => {
   it("starts at the initial position", () => {
@@ -60,33 +79,33 @@ describe("navigation bounds", () => {
     expect(result.current.selectedPly).toBeNull();
   });
 
-  it("blocks every navigation entry point while review is locked", () => {
-    const { result } = renderHook(() =>
-      useReviewPlayback(FRAMES, { locked: true }),
-    );
-
+  it("blocks every navigation action while locked", () => {
+    const { result } = renderHook(() => useReviewPlayback(FRAMES, { locked: true }));
     act(() => {
       result.current.select(2);
       result.current.next();
       result.current.last();
       result.current.toNextNotable();
       result.current.togglePlay();
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     });
-
-    expect(result.current.locked).toBe(true);
     expect(result.current.selectedPly).toBeNull();
     expect(result.current.isPlaying).toBe(false);
     expect(result.current.canGoBack).toBe(false);
     expect(result.current.canGoForward).toBe(false);
+    expect(result.current.canGoNextNotable).toBe(false);
+    expect(result.current.canGoPreviousNotable).toBe(false);
+    expect(result.current.locked).toBe(true);
   });
 
-  it("returns to the initial position when an active review becomes locked", () => {
+  it("returns to the initial position and stops autoplay when locked", () => {
     const { result, rerender } = renderHook(
       ({ locked }) => useReviewPlayback(FRAMES, { locked }),
       { initialProps: { locked: false } },
     );
-    act(() => result.current.select(2));
+    act(() => {
+      result.current.select(2);
+      result.current.togglePlay();
+    });
 
     rerender({ locked: true });
 
@@ -150,11 +169,19 @@ describe("autoplay", () => {
 
 describe("keyboard", () => {
   it("advances on ArrowRight", () => {
-    const { result } = renderHook(() => useReviewPlayback(FRAMES));
+    const { result } = renderHook(() => usePlaybackWithShortcuts());
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     });
     expect(result.current.selectedPly).toBe(1);
+  });
+
+  it("does not navigate with shortcuts while locked", () => {
+    const { result } = renderHook(() => usePlaybackWithShortcuts(true));
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+    expect(result.current.selectedPly).toBeNull();
   });
 
   it("ignores shortcuts while an input has focus", () => {
@@ -163,7 +190,7 @@ describe("keyboard", () => {
     const input = document.createElement("input");
     document.body.appendChild(input);
     input.focus();
-    const { result } = renderHook(() => useReviewPlayback(FRAMES));
+    const { result } = renderHook(() => usePlaybackWithShortcuts());
     act(() => {
       input.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),

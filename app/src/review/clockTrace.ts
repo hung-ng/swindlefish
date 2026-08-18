@@ -1,4 +1,4 @@
-import type { ParsedGame } from "../lichess/pgn";
+import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
 
 export interface ClockTrace {
   /**
@@ -49,7 +49,7 @@ export function clockTrace(
   return {
     readings,
     low: Math.min(...readings),
-    initialClock: game.initialClock,
+    initialClock: initialClockForSide(game, playerIsWhite),
   };
 }
 

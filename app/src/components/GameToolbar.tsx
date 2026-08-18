@@ -154,7 +154,7 @@ export function GameToolbar({
           may update after every search without flooding a screen reader. */}
       <span className="visually-hidden" role="status" aria-live="polite">
         {isAnalyzing
-          ? "Analysis in progress. Move review is locked."
+          ? "Analysis in progress. Move grades will appear as they are ready."
           : "Analysis complete. Move review is ready."}
       </span>
       <button

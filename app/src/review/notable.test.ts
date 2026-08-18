@@ -2,6 +2,24 @@ import { describe, expect, it } from "vitest";
 import type { MoveFrame } from "./timeline";
 import { isNotable, nextNotable, previousNotable } from "./notable";
 
+function classification(label: NonNullable<MoveFrame["classification"]>["label"]) {
+  const symbols = {
+    brilliant: "!!",
+    great: "!",
+    best: "★",
+    good: null,
+    inaccuracy: "?!",
+    mistake: "?",
+    blunder: "??",
+  } as const;
+  return {
+    label,
+    symbol: symbols[label],
+    pointsLost: 0,
+    achievement: label === "brilliant" || label === "great",
+  };
+}
+
 function frame(overrides: Partial<MoveFrame> & { ply: number }): MoveFrame {
   return {
     san: "e4",
@@ -20,7 +38,7 @@ function frame(overrides: Partial<MoveFrame> & { ply: number }): MoveFrame {
     engineBefore: null,
     engineAfter: null,
     cost: null,
-    label: null,
+    classification: null,
     k: null,
     candidateCount: null,
     narrowness: "pending",
@@ -32,14 +50,14 @@ function frame(overrides: Partial<MoveFrame> & { ply: number }): MoveFrame {
 }
 
 describe("isNotable", () => {
-  it("stops on the reviewed player's costly, decisive, and narrow moves", () => {
-    expect(isNotable(frame({ ply: 1, label: "costly" }))).toBe(true);
-    expect(isNotable(frame({ ply: 2, label: "decisive" }))).toBe(true);
+  it("stops on the reviewed player's mistakes, blunders, and narrow moves", () => {
+    expect(isNotable(frame({ ply: 1, classification: classification("mistake") }))).toBe(true);
+    expect(isNotable(frame({ ply: 2, classification: classification("blunder") }))).toBe(true);
     expect(
       isNotable(
         frame({
           ply: 3,
-          label: "cheap",
+          classification: classification("good"),
           k: 2,
           narrowness: "known",
           wasNarrowWin: true,
@@ -51,7 +69,7 @@ describe("isNotable", () => {
   it("skips ungraded and cheap non-narrow moves", () => {
     expect(isNotable(frame({ ply: 1 }))).toBe(false);
     expect(
-      isNotable(frame({ ply: 2, label: "cheap", k: 12, narrowness: "known" })),
+      isNotable(frame({ ply: 2, classification: classification("good"), k: 12, narrowness: "known" })),
     ).toBe(false);
   });
 
@@ -62,7 +80,7 @@ describe("isNotable", () => {
       isNotable(
         frame({
           ply: 4,
-          label: "cheap",
+          classification: classification("good"),
           k: 0,
           candidateCount: 20,
           narrowness: "known",
@@ -80,13 +98,13 @@ describe("isNotable", () => {
       ply: 4,
       isReviewedPlayer: false,
       narrowness: "inapplicable",
-      label: "decisive",
+      classification: classification("blunder"),
     });
     const costly = frame({
       ply: 5,
       isReviewedPlayer: false,
       narrowness: "inapplicable",
-      label: "costly",
+      classification: classification("mistake"),
     });
     expect(isNotable(decisive)).toBe(true);
     expect(isNotable(costly)).toBe(false);
@@ -95,10 +113,10 @@ describe("isNotable", () => {
 
 describe("traversal", () => {
   const frames = [
-    frame({ ply: 1, label: "cheap" }),
-    frame({ ply: 2, label: "costly" }),
-    frame({ ply: 3, label: "cheap" }),
-    frame({ ply: 4, label: "decisive" }),
+    frame({ ply: 1, classification: classification("good") }),
+    frame({ ply: 2, classification: classification("mistake") }),
+    frame({ ply: 3, classification: classification("good") }),
+    frame({ ply: 4, classification: classification("blunder") }),
   ];
 
   it("finds the next notable ply after the current one", () => {

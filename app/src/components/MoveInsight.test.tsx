@@ -1,8 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { LABEL_COPY, type MoveLabel } from "../review/classification";
+import type { ScratchMove } from "../review/scratchLine";
 import type { MoveFrame } from "../review/timeline";
-import { MoveInsight } from "./MoveInsight";
+import { insightFromFrame, insightFromScratch, MoveInsight } from "./MoveInsight";
 
 function frame(overrides: Partial<MoveFrame> = {}): MoveFrame {
   return {
@@ -23,7 +25,7 @@ function frame(overrides: Partial<MoveFrame> = {}): MoveFrame {
     engineBefore: null,
     engineAfter: null,
     cost: 0.1,
-    label: "costly",
+    classification: classified("inaccuracy", 10),
     k: null,
     candidateCount: null,
     narrowness: "pending",
@@ -34,14 +36,69 @@ function frame(overrides: Partial<MoveFrame> = {}): MoveFrame {
   };
 }
 
+function classified(label: MoveLabel, pointsLost: number) {
+  return {
+    label,
+    symbol: LABEL_COPY[label].symbol,
+    pointsLost,
+    achievement: label === "brilliant" || label === "great",
+  };
+}
+
+function insight(overrides: Partial<MoveFrame> = {}, moverName = "respects_55") {
+  return (
+    <MoveInsight data={insightFromFrame(frame(overrides), moverName)} />
+  );
+}
+
 describe("MoveInsight", () => {
+  it("adapts ready and pending scratch moves without awarding an achievement", () => {
+    const input = {
+      evalCp: 0,
+      stmRating: 1500,
+      oppRating: 1500,
+      stmClock: 180,
+      oppClock: 180,
+      isMate: false,
+    };
+    const ready: ScratchMove = {
+      id: "scratch-1",
+      ply: 1,
+      moverIsWhite: true,
+      uci: "e2e4",
+      san: "e4",
+      fenBefore: "before",
+      fenAfter: "after",
+      evaluation: {
+        status: "ready",
+        evaluation: {
+          before: input,
+          after: input,
+          scoreBefore: 0.7,
+          scoreAfter: 0.69,
+          cost: 0.01,
+          classification: classified("best", 1),
+          k: 2,
+          candidateCount: 20,
+          narrowNote: null,
+          wasNarrowWin: true,
+          beforeCandidates: [],
+          afterCandidates: [],
+          terminal: null,
+        },
+      },
+    };
+
+    expect(insightFromScratch(ready, null)).toMatchObject({
+      classification: { label: "best", achievement: false },
+      narrowness: { state: "narrow", k: 2, candidateCount: 20 },
+    });
+    expect(insightFromScratch({ ...ready, evaluation: { status: "queued" } }, null).narrowness)
+      .toEqual({ state: "pending" });
+  });
+
   it("identifies the mover by name without claiming the viewer is a player", async () => {
-    render(
-      <MoveInsight
-        frame={frame({ secondsSpent: 9 })}
-        moverName="respects_55"
-      />,
-    );
+    render(insight({ secondsSpent: 9 }));
 
     expect(screen.getByText(/respects_55 · 9.0s spent/)).toBeInTheDocument();
     expect(screen.queryByText(/\byou\b/i)).not.toBeInTheDocument();
@@ -52,7 +109,7 @@ describe("MoveInsight", () => {
   });
 
   it("opens detail as an overlay instead of navigating away", async () => {
-    render(<MoveInsight frame={frame()} moverName="respects_55" />);
+    render(insight());
     expect(screen.queryByText(/practical score before/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
@@ -66,38 +123,30 @@ describe("MoveInsight", () => {
   });
 
   it("shows time in the selected-move header", () => {
-    render(
-      <MoveInsight
-        frame={frame({ secondsSpent: 95 })}
-        moverName="respects_55"
-      />,
-    );
+    render(insight({ secondsSpent: 95 }));
     expect(screen.getByText(/1:35.0 spent/)).toBeInTheDocument();
   });
 
   it("shows narrowness in the header from the authoritative position state", () => {
     render(
-      <MoveInsight
-        frame={frame({
+      insight({
           cost: 0.28,
-          label: "decisive",
+          classification: classified("blunder", 28),
           k: 2,
           candidateCount: 20,
           narrowness: "known",
           narrowNote: null,
           wasNarrowWin: true,
           threwNarrowWin: true,
-        })}
-        moverName="respects_55"
-      />,
+      }),
     );
 
     expect(screen.getByText(/narrow 2\/20/i)).toBeInTheDocument();
-    expect(screen.getByText("threw 28")).toBeInTheDocument();
+    expect(screen.getByText(/Blunder · 28 practical points lost/)).toBeInTheDocument();
   });
 
   it("closes the detail overlay with Escape", async () => {
-    render(<MoveInsight frame={frame()} moverName="respects_55" />);
+    render(insight());
     await userEvent.click(screen.getByRole("button", { name: "Why?" }));
     expect(screen.getByRole("region", { name: /why f6 changed/i })).toBeInTheDocument();
 
@@ -108,12 +157,9 @@ describe("MoveInsight", () => {
   });
 
   it("shows a zero score change without a negative sign", async () => {
-    render(
-      <MoveInsight
-        frame={frame({ cost: 0, label: "cheap" })}
-        moverName="respects_55"
-      />,
-    );
+    render(insight({ cost: 0, classification: classified("good", 0) }));
+
+    expect(screen.getByText(/Good · 0 practical points lost/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
     expect(screen.getByText("0")).toBeInTheDocument();
@@ -122,12 +168,10 @@ describe("MoveInsight", () => {
 
   it("keeps narrowness out of the detail for an opponent move", async () => {
     // Reviewed-player-only, permanently — not a pending state.
-    render(
-      <MoveInsight
-        frame={frame({ isReviewedPlayer: false, narrowness: "inapplicable" })}
-        moverName="amiratou210913"
-      />,
-    );
+    render(insight(
+      { isReviewedPlayer: false, narrowness: "inapplicable" },
+      "amiratou210913",
+    ));
 
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
 

@@ -1,6 +1,79 @@
 import { useEffect, useState } from "react";
+import type { MoveClassification } from "../review/classification";
+import { LABEL_COPY } from "../review/classification";
+import type { ScratchMove } from "../review/scratchLine";
 import type { MoveFrame } from "../review/timeline";
 import { formatSpent } from "./MoveTable";
+
+export interface MoveInsightData {
+  san: string;
+  moverIsWhite: boolean;
+  moverName: string | null;
+  classification: MoveClassification | null;
+  cost: number | null;
+  scoreBefore: number | null;
+  scoreAfter: number | null;
+  secondsSpent: number | null;
+  narrowness:
+    | { state: "narrow"; k: number; candidateCount: number }
+    | { state: "none" }
+    | { state: "inapplicable" }
+    | { state: "pending" };
+}
+
+export function insightFromFrame(
+  frame: MoveFrame,
+  moverName: string | null,
+): MoveInsightData {
+  const narrowness: MoveInsightData["narrowness"] =
+    frame.narrowness === "inapplicable"
+      ? { state: "inapplicable" }
+      : frame.narrowness === "pending"
+        ? { state: "pending" }
+        : frame.wasNarrowWin && frame.k !== null && frame.candidateCount !== null
+          ? { state: "narrow", k: frame.k, candidateCount: frame.candidateCount }
+          : { state: "none" };
+  return {
+    san: frame.san,
+    moverIsWhite: frame.moverIsWhite,
+    moverName,
+    classification: frame.classification,
+    cost: frame.cost,
+    scoreBefore: frame.scoreBefore,
+    scoreAfter: frame.scoreAfter,
+    secondsSpent: frame.secondsSpent,
+    narrowness,
+  };
+}
+
+export function insightFromScratch(
+  move: ScratchMove,
+  moverName: string | null,
+): MoveInsightData {
+  const evaluation = move.evaluation.status === "ready"
+    ? move.evaluation.evaluation
+    : null;
+  const narrowness: MoveInsightData["narrowness"] = evaluation === null
+    ? { state: "pending" }
+    : evaluation.wasNarrowWin && evaluation.k !== null
+      ? {
+          state: "narrow",
+          k: evaluation.k,
+          candidateCount: evaluation.candidateCount,
+        }
+      : { state: "none" };
+  return {
+    san: move.san,
+    moverIsWhite: move.moverIsWhite,
+    moverName,
+    classification: evaluation?.classification ?? null,
+    cost: evaluation?.cost ?? null,
+    scoreBefore: evaluation?.scoreBefore ?? null,
+    scoreAfter: evaluation?.scoreAfter ?? null,
+    secondsSpent: null,
+    narrowness,
+  };
+}
 
 function percent(value: number | null): string {
   return value === null ? "Not ready" : `${Math.round(value * 100)}`;
@@ -12,25 +85,8 @@ function scoreChange(cost: number | null): string {
   return points === 0 ? "0" : `−${points}`;
 }
 
-/**
- * The current move, with its before/after detail one click away.
- *
- * The detail used to be a separate "Position" tab, which restated three
- * figures already on screen and made "Why?" a navigation away from the move
- * list the reader was working in. It opens as an anchored overlay instead, so
- * the score stays in place while its explanation is read.
- *
- * Observations only. No alternative moves, no engine lines — and for an
- * opponent move that is the stricter constraint: this explains what their move
- * cost and must not drift into what they could have played (018 §5.2).
- */
-export function MoveInsight({
-  frame,
-  moverName,
-}: {
-  frame: MoveFrame | null;
-  moverName: string | null;
-}) {
+/** Selected real or scratch move detail; score rows stay compact around it. */
+export function MoveInsight({ data }: { data: MoveInsightData | null }) {
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -42,46 +98,41 @@ export function MoveInsight({
     return () => document.removeEventListener("keydown", close);
   }, [expanded]);
 
-  if (frame === null) {
+  if (data === null) {
     return (
       <section className="move-insight" aria-label="Current move">
-        <p className="insight-context">
-          The starting position. Step forward to see what each move was worth.
-        </p>
+        <p className="insight-context">Select a move to inspect it.</p>
       </section>
     );
   }
 
-  const points = frame.cost === null ? null : Math.round(frame.cost * 100);
-  const phrase =
-    frame.label === null || points === null || frame.label === "cheap"
-      ? null
-      : frame.label === "decisive"
-        ? `threw ${points}`
-        : `cost ${points}`;
-  const narrow =
-    frame.narrowness === "known" &&
-    frame.wasNarrowWin &&
-    frame.k !== null &&
-    frame.candidateCount !== null;
+  const points = data.classification?.pointsLost ?? null;
+  const phrase = data.classification
+    ? `${LABEL_COPY[data.classification.label].name} · ${points} practical ${points === 1 ? "point" : "points"} lost`
+    : null;
+  const narrow = data.narrowness.state === "narrow" ? data.narrowness : null;
 
   return (
     <section className="move-insight" aria-label="Current move">
       <p className="insight-line">
-        <span className="insight-san">{frame.san}</span>
+        <span className="insight-san">{data.san}</span>
+        {data.classification === null ? (
+          <span className="move-cost-phrase is-pending">Evaluation pending</span>
+        ) : null}
         {narrow ? (
           <span className="move-narrow-phrase">
-            <span aria-hidden="true">▲ </span>
-            narrow {frame.k}/{frame.candidateCount}
+            narrow {narrow.k}/{narrow.candidateCount}
           </span>
         ) : null}
         {phrase !== null ? (
-          <span className={`move-cost-phrase ${frame.label}`}>{phrase}</span>
+          <span className={`move-cost-phrase ${data.classification!.label}`}>
+            {phrase}
+          </span>
         ) : null}
         <span className="insight-mover">
-          {moverName ?? (frame.moverIsWhite ? "White" : "Black")}
-          {frame.secondsSpent !== null
-            ? ` · ${formatSpent(frame.secondsSpent)} spent`
+          {data.moverName ?? (data.moverIsWhite ? "White" : "Black")}
+          {data.secondsSpent !== null
+            ? ` · ${formatSpent(data.secondsSpent)} spent`
             : ""}
         </span>
       </p>
@@ -99,31 +150,29 @@ export function MoveInsight({
         <div
           className="insight-popover"
           role="region"
-          aria-label={`Why ${frame.san} changed the practical score`}
+          aria-label={`Why ${data.san} changed the practical score`}
         >
           <dl className="insight-figures">
             <div>
               <dt>Practical score before</dt>
-              <dd className="num">{percent(frame.scoreBefore)}</dd>
+              <dd className="num">{percent(data.scoreBefore)}</dd>
             </div>
             <div>
               <dt>Practical score after</dt>
-              <dd className="num">{percent(frame.scoreAfter)}</dd>
+              <dd className="num">{percent(data.scoreAfter)}</dd>
             </div>
             <div>
               <dt>Score change</dt>
-              <dd className="num">{scoreChange(frame.cost)}</dd>
+              <dd className="num">{scoreChange(data.cost)}</dd>
             </div>
-            {frame.narrowness === "known" ? (
+            {narrow ? (
               <div>
                 <dt>Moves that held the win</dt>
-                <dd className="num">
-                  {frame.k} of {frame.candidateCount}
-                </dd>
+                <dd className="num">{narrow.k} of {narrow.candidateCount}</dd>
               </div>
             ) : null}
           </dl>
-          {frame.narrowness === "inapplicable" ? (
+          {data.narrowness.state === "inapplicable" ? (
             <p className="method-note">
               Narrowness is measured for the reviewed player's moves only, so it is
               not reported here.

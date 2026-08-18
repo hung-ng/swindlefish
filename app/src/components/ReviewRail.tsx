@@ -1,19 +1,23 @@
-import { useId, useState, type KeyboardEvent } from "react";
-import type { AccountReport } from "../review/report";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { completedGameSummary } from "../review/gameSummary";
+import { selectMoments } from "../review/moments";
 import type { MoveFrame } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import type { Playback } from "../useReviewPlayback";
+import type { ScratchAnalysis } from "../useScratchAnalysis";
 import { GamePanel } from "./GamePanel";
-import { MoveInsight } from "./MoveInsight";
+import { MomentsPanel } from "./MomentsPanel";
+import { insightFromFrame, insightFromScratch, MoveInsight } from "./MoveInsight";
 import { MoveTable } from "./MoveTable";
 import { NotableNavigator } from "./NotableNavigator";
-import { ScoreTimeline } from "./ScoreTimeline";
+import { ScratchMoveTable } from "./ScratchMoveTable";
 
-type Tab = "moves" | "summary";
+type Tab = "moments" | "moves" | "game";
 
 const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "moments", label: "Moments" },
   { id: "moves", label: "Moves" },
-  { id: "summary", label: "Summary" },
+  { id: "game", label: "Game" },
 ];
 
 /**
@@ -25,26 +29,81 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function ReviewRail({
   frames,
   playback,
-  report,
   game,
   whiteName,
   blackName,
   isComplete,
   progress,
+  scratch,
+  scratchOriginLabel = "game start",
+  onSelectGamePly,
+  onReturnToGame,
 }: {
   frames: MoveFrame[];
   playback: Playback;
-  report: AccountReport | null;
   game: ReviewedGame | null;
   whiteName: string;
   blackName: string;
   isComplete: boolean;
   progress: { done: number; total: number } | null;
+  scratch?: ScratchAnalysis;
+  scratchOriginLabel?: string;
+  onSelectGamePly?: (ply: number | null) => void;
+  onReturnToGame?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("moves");
+  const [tab, setTab] = useState<Tab>(() => isComplete ? "moments" : "moves");
   const baseId = useId();
+  const userSelectedTab = useRef(false);
+  const wasComplete = useRef(isComplete);
+  const focusMovesHeading = useRef(false);
+  const movesHeading = useRef<HTMLHeadingElement>(null);
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
   const totalPositions = progress?.total ?? frames.length;
+  const displayedMove = scratch?.currentMove ?? null;
+  const currentInsight = displayedMove
+    ? insightFromScratch(
+        displayedMove,
+        displayedMove.moverIsWhite ? whiteName : blackName,
+      )
+    : selected
+      ? insightFromFrame(
+          selected,
+          selected.moverIsWhite ? whiteName : blackName,
+        )
+      : null;
+  const moments = useMemo(() => selectMoments({ game, frames }), [game, frames]);
+  const wholeGameReady = isComplete &&
+    progress === null &&
+    frames.length > 0 &&
+    frames.every((frame) => frame.scoreAfter !== null && frame.engineAfter !== null);
+  const summary = useMemo(
+    () => wholeGameReady && game ? completedGameSummary({ game, frames }) : null,
+    [frames, game, wholeGameReady],
+  );
+
+  useEffect(() => {
+    if (
+      !wasComplete.current &&
+      isComplete &&
+      !userSelectedTab.current &&
+      !scratch?.active
+    ) {
+      setTab("moments");
+    }
+    wasComplete.current = isComplete;
+  }, [isComplete, scratch?.active]);
+
+  useEffect(() => {
+    if (tab === "moves" && focusMovesHeading.current) {
+      focusMovesHeading.current = false;
+      movesHeading.current?.focus();
+    }
+  }, [tab]);
+
+  const chooseTab = (next: Tab) => {
+    userSelectedTab.current = true;
+    setTab(next);
+  };
 
   /** Roving arrow-key movement between tabs, as the tab role requires. */
   const onTabKeyDown = (event: KeyboardEvent, index: number) => {
@@ -55,12 +114,15 @@ export function ReviewRail({
     event.stopPropagation();
     const delta = event.key === "ArrowRight" ? 1 : -1;
     const next = (index + delta + TABS.length) % TABS.length;
-    setTab(TABS[next].id);
+    chooseTab(TABS[next].id);
     document.getElementById(`${baseId}-tab-${TABS[next].id}`)?.focus();
   };
 
   return (
-    <section className="review-rail" aria-label="Review">
+    <section
+      className={`review-rail${scratch?.active ? " is-exploring" : ""}`}
+      aria-label="Review"
+    >
       <div role="tablist" aria-label="Review sections" className="rail-tabs">
         {TABS.map((entry, index) => (
           <button
@@ -72,7 +134,7 @@ export function ReviewRail({
             aria-selected={tab === entry.id}
             aria-controls={`${baseId}-panel-${entry.id}`}
             tabIndex={tab === entry.id ? 0 : -1}
-            onClick={() => setTab(entry.id)}
+            onClick={() => chooseTab(entry.id)}
             onKeyDown={(event) => onTabKeyDown(event, index)}
           >
             {entry.label}
@@ -86,8 +148,23 @@ export function ReviewRail({
         aria-labelledby={`${baseId}-tab-${tab}`}
         className="rail-panel"
       >
+        {tab === "moments" ? (
+          <MomentsPanel
+            moments={moments}
+            locked={playback.locked}
+            onSelect={(ply) => {
+              userSelectedTab.current = true;
+              focusMovesHeading.current = true;
+              setTab("moves");
+              (onSelectGamePly ?? playback.select)(ply);
+            }}
+          />
+        ) : null}
         {tab === "moves" ? (
           <>
+            <h2 ref={movesHeading} tabIndex={-1} className="visually-hidden">
+              Move review
+            </h2>
             {playback.locked ? (
               <div className="analysis-lock-note">
                 <strong>Analyzing game</strong>
@@ -96,38 +173,52 @@ export function ReviewRail({
                 </span>
               </div>
             ) : (
-              <MoveInsight
-                frame={selected}
-                moverName={
-                  selected === null
-                    ? null
-                    : selected.moverIsWhite
-                      ? whiteName
-                      : blackName
-                }
-              />
+              <MoveInsight data={currentInsight} />
             )}
             <MoveTable
               frames={frames}
               selectedPly={playback.selectedPly}
-              onSelect={playback.select}
+              onSelect={(ply) => (onSelectGamePly ?? playback.select)(ply)}
               locked={playback.locked}
+              exploration={scratch && scratch.moves.length > 0
+                ? {
+                    anchorPly: scratch.origin?.anchorPly ?? null,
+                    content: (
+                      <ScratchMoveTable
+                        originLabel={scratchOriginLabel}
+                        moves={scratch.moves}
+                        selectedIndex={scratch.selectedIndex}
+                        onSelect={scratch.select}
+                        onRetry={scratch.retry}
+                      />
+                    ),
+                  }
+                : undefined}
             />
-            <ScoreTimeline
-              frames={frames}
-              selectedPly={playback.selectedPly}
-              onSelect={playback.select}
-              locked={playback.locked}
-            />
-            <NotableNavigator playback={playback} />
+            {scratch?.active ? (
+              <div className="scratch-return-dock">
+                <button
+                  type="button"
+                  onClick={onReturnToGame ?? scratch.discard}
+                >
+                  Return to game
+                </button>
+              </div>
+            ) : (
+              <NotableNavigator playback={playback} />
+            )}
           </>
         ) : null}
-        {tab === "summary" ? (
+        {tab === "game" ? (
           <GamePanel
-            report={report}
-            game={game}
-            isComplete={isComplete && !playback.locked}
+            summary={summary}
+            isComplete={wholeGameReady}
             progress={progress}
+            onSelectMoment={(ply) => {
+              userSelectedTab.current = true;
+              setTab("moments");
+              (onSelectGamePly ?? playback.select)(ply);
+            }}
           />
         ) : null}
       </div>

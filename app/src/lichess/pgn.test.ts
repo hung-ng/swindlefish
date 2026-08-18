@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePgn } from "./pgn";
+import { initialClockForSide, parsePgn } from "./pgn";
 
 const PGN = `[Event "Rated blitz game"]
 [Site "https://lichess.org/abcd1234"]
@@ -204,6 +204,12 @@ describe("parsePgn on a real Lichess export", () => {
     expect(game.positions[0].whiteClock).toBe(150);
     expect(game.positions[0].blackClock).toBe(300);
     expect(game.initialClock).toBe(300);
+  });
+
+  it("retains the side-specific clock reference for a berserked player", () => {
+    const game = parsePgn(REAL_BERSERK_PGN);
+    expect(initialClockForSide(game, true)).toBe(150);
+    expect(initialClockForSide(game, false)).toBe(300);
   });
 
   it("keeps the increment out of the initial clock", () => {

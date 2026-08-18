@@ -3,8 +3,8 @@ import { MemoryCacheStore, NullCacheStore, SwappableCacheStore } from "./cacheSt
 import type { Candidate } from "./stockfish";
 
 const candidates: Candidate[] = [
-  { uci: "e2e4", evalCp: 31, isMate: false, rank: 1 },
-  { uci: "d2d4", evalCp: 24, isMate: false, rank: 2 },
+  { uci: "e2e4", pv: ["e2e4"], evalCp: 31, isMate: false, rank: 1 },
+  { uci: "d2d4", pv: ["d2d4"], evalCp: 24, isMate: false, rank: 2 },
 ];
 
 describe("MemoryCacheStore", () => {
@@ -26,7 +26,7 @@ describe("MemoryCacheStore", () => {
     const store = new MemoryCacheStore();
     const mutable = [...candidates];
     await store.set("k", mutable);
-    mutable.push({ uci: "g1f3", evalCp: 20, isMate: false, rank: 3 });
+    mutable.push({ uci: "g1f3", pv: ["g1f3"], evalCp: 20, isMate: false, rank: 3 });
     expect(await store.get("k")).toHaveLength(2);
   });
 });

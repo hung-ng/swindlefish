@@ -23,6 +23,8 @@ export interface ParsedInfo {
   isMate: boolean;
   /** First move of the principal variation. */
   uci: string;
+  /** Complete principal variation, beginning with `uci`. */
+  pv: string[];
 }
 
 /**
@@ -35,8 +37,10 @@ export function parseInfoLine(line: string): ParsedInfo | null {
   if (!line.startsWith("info ")) return null;
 
   // `\bpv\s` would also match "multipv", so the token is anchored on whitespace.
-  const pvMatch = /(?:^|\s)pv\s+(\S+)/.exec(line);
+  const pvMatch = /(?:^|\s)pv\s+(.+)$/.exec(line);
   if (!pvMatch) return null;
+  const pv = pvMatch[1].trim().split(/\s+/);
+  if (pv.length === 0 || pv[0] === "") return null;
 
   const depthMatch = /\bdepth\s+(\d+)/.exec(line);
   const multipvMatch = /\bmultipv\s+(\d+)/.exec(line);
@@ -56,6 +60,7 @@ export function parseInfoLine(line: string): ParsedInfo | null {
     depth: depthMatch ? Number(depthMatch[1]) : 0,
     evalCp,
     isMate: mateMatch !== null,
-    uci: pvMatch[1],
+    uci: pv[0],
+    pv,
   };
 }

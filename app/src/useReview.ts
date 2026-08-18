@@ -3,6 +3,7 @@ import { fetchRecentGames as fetchChesscomGames } from "./chesscom/api";
 import { SwappableCacheStore } from "./engine/cacheStore";
 import { openCacheStore } from "./engine/idbCacheStore";
 import { EnginePool } from "./engine/stockfish";
+import type { Analyser } from "./review/pipeline";
 import { fetchRecentGames as fetchLichessGames } from "./lichess/api";
 import type { ParsedGame } from "./lichess/pgn";
 import { playerSide } from "./playerSide";
@@ -24,6 +25,10 @@ export type Site = "lichess" | "chesscom";
 export interface AccountIdentity {
   site: Site;
   username: string;
+}
+
+export interface AnalysisServices {
+  analyse: Analyser["analyse"];
 }
 
 /** Games per picker page. Pure local slicing — turning pages never fetches. */
@@ -113,6 +118,15 @@ export function useReview() {
    * open a second connection to the same database and block on the version.
    */
   const store = useRef<SwappableCacheStore | null>(null);
+  const analysisServices = useMemo<AnalysisServices>(() => {
+    return {
+      analyse: (fen, multipv, priority) => {
+        store.current ??= new SwappableCacheStore(openCacheStore());
+        engine.current ??= new EnginePool({ store: store.current });
+        return engine.current.analyse(fen, multipv, priority);
+      },
+    };
+  }, []);
   /** Identity of the review currently allowed to update state. */
   const activeRun = useRef<object | null>(null);
   /** Guards the one-shot background refresh of a stale restored list. */
@@ -499,6 +513,7 @@ export function useReview() {
     report,
     isComplete,
     orientation,
+    analysisServices,
     loadGames,
     loadAccount,
     clearError,

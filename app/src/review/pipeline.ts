@@ -1,8 +1,11 @@
 import { isNarrow, WIN_THRESHOLD_CP } from "../engine/narrowness";
 import { MATE_CP } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
-import type { ParsedGame } from "../lichess/pgn";
+import type { SearchPriority } from "../engine/priorityLeasePool";
+import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
+import { BRILLIANT_ENABLED } from "./brilliantGate";
+import { classifyMove } from "./classification";
 import { toModelInput } from "./modelInput";
 import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
@@ -14,7 +17,11 @@ import type { ReviewedGame, ReviewedPosition } from "./verdict";
  * can ignore it entirely.
  */
 export interface Analyser {
-  analyse(fen: string, multipv?: number): Promise<Candidate[]>;
+  analyse(
+    fen: string,
+    multipv?: number,
+    priority?: SearchPriority,
+  ): Promise<Candidate[]>;
 }
 
 function bestEval(candidates: Candidate[]): number {
@@ -173,6 +180,22 @@ export function assembleReview(
       afterFen: position.fenAfter,
       candidates,
     });
+    const candidateEvidence = analyses[i]
+      ? isReviewedPlayer
+        ? "full"
+        : "best-only"
+      : "pending";
+    const classification = classifyMove({
+      cost: graded.cost,
+      scoreBefore: graded.scoreBefore,
+      scoreAfter: graded.scoreAfter,
+      playedUci: position.uci,
+      beforeFen: position.fen,
+      candidates: analyses[i],
+      candidateEvidence,
+      scope: isReviewedPlayer ? "reviewed-game" : "opponent-game",
+      brilliantEnabled: BRILLIANT_ENABLED,
+    });
 
     const wasNarrowWin = isNarrow(candidates);
     // Thrown = the position was a narrow win and the move gave the win away.
@@ -184,6 +207,7 @@ export function assembleReview(
       ply: position.ply,
       input,
       graded,
+      classification,
       afterEvalCp: afterEval,
       moverIsWhite,
       isReviewedPlayer,
@@ -229,5 +253,10 @@ export async function reviewGame(
   const positions = assembleReview(game, playerIsWhite, analyses);
   const result = resultFor(game, playerIsWhite);
 
-  return { id: game.id, initialClock: game.initialClock, result, positions };
+  return {
+    id: game.id,
+    initialClock: initialClockForSide(game, playerIsWhite),
+    result,
+    positions,
+  };
 }

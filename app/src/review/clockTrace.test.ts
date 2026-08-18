@@ -42,6 +42,20 @@ describe("clockTrace", () => {
     expect(clockTrace(parsePgn(WITH_CLOCKS), true)?.initialClock).toBe(180);
   });
 
+  it("uses a berserked player's actual starting clock as the scale", () => {
+    const game = parsePgn(`[Event "Berserk"]
+[Site "https://lichess.org/clock-berserk"]
+[White "Alice"]
+[Black "bob"]
+[Result "1-0"]
+[WhiteBerserk "true"]
+[TimeControl "300+0"]
+
+1. e4 { [%clk 0:02:25] } e5 { [%clk 0:04:55] } 1-0`);
+    expect(clockTrace(game, true)?.initialClock).toBe(150);
+    expect(clockTrace(game, false)?.initialClock).toBe(300);
+  });
+
   it("is null when the export carried no clock tags at all", () => {
     // Daily and correspondence games. Null is what the picker renders as an
     // absence rather than inventing a zero (018 §4.2).

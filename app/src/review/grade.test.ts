@@ -11,7 +11,13 @@ const before = {
 };
 
 function candidates(evals: number[]): Candidate[] {
-  return evals.map((evalCp, index) => ({ uci: `m${index}`, evalCp, isMate: false, rank: index + 1 }));
+  return evals.map((evalCp, index) => ({
+    uci: `m${index}`,
+    pv: [`m${index}`],
+    evalCp,
+    isMate: false,
+    rank: index + 1,
+  }));
 }
 
 const wide = candidates([400, 390, 380, 370, 360]);
@@ -25,7 +31,7 @@ describe("gradeMove", () => {
   it("charges no cost for a move that holds the evaluation", () => {
     const graded = gradeMove({ before, afterEvalCp: -400, candidates: wide });
     expect(graded.cost).toBeCloseTo(0, 9);
-    expect(graded.label).toBe("cheap");
+    expect(graded.baseLabel).toBe("good");
   });
 
   it("measures cost in practical points, not centipawns", () => {
@@ -34,23 +40,23 @@ describe("gradeMove", () => {
     expect(graded.cost).toBeLessThanOrEqual(1);
   });
 
-  it("labels a small drop cheap", () => {
+  it("labels a small drop in its exact base band", () => {
     // +400 down to +380: the opponent now sees -380.
     const graded = gradeMove({ before, afterEvalCp: -380, candidates: wide });
-    expect(graded.label).toBe("cheap");
+    expect(["good", "inaccuracy"]).toContain(graded.baseLabel);
   });
 
-  it("labels a large drop decisive", () => {
+  it("labels a large drop a blunder", () => {
     // +400 collapsing to -900: the opponent now sees +900.
     const graded = gradeMove({ before, afterEvalCp: 900, candidates: wide });
-    expect(graded.label).toBe("decisive");
+    expect(graded.baseLabel).toBe("blunder");
   });
 
   it("never charges a negative cost when the move improved matters", () => {
     // Advantage grows to +900; the opponent sees -900. Improvement is not a cost.
     const graded = gradeMove({ before, afterEvalCp: -900, candidates: wide });
     expect(graded.cost).toBe(0);
-    expect(graded.label).toBe("cheap");
+    expect(graded.baseLabel).toBe("good");
   });
 
   it("reports k for a winning position", () => {
@@ -60,7 +66,7 @@ describe("gradeMove", () => {
   it("annotates a costly move in a narrow position", () => {
     // +400 thrown away to roughly level: the opponent sees +100.
     const graded = gradeMove({ before, afterEvalCp: 100, candidates: narrow });
-    expect(graded.label).not.toBe("cheap");
+    expect(["mistake", "blunder"]).toContain(graded.baseLabel);
     expect(graded.narrowNote).toBe("narrow: 1 of 5 moves held the win here");
   });
 

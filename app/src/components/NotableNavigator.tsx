@@ -3,9 +3,8 @@ import type { Playback } from "../useReviewPlayback";
 /**
  * Jump between turning points.
  *
- * Traversal stops on the reviewed player's costly, decisive, and narrow moves,
- * and additionally on *decisive* opponent moves — see `notable.ts` for why merely
- * costly opponent moves are excluded (018 §5.1).
+ * Traversal stops on the reviewed player's achievements, mistakes, blunders,
+ * and narrow wins, plus opponent blunders — see `notable.ts` for the asymmetry.
  */
 export function NotableNavigator({ playback }: { playback: Playback }) {
   return (

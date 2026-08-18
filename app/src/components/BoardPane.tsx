@@ -1,4 +1,4 @@
-import { Board } from "./Board";
+import { Board, type BoardAnnotation } from "./Board";
 import type { MoveFrame } from "../review/timeline";
 
 /** The initial position, shown when nothing is selected. */
@@ -14,18 +14,34 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export function BoardPane({
   frame,
   orientation,
+  fen: controlledFen,
+  lastMove: controlledLastMove,
+  annotation,
+  onMoveRequest,
+  trustEventsForTesting,
 }: {
   frame: MoveFrame | null;
   orientation: "white" | "black";
+  fen?: string;
+  lastMove?: [string, string];
+  annotation?: BoardAnnotation;
+  onMoveRequest?: (move: { from: string; to: string }) => void;
+  trustEventsForTesting?: boolean;
 }) {
-  const fen = frame?.fenAfter ?? START_FEN;
-  const lastMove: [string, string] | undefined = frame
-    ? [frame.uci.slice(0, 2), frame.uci.slice(2, 4)]
-    : undefined;
+  const fen = controlledFen ?? frame?.fenAfter ?? START_FEN;
+  const lastMove: [string, string] | undefined = controlledLastMove ??
+    (frame ? [frame.uci.slice(0, 2), frame.uci.slice(2, 4)] : undefined);
 
   return (
     <div className="board-pane">
-      <Board fen={fen} orientation={orientation} lastMove={lastMove} />
+      <Board
+        fen={fen}
+        orientation={orientation}
+        lastMove={lastMove}
+        annotation={annotation}
+        onMoveRequest={onMoveRequest}
+        trustEventsForTesting={trustEventsForTesting}
+      />
     </div>
   );
 }

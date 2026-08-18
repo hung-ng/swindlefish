@@ -142,6 +142,7 @@ h3 {
   font-optical-sizing: auto;
   letter-spacing: -0.01em;
   scroll-margin-top: var(--space-6);
+  text-wrap: balance;
 }
 
 @media (prefers-reduced-motion: reduce) {

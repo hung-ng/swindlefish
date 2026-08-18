@@ -1,18 +1,23 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { playMoveSound, soundKindFor } from "../audio/moveSound";
 import { useMoveSound } from "../audio/useMoveSound";
 import { useSoundPreference } from "../audio/useSoundPreference";
 import type { ParsedGame } from "../lichess/pgn";
+import { annotationFor } from "../review/classification";
 import { pickerOutcome, type PickerOutcome } from "../review/gameMeta";
 import type { AccountReport } from "../review/report";
 import { buildTimeline } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import { useReviewPlayback } from "../useReviewPlayback";
+import { useMoveNavigationShortcuts } from "../useMoveNavigationShortcuts";
+import type { AnalysisServices } from "../useReview";
+import { useScratchAnalysis } from "../useScratchAnalysis";
 import { BoardPane } from "./BoardPane";
-import { EVEN } from "./DivergenceBar";
+import { engineBarScore, EVEN } from "./DivergenceBar";
 import { EvaluationRail, EvaluationReadings } from "./EvaluationRail";
 import { GameToolbar } from "./GameToolbar";
-import { MoveTransport } from "./MoveTransport";
+import { MoveTransport, type MoveNavigation } from "./MoveTransport";
+import { PromotionChooser } from "./PromotionChooser";
 import { PlayerStrip } from "./PlayerStrip";
 import { ReviewRail } from "./ReviewRail";
 
@@ -24,10 +29,18 @@ interface ReviewWorkspaceProps {
   isComplete: boolean;
   progress: { done: number; total: number } | null;
   site: "lichess" | "chesscom";
+  analysisServices?: AnalysisServices;
   onBack: () => void;
   onHome?: () => void;
   homeHref?: string;
+  trustBoardEventsForTesting?: boolean;
 }
+
+const FALLBACK_ANALYSIS: AnalysisServices = {
+  analyse: async () => {
+    throw new Error("Interactive analysis is unavailable");
+  },
+};
 
 /**
  * The desktop review workspace.
@@ -40,13 +53,14 @@ interface ReviewWorkspaceProps {
 export function ReviewWorkspace({
   game,
   reviewed,
-  report,
   orientation,
   isComplete,
   progress,
+  analysisServices = FALLBACK_ANALYSIS,
   onBack,
   onHome = onBack,
   homeHref,
+  trustBoardEventsForTesting = false,
 }: ReviewWorkspaceProps) {
   const [flipped, setFlipped] = useState(false);
   const playerIsWhite = orientation === "white";
@@ -59,17 +73,36 @@ export function ReviewWorkspace({
   // Progress remains non-null for the complete engine run. That is the honest
   // gate for move review; `isComplete` has the narrower reporting meaning that
   // every reviewed-player move is graded and can become true earlier.
-  const reviewLocked = progress !== null;
-  const playback = useReviewPlayback(frames, { locked: reviewLocked });
+  const isAnalyzing = progress !== null;
+  const playback = useReviewPlayback(frames, { locked: isAnalyzing });
+  const scratch = useScratchAnalysis({
+    game,
+    gamePly: playback.selectedPly,
+    analyser: { analyse: analysisServices.analyse },
+    onFollowGameMove: playback.select,
+  });
   const [soundOn, toggleSound] = useSoundPreference();
   const selected = frames.find((frame) => frame.ply === playback.selectedPly) ?? null;
 
-  const isFinalPly =
+  useEffect(() => {
+    if (isAnalyzing && scratch.active) scratch.discard();
+  }, [isAnalyzing, scratch.active, scratch.discard]);
+
+  const isFinalPly = !scratch.active &&
     selected !== null && selected.ply === frames[frames.length - 1]?.ply;
+  const soundPositionKey = scratch.currentMove
+    ? `scratch:${scratch.currentMove.id}`
+    : playback.selectedPly === null
+      ? null
+      : `game:${playback.selectedPly}`;
   useMoveSound(
-    playback.selectedPly,
+    soundPositionKey,
     playMoveSound,
-    selected === null ? "move" : soundKindFor(selected.san, isFinalPly),
+    scratch.currentMove
+      ? soundKindFor(scratch.currentMove.san)
+      : selected === null
+        ? "move"
+        : soundKindFor(selected.san, isFinalPly),
     !soundOn,
   );
 
@@ -81,16 +114,48 @@ export function ReviewWorkspace({
     : orientation;
 
   // Displayed state: after the selected move, or the initial position.
-  const displayedFen = selected?.fenAfter ?? game.positions[0]?.fen ?? "";
-  const whiteClock = selected?.whiteClockAfter ?? game.initialClock;
-  const blackClock = selected?.blackClockAfter ?? game.initialClock;
+  const inScratch = scratch.active;
+  const displayedFen = inScratch
+    ? scratch.currentFen
+    : selected?.fenAfter ?? game.positions[0]?.fen ?? "";
+  const initialWhiteClock = game.positions[0]?.whiteClock ?? game.initialClock;
+  const initialBlackClock = game.positions[0]?.blackClock ?? game.initialClock;
+  const whiteClock = inScratch
+    ? scratch.origin?.whiteClock ?? initialWhiteClock
+    : selected?.whiteClockAfter ?? initialWhiteClock;
+  const blackClock = inScratch
+    ? scratch.origin?.blackClock ?? initialBlackClock
+    : selected?.blackClockAfter ?? initialBlackClock;
 
   // The starting position is even, not unknown — a bar that begins blank reads
   // as broken. Everything after it, including the decided outcome of a
   // finished game, is already stated on the frame (see `buildTimeline`).
-  const scoreAfter = playback.selectedPly === null ? EVEN : (selected?.scoreAfter ?? null);
-  const engineAfter =
-    playback.selectedPly === null ? EVEN : (selected?.engineAfter ?? null);
+  const scratchReady =
+    scratch.currentMove?.evaluation.status === "ready"
+      ? scratch.currentMove.evaluation.evaluation
+      : null;
+  const scratchMoverIsWhite = scratch.currentMove?.moverIsWhite ?? true;
+  const scratchAsReviewed = (score: number | null): number | null =>
+    score === null
+      ? null
+      : scratchMoverIsWhite === playerIsWhite
+        ? score
+        : 1 - score;
+  const scoreAfter = scratch.currentMove
+    ? scratchAsReviewed(scratchReady?.scoreAfter ?? null)
+    : playback.selectedPly === null
+      ? EVEN
+      : (selected?.scoreAfter ?? null);
+  const scratchEngine = scratchReady
+    ? scratchReady.terminal
+      ? scratchReady.scoreAfter
+      : engineBarScore(-(scratchReady.afterCandidates[0]?.evalCp ?? 0))
+    : null;
+  const engineAfter = scratch.currentMove
+    ? scratchAsReviewed(scratchEngine)
+    : playback.selectedPly === null
+      ? EVEN
+      : (selected?.engineAfter ?? null);
 
   // The bar fills from the bottom edge of the board, so both readings have to be
   // stated for whoever is sitting at that edge — not for the reviewed player.
@@ -102,6 +167,81 @@ export function ReviewWorkspace({
 
   const practical = forBottom(scoreAfter);
   const engine = forBottom(engineAfter);
+
+  const selectGamePly = (ply: number | null) => {
+    if (isAnalyzing) return;
+    if (scratch.active) scratch.discard();
+    playback.select(ply);
+  };
+
+  const gameNavigation: MoveNavigation = {
+    first: () => selectGamePly(null),
+    previous: () => {
+      const current = playback.selectedPly === null
+        ? -1
+        : frames.findIndex((frame) => frame.ply === playback.selectedPly);
+      selectGamePly(current <= 0 ? null : frames[current - 1].ply);
+    },
+    next: () => {
+      const current = playback.selectedPly === null
+        ? -1
+        : frames.findIndex((frame) => frame.ply === playback.selectedPly);
+      selectGamePly(frames[Math.min(frames.length - 1, current + 1)]?.ply ?? null);
+    },
+    last: () => selectGamePly(frames[frames.length - 1]?.ply ?? null),
+    togglePlay: playback.togglePlay,
+    isPlaying: playback.isPlaying,
+    canFirst: playback.canGoBack,
+    canPrevious: playback.canGoBack,
+    canNext: playback.canGoForward,
+    canLast: playback.canGoForward,
+    canPlay: playback.canGoForward || playback.isPlaying,
+  };
+  const scratchNavigation: MoveNavigation = {
+    first: scratch.discard,
+    previous: scratch.previous,
+    next: () => {},
+    last: () => {},
+    togglePlay: () => {},
+    isPlaying: false,
+    canFirst: scratch.active,
+    canPrevious: scratch.active,
+    canNext: false,
+    canLast: false,
+    canPlay: false,
+  };
+  const activeNavigation = inScratch ? scratchNavigation : gameNavigation;
+  useMoveNavigationShortcuts(activeNavigation);
+
+  const displayedClassification = scratch.currentMove
+    ? scratch.currentMove.evaluation.status === "ready"
+      ? scratch.currentMove.evaluation.evaluation.classification
+      : null
+    : selected?.classification ?? null;
+  const displayedUci = scratch.currentMove?.uci ?? selected?.uci ?? null;
+  const visibleAnnotation = annotationFor(displayedClassification);
+  const boardAnnotation = displayedUci && visibleAnnotation
+    ? { square: displayedUci.slice(2, 4), ...visibleAnnotation }
+    : undefined;
+  const scratchOriginFrame = scratch.origin?.anchorPly === null
+    ? null
+    : frames.find((frame) => frame.ply === scratch.origin?.anchorPly) ?? null;
+  const scratchOriginLabel = scratch.origin?.anchorPly === null
+    ? "game start"
+    : scratchOriginFrame
+      ? `${Math.ceil(scratchOriginFrame.ply / 2)}${scratchOriginFrame.moverIsWhite ? "." : "..."} ${scratchOriginFrame.san}`
+      : `move ${Math.ceil((scratch.origin?.anchorPly ?? 0) / 2)}`;
+  const returnToGame = () => {
+    const anchorPly = scratch.origin?.anchorPly ?? playback.selectedPly;
+    scratch.discard();
+    playback.select(anchorPly);
+    window.requestAnimationFrame(() => {
+      const target = anchorPly === null
+        ? document.querySelector<HTMLElement>("#review-board")
+        : document.querySelector<HTMLButtonElement>(`[data-game-ply="${anchorPly}"]`);
+      target?.focus();
+    });
+  };
 
   const top = boardOrientation === "white" ? "black" : "white";
   // Read through `pickerOutcome` rather than re-deriving from `game.result`, so
@@ -139,7 +279,7 @@ export function ReviewWorkspace({
         black={game.black}
         timeControl={game.timeControl}
         progress={progress}
-        isAnalyzing={reviewLocked}
+        isAnalyzing={isAnalyzing}
         soundOn={soundOn}
         onToggleSound={toggleSound}
         onFlip={() => setFlipped((value) => !value)}
@@ -168,7 +308,24 @@ export function ReviewWorkspace({
               engine={engine}
               bottomSide={boardOrientation}
             />
-            <BoardPane frame={selected} orientation={boardOrientation} />
+            <BoardPane
+              frame={selected}
+              orientation={boardOrientation}
+              fen={displayedFen}
+              lastMove={
+                scratch.currentMove
+                  ? [scratch.currentMove.uci.slice(0, 2), scratch.currentMove.uci.slice(2, 4)]
+                  : undefined
+              }
+              annotation={boardAnnotation}
+              trustEventsForTesting={trustBoardEventsForTesting}
+              onMoveRequest={isAnalyzing
+                ? undefined
+                : (move) => {
+                    if (playback.isPlaying) playback.togglePlay();
+                    scratch.play(move);
+                  }}
+            />
           </div>
           {strip(top === "white" ? "black" : "white")}
         </div>
@@ -178,20 +335,36 @@ export function ReviewWorkspace({
             engine={engine}
             bottomSide={boardOrientation}
           />
-          <MoveTransport playback={playback} />
+          <MoveTransport navigation={activeNavigation} disabled={isAnalyzing} />
         </div>
       </div>
 
       <ReviewRail
         frames={frames}
         playback={playback}
-        report={report}
         game={reviewed}
         whiteName={game.white}
         blackName={game.black}
         isComplete={isComplete}
         progress={progress}
+        scratch={scratch}
+        scratchOriginLabel={scratchOriginLabel}
+        onSelectGamePly={selectGamePly}
+        onReturnToGame={returnToGame}
       />
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {scratch.announcement ? (
+          <span key={scratch.announcement.sequence}>{scratch.announcement.message}</span>
+        ) : null}
+      </p>
+      {!isAnalyzing && scratch.promotion ? (
+        <PromotionChooser
+          request={scratch.promotion}
+          color={displayedFen.split(" ")[1] === "b" ? "black" : "white"}
+          onChoose={scratch.choosePromotion}
+          onCancel={scratch.cancelPromotion}
+        />
+      ) : null}
     </main>
   );
 }

@@ -17,7 +17,13 @@ export function isReviewComplete(
   if (reviewed === null) return false;
 
   const graded = new Set(
-    reviewed.positions.filter((p) => p.isReviewedPlayer).map((p) => p.ply),
+    reviewed.positions
+      .filter((position) => (
+        position.isReviewedPlayer &&
+        position.graded.k !== null &&
+        position.classification !== null
+      ))
+      .map((position) => position.ply),
   );
 
   return game.positions

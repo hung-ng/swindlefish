@@ -1,10 +1,12 @@
 import { practicalScore, type PracticalInput } from "../model/winprob";
 import type { GradedMove } from "./grade";
+import type { MoveClassification } from "./classification";
 
 export interface ReviewedPosition {
   ply: number;
   input: PracticalInput;
   graded: GradedMove;
+  classification: MoveClassification | null;
   /**
    * Engine eval of the position this move *produced*, in the side-to-move view
    * — so it is the opponent's, and negating brings it back to the mover's.
@@ -29,9 +31,10 @@ export interface ReviewedPosition {
 export interface ReviewedGame {
   id: string;
   /**
-   * Seconds on the clock at move one — the Clock Tax reference. Null when the
-   * source published no usable TimeControl (018 §7.1); `gameClockTax` reports
-   * zero rather than taxing against an invented reference.
+   * Seconds on the reviewed player's clock at move one — the Clock Tax
+   * reference, including a Lichess berserk. Null when the source published no
+   * usable TimeControl (018 §7.1); `gameClockTax` reports zero rather than
+   * taxing against an invented reference.
    */
   initialClock: number | null;
   result: "win" | "loss" | "draw";

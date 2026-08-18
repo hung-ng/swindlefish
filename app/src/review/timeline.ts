@@ -1,6 +1,6 @@
 import { decidedScore, engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
-import type { MoveLabel } from "./grade";
+import type { MoveClassification } from "./classification";
 import type { ReviewedGame } from "./verdict";
 
 /**
@@ -52,7 +52,7 @@ export interface MoveFrame {
    * Plan 018 §7 names mixing the two as the likeliest defect here.
    */
   cost: number | null;
-  label: MoveLabel | null;
+  classification: MoveClassification | null;
   k: number | null;
   candidateCount: number | null;
   narrowness: NarrownessState;
@@ -89,7 +89,7 @@ export function buildTimeline(args: {
 
   // The decided outcome belongs to the final ply and lives here rather than in
   // a component, because more than one consumer reads it: the evaluation rail
-  // and the sparkline both render the last frame, and when only the rail
+  // and the completed-game arc both render the last frame, and when only the rail
   // substituted, a checkmate showed as decided beside a bar still reading the
   // pre-mate probability.
   //
@@ -169,7 +169,7 @@ export function buildTimeline(args: {
       engineBefore,
       engineAfter: finalEngineAfter,
       cost: graded?.graded.cost ?? null,
-      label: graded?.graded.label ?? null,
+      classification: graded?.classification ?? null,
       k: graded?.graded.k ?? null,
       candidateCount: graded?.graded.candidateCount ?? null,
       narrowness,

@@ -57,10 +57,16 @@ describe("buildTimeline", () => {
             cost: 0.3,
             scoreBefore: 0.5364890876751012,
             scoreAfter: 0.2364890876751012,
-            label: "decisive" as const,
+            baseLabel: "blunder" as const,
             k: 2,
             candidateCount: 20,
             narrowNote: null,
+          },
+          classification: {
+            label: "blunder" as const,
+            symbol: "??" as const,
+            pointsLost: 30,
+            achievement: false,
           },
           afterEvalCp: 0,
           moverIsWhite: true,
@@ -77,7 +83,7 @@ describe("buildTimeline", () => {
     expect(frames[0].wasNarrowWin).toBe(false);
     expect(frames[0].cost).toBeNull();
     expect(frames[2].cost).toBe(0.3);
-    expect(frames[2].label).toBe("decisive");
+    expect(frames[2].classification?.label).toBe("blunder");
     expect(frames[2].narrowness).toBe("known");
     expect(frames[2].k).toBe(2);
   });
@@ -107,10 +113,16 @@ describe("buildTimeline", () => {
             cost: 0.4,
             scoreBefore: 0.17823113162305,
             scoreAfter: 0.07823113162305,
-            label: "decisive" as const,
+            baseLabel: "blunder" as const,
             k: null,
             candidateCount: 0,
             narrowNote: null,
+          },
+          classification: {
+            label: "blunder" as const,
+            symbol: "??" as const,
+            pointsLost: 40,
+            achievement: false,
           },
           // White to move after Black's blunder, and winning by even more than
           // before — stated from White's side, as the engine reports it.
@@ -151,7 +163,7 @@ describe("decided endings", () => {
 
   it("states the outcome on the final frame of a checkmate", () => {
     // The defect this fixes: the rail substituted decidedScore while the
-    // sparkline read frame.scoreAfter, so the two disagreed at mate.
+    // completed-game arc reads frame.scoreAfter, so the two disagreed at mate.
     const game = parsePgn(mated);
     const frames = buildTimeline({ game, playerIsWhite: false, reviewed: null });
     const last = frames[frames.length - 1];
@@ -308,6 +320,12 @@ describe("time spent", () => {
           ply: 1,
           input: before,
           graded,
+          classification: {
+            label: graded.baseLabel,
+            symbol: null,
+            pointsLost: Math.round(graded.cost * 100),
+            achievement: false,
+          },
           afterEvalCp: -10000,
           moverIsWhite: true,
           isReviewedPlayer: true,
