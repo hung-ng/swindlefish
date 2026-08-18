@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { GamePicker } from "./components/GamePicker";
 import { LandingPage } from "./components/LandingPage";
 import { ReviewWorkspace } from "./components/ReviewWorkspace";
+import {
+  RenderedFixtureApp,
+  renderedFixtureFrom,
+} from "./RenderedFixtureApp";
 import { FETCH_MORE_STEP, useReview } from "./useReview";
 
 export { playerSide } from "./playerSide";
@@ -32,6 +36,13 @@ function viewHref(next: AppView): string {
 }
 
 export function App() {
+  const fixture = import.meta.env.DEV && typeof window !== "undefined"
+    ? renderedFixtureFrom(window.location.search)
+    : null;
+  return fixture ? <RenderedFixtureApp fixture={fixture} /> : <ReviewProduct />;
+}
+
+function ReviewProduct() {
   const {
     username,
     site,
