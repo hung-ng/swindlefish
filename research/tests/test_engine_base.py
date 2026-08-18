@@ -36,6 +36,33 @@ def test_handshake_completes(fake_engine_path):
         assert engine.is_alive
 
 
+def test_handshake_records_the_reported_engine_identity(fake_engine_path):
+    with UCIEngine([sys.executable, str(fake_engine_path)]) as engine:
+        assert engine.identity == "fake"
+
+
+def test_missing_engine_identity_closes_the_spawned_process(tmp_path):
+    marker = tmp_path / "quit-received"
+    path = tmp_path / "anonymous_engine.py"
+    path.write_text(
+        """
+import pathlib, sys
+marker = pathlib.Path(sys.argv[1])
+for line in sys.stdin:
+    if line.strip() == "uci":
+        print("uciok", flush=True)
+    elif line.strip() == "quit":
+        marker.write_text("yes")
+        break
+"""
+    )
+
+    with pytest.raises(RuntimeError, match="did not report a UCI identity"):
+        UCIEngine([sys.executable, str(path), str(marker)])
+
+    assert marker.read_text() == "yes"
+
+
 def test_read_until_returns_lines_through_token(fake_engine_path):
     with UCIEngine([sys.executable, str(fake_engine_path)]) as engine:
         engine.send("isready")

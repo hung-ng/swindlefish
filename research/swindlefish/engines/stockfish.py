@@ -16,12 +16,6 @@ DEFAULT_DEPTH = 12
 DEFAULT_MULTIPV = 5
 ENGINE_NAME = "stockfish-18"
 
-_INFO_RE = re.compile(
-    r"\bmultipv (?P<multipv>\d+).*?"
-    r"\bscore (?:cp (?P<cp>-?\d+)|mate (?P<mate>-?\d+)).*?"
-    r"\bpv (?P<pv>\S+)"
-)
-
 
 @dataclass(frozen=True, slots=True)
 class Score:
@@ -56,20 +50,42 @@ class Score:
         return Score.from_mate(-self.mate)
 
 
-def parse_info_line(line: str) -> tuple[int, Score, chess.Move] | None:
-    """Return ``(multipv index, score, first PV move)`` from an info line."""
-    match = _INFO_RE.search(line)
-    if match is None:
+@dataclass(frozen=True, slots=True)
+class PVLine:
+    """One ranked root move with every move Stockfish reported in its PV."""
+
+    move: chess.Move
+    score: Score
+    pv: tuple[chess.Move, ...]
+
+
+def parse_pv_info_line(line: str) -> tuple[int, Score, tuple[chess.Move, ...]] | None:
+    """Return a MultiPV index, score, and complete principal variation."""
+    head, separator, pv_text = line.partition(" pv ")
+    if not separator:
+        return None
+    multipv = re.search(r"\bmultipv (\d+)", head)
+    cp = re.search(r"\bscore cp (-?\d+)", head)
+    mate = re.search(r"\bscore mate (-?\d+)", head)
+    if multipv is None or (cp is None and mate is None):
         return None
     try:
-        move = chess.Move.from_uci(match.group("pv"))
+        pv = tuple(chess.Move.from_uci(token) for token in pv_text.split())
     except ValueError:
         return None
-    if match.group("cp") is not None:
-        score = Score.from_cp(int(match.group("cp")))
-    else:
-        score = Score.from_mate(int(match.group("mate")))
-    return int(match.group("multipv")), score, move
+    if not pv:
+        return None
+    score = Score.from_cp(int(cp.group(1))) if cp else Score.from_mate(int(mate.group(1)))
+    return int(multipv.group(1)), score, pv
+
+
+def parse_info_line(line: str) -> tuple[int, Score, chess.Move] | None:
+    """Return ``(multipv index, score, first PV move)`` from an info line."""
+    parsed = parse_pv_info_line(line)
+    if parsed is None:
+        return None
+    index, score, pv = parsed
+    return index, score, pv[0]
 
 
 class StockfishEngine(UCIEngine):
@@ -85,7 +101,7 @@ class StockfishEngine(UCIEngine):
         multipv: int,
         depth: int,
     ) -> list[tuple[chess.Move, Score]]:
-        params = canonical_params(depth=depth, multipv=multipv, op="search")
+        params = canonical_params(depth=depth, multipv=multipv, op="search-reset-v1")
         if self.cache is not None:
             cached = self.cache.get(board.fen(), ENGINE_NAME, params)
             if cached is not None:
@@ -112,6 +128,7 @@ class StockfishEngine(UCIEngine):
     ) -> list[tuple[chess.Move, Score]]:
         """Perform one UCI search; retry policy lives in ``_search``."""
         self.set_option("MultiPV", str(multipv))
+        self.send("ucinewgame")
         self.ready()
         self.send(f"position fen {board.fen()}")
         self.send(f"go depth {depth}")
@@ -124,6 +141,62 @@ class StockfishEngine(UCIEngine):
                 continue
             index, score, move = parsed
             best[index] = (move, score)
+        return [best[index] for index in sorted(best)]
+
+    def _search_pv(
+        self,
+        board: chess.Board,
+        multipv: int,
+        depth: int,
+    ) -> list[PVLine]:
+        params = canonical_params(
+            depth=depth,
+            multipv=multipv,
+            op="candidate-lines-reset-v1",
+        )
+        if self.cache is not None:
+            cached = self.cache.get(board.fen(), ENGINE_NAME, params)
+            if cached is not None:
+                return _decode_pv_lines(cached)
+
+        for attempt in range(2):
+            try:
+                results = self._run_pv_search(board, multipv, depth)
+                break
+            except (OSError, RuntimeError, TimeoutError):
+                if attempt == 1:
+                    raise
+                self.restart()
+
+        if self.cache is not None:
+            self.cache.put(board.fen(), ENGINE_NAME, params, _encode_pv_lines(results))
+        return results
+
+    def _run_pv_search(
+        self,
+        board: chess.Board,
+        multipv: int,
+        depth: int,
+        searchmove: chess.Move | None = None,
+    ) -> list[PVLine]:
+        """Perform an unrestricted or searchmoves UCI search with complete PVs."""
+        self.set_option("MultiPV", str(multipv))
+        self.send("ucinewgame")
+        self.ready()
+        self.send(f"position fen {board.fen()}")
+        command = f"go depth {depth}"
+        if searchmove is not None:
+            command += f" searchmoves {searchmove.uci()}"
+        self.send(command)
+        lines = self.read_until("bestmove")
+
+        best: dict[int, PVLine] = {}
+        for line in lines:
+            parsed = parse_pv_info_line(line)
+            if parsed is None:
+                continue
+            index, score, pv = parsed
+            best[index] = PVLine(move=pv[0], score=score, pv=pv)
         return [best[index] for index in sorted(best)]
 
     def evaluate(self, board: chess.Board, depth: int = DEFAULT_DEPTH) -> Score:
@@ -147,7 +220,56 @@ class StockfishEngine(UCIEngine):
         legal_count = board.legal_moves.count()
         if legal_count == 0:
             return []
-        return self._search(board, multipv=min(multipv, legal_count), depth=depth)
+        return [
+            (line.move, line.score)
+            for line in self.candidate_lines(board, multipv=multipv, depth=depth)
+        ]
+
+    def candidate_lines(
+        self,
+        board: chess.Board,
+        multipv: int = DEFAULT_MULTIPV,
+        depth: int = DEFAULT_DEPTH,
+    ) -> list[PVLine]:
+        """Return engine-ranked root moves with their complete PVs."""
+        legal_count = board.legal_moves.count()
+        if legal_count == 0:
+            return []
+        return self._search_pv(board, multipv=min(multipv, legal_count), depth=depth)
+
+    def principal_variation(
+        self,
+        board: chess.Board,
+        move: chess.Move,
+        depth: int = DEFAULT_DEPTH,
+    ) -> PVLine | None:
+        """Search one specified legal root move and preserve its accepted reply."""
+        if move not in board.legal_moves:
+            raise ValueError(f"illegal search move {move.uci()} for {board.fen()}")
+        params = canonical_params(
+            depth=depth,
+            multipv=1,
+            move=move.uci(),
+            op="searchmove-pv-reset-v1",
+        )
+        if self.cache is not None:
+            cached = self.cache.get(board.fen(), ENGINE_NAME, params)
+            if cached is not None:
+                lines = _decode_pv_lines(cached)
+                return lines[0] if lines else None
+
+        for attempt in range(2):
+            try:
+                lines = self._run_pv_search(board, 1, depth, searchmove=move)
+                break
+            except (OSError, RuntimeError, TimeoutError):
+                if attempt == 1:
+                    raise
+                self.restart()
+
+        if self.cache is not None:
+            self.cache.put(board.fen(), ENGINE_NAME, params, _encode_pv_lines(lines))
+        return lines[0] if lines else None
 
 
 def _encode_results(results: list[tuple[chess.Move, Score]]) -> bytes:
@@ -168,6 +290,31 @@ def _decode_results(payload: bytes) -> list[tuple[chess.Move, Score]]:
         (
             chess.Move.from_uci(row["move"]),
             Score(cp=row["cp"], mate=row["mate"]),
+        )
+        for row in rows
+    ]
+
+
+def _encode_pv_lines(lines: list[PVLine]) -> bytes:
+    rows = [
+        {
+            "move": line.move.uci(),
+            "cp": line.score.cp,
+            "mate": line.score.mate,
+            "pv": [move.uci() for move in line.pv],
+        }
+        for line in lines
+    ]
+    return json.dumps(rows, separators=(",", ":")).encode()
+
+
+def _decode_pv_lines(payload: bytes) -> list[PVLine]:
+    rows = json.loads(payload)
+    return [
+        PVLine(
+            move=chess.Move.from_uci(row["move"]),
+            score=Score(cp=row["cp"], mate=row["mate"]),
+            pv=tuple(chess.Move.from_uci(move) for move in row["pv"]),
         )
         for row in rows
     ]

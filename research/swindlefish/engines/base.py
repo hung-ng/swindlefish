@@ -56,7 +56,20 @@ class UCIEngine:
         self._reader.start()
 
         self.send("uci")
-        self.read_until("uciok")
+        handshake = self.read_until("uciok")
+        identity = next(
+            (
+                line.removeprefix("id name ").strip()
+                for line in handshake
+                if line.startswith("id name ")
+            ),
+            None,
+        )
+        if not identity:
+            command = self.command[0]
+            self.close()
+            raise RuntimeError(f"engine {command} did not report a UCI identity")
+        self.identity = identity
         for name, value in self._options.items():
             self.set_option(name, value)
         self.ready()

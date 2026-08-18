@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 
 import chess
@@ -9,7 +10,14 @@ import pytest
 
 from swindlefish.cache import EvalCache
 from swindlefish.data.schema import MATE_CP
-from swindlefish.engines.stockfish import DEFAULT_DEPTH, Score, StockfishEngine, parse_info_line
+from swindlefish.engines.stockfish import (
+    DEFAULT_DEPTH,
+    PVLine,
+    Score,
+    StockfishEngine,
+    parse_info_line,
+    parse_pv_info_line,
+)
 
 CP_LINE = (
     "info depth 10 seldepth 13 multipv 2 score cp 687 nodes 8669 nps 1733800 "
@@ -61,6 +69,102 @@ class TestParseInfoLine:
     def test_ignores_unrelated_lines(self):
         assert parse_info_line("info depth 1 currmove e2e4 currmovenumber 1") is None
         assert parse_info_line("bestmove e2e4") is None
+
+    def test_preserves_the_complete_principal_variation(self):
+        parsed = parse_pv_info_line(CP_LINE)
+        assert parsed is not None
+        assert parsed[2] == tuple(
+            chess.Move.from_uci(move) for move in ("g1f1", "g7g6", "g2g4", "g8g7")
+        )
+
+
+class RecordingCache:
+    def __init__(self):
+        self.lookups: list[str] = []
+        self.writes: list[str] = []
+
+    def get(self, _fen, _engine, params):
+        self.lookups.append(params)
+        return None
+
+    def put(self, _fen, _engine, params, _payload):
+        self.writes.append(params)
+
+
+def test_candidates_keep_the_original_pair_shape(monkeypatch):
+    engine = object.__new__(StockfishEngine)
+    line = PVLine(
+        move=chess.Move.from_uci("e2e4"),
+        score=Score.from_cp(20),
+        pv=(chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")),
+    )
+    monkeypatch.setattr(engine, "candidate_lines", lambda *_args, **_kwargs: [line])
+    assert engine.candidates(chess.Board()) == [(line.move, line.score)]
+
+
+def test_candidate_lines_use_a_distinct_cache_operation(monkeypatch):
+    engine = object.__new__(StockfishEngine)
+    cache = RecordingCache()
+    engine.cache = cache
+    monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
+    engine.candidate_lines(chess.Board(), multipv=3, depth=12)
+    assert json.loads(cache.lookups[0]) == {
+        "depth": 12,
+        "multipv": 3,
+        "op": "candidate-lines-reset-v1",
+    }
+
+
+def test_reset_state_search_does_not_reuse_legacy_search_rows(monkeypatch):
+    engine = object.__new__(StockfishEngine)
+    cache = RecordingCache()
+    engine.cache = cache
+    monkeypatch.setattr(engine, "_run_search", lambda *_args, **_kwargs: [])
+    engine._search(chess.Board(), multipv=1, depth=12)
+    assert json.loads(cache.lookups[0]) == {
+        "depth": 12,
+        "multipv": 1,
+        "op": "search-reset-v1",
+    }
+
+
+def test_searchmove_pv_identity_includes_move_and_depth(monkeypatch):
+    engine = object.__new__(StockfishEngine)
+    cache = RecordingCache()
+    engine.cache = cache
+    monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
+    board = chess.Board()
+    move = chess.Move.from_uci("e2e4")
+    engine.principal_variation(board, move, depth=12)
+    engine.principal_variation(board, move, depth=18)
+    identities = [json.loads(params) for params in cache.lookups]
+    assert identities == [
+        {"depth": 12, "move": "e2e4", "multipv": 1, "op": "searchmove-pv-reset-v1"},
+        {"depth": 18, "move": "e2e4", "multipv": 1, "op": "searchmove-pv-reset-v1"},
+    ]
+
+
+def test_pv_search_resets_engine_state_before_each_position(monkeypatch):
+    engine = object.__new__(StockfishEngine)
+    sent: list[str] = []
+    monkeypatch.setattr(engine, "set_option", lambda name, value: sent.append(f"{name}={value}"))
+    monkeypatch.setattr(engine, "ready", lambda: sent.append("ready"))
+    monkeypatch.setattr(engine, "send", sent.append)
+    monkeypatch.setattr(
+        engine,
+        "read_until",
+        lambda _token: [CP_LINE, "bestmove g1f1"],
+    )
+
+    engine._run_pv_search(chess.Board(), multipv=2, depth=10)
+
+    assert sent == [
+        "MultiPV=2",
+        "ucinewgame",
+        "ready",
+        f"position fen {chess.Board().fen()}",
+        "go depth 10",
+    ]
 
 
 def test_search_restarts_once_after_engine_failure(monkeypatch):
