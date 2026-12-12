@@ -119,6 +119,25 @@ cannot possibly mate. A position-aware floor/ceiling is applied after prediction
 feature, coefficient, golden, or accuracy claim moves. An independent 100,004-FEN audit
 finds 25 affected rows and a same-row log-loss delta of −0.00003771.
 
+**The fitting rows were misaligned (proposed).** [022](022-eval-alignment-defect.md)
+finds that every fitting row carried the eval *after* the move about to be played,
+while the app serves decision-time evals. Served that way, the shipped curve scores
+**0.58242** with a **4.35pp** worst decile, failing the 3pp bar; a refit on
+decision-time evals scores **0.58002** with 1.44pp. The public 0.575 included a one-ply
+look-ahead.
+
+**A human look-ahead adds nothing (proposed).** [023](023-one-move-human-lookahead-adds-nothing.md)
+tests whether Maia-weighted Stockfish lines one move ahead recover any of that
+look-ahead's value on aligned rows. The oracle is worth **−0.0068** on the pre-registered
+sample; the gated candidate scores **+0.0018** (CI [−0.0017, +0.0058]), recovering none
+of it. The multi-ply rollout study is not run.
+
+**Lichess evals changed scale.** [025](025-curves-fit-on-the-stockfish-16-eval-scale.md)
+finds that Lichess's evals moved from Stockfish 16's scale to Stockfish 19's between
+August and October 2026, about **1.25** times larger on the same positions. A curve
+fitted across the change failed off-corpus at **6.15pp**. Curves are now fitted on the
+app's Stockfish 16 scale, and later months are re-scored before they are used.
+
 The same arc is narrated end to end, with the reasoning between the decisions, in
 [`research-closure.md`](../research-closure.md).
 
@@ -157,6 +176,9 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
 - [019 — Maia policy entropy carries no outcome signal; narrowness is not time trouble](019-maia-entropy-carries-no-outcome-signal.md)
 - [020 — Fitted narrowness adds no measurable outcome accuracy](020-fitted-narrowness-adds-no-outcome-accuracy.md)
 - [021 — Mating-material bounds constrain rules-impossible scores](021-mating-material-bounds.md)
+- [022 — The fitting rows carried the eval after the move being played](022-eval-alignment-defect.md) *(proposed)*
+- [023 — A one-move human look-ahead adds no outcome accuracy](023-one-move-human-lookahead-adds-nothing.md) *(proposed)*
+- [025 — Curves are fitted on the Stockfish 16 eval scale](025-curves-fit-on-the-stockfish-16-eval-scale.md)
 
 ## Instrument defects, recorded
 
