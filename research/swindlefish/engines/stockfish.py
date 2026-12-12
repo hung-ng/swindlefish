@@ -14,6 +14,9 @@ from swindlefish.engines.base import UCIEngine
 
 DEFAULT_DEPTH = 12
 DEFAULT_MULTIPV = 5
+# The engine every recorded result was produced under (ADRs 001–021, August 2026).
+# Narrowness checkpoints still pin to it; the eval cache keys by the running binary's
+# own identity instead, through `StockfishEngine.cache_engine`.
 ENGINE_NAME = "stockfish-18"
 
 
@@ -95,6 +98,16 @@ class StockfishEngine(UCIEngine):
         super().__init__([command])
         self.cache = cache
 
+    @property
+    def cache_engine(self) -> str:
+        """Cache key for this binary, from its UCI `id name`.
+
+        `Stockfish 18` maps to `stockfish-18`, the key every existing cache row was
+        written under, so an upgraded binary misses rather than reading another
+        version's results.
+        """
+        return "-".join(self.identity.lower().split())
+
     def _search(
         self,
         board: chess.Board,
@@ -103,7 +116,7 @@ class StockfishEngine(UCIEngine):
     ) -> list[tuple[chess.Move, Score]]:
         params = canonical_params(depth=depth, multipv=multipv, op="search-reset-v1")
         if self.cache is not None:
-            cached = self.cache.get(board.fen(), ENGINE_NAME, params)
+            cached = self.cache.get(board.fen(), self.cache_engine, params)
             if cached is not None:
                 return _decode_results(cached)
 
@@ -117,7 +130,7 @@ class StockfishEngine(UCIEngine):
                 self.restart()
 
         if self.cache is not None:
-            self.cache.put(board.fen(), ENGINE_NAME, params, _encode_results(results))
+            self.cache.put(board.fen(), self.cache_engine, params, _encode_results(results))
         return results
 
     def _run_search(
@@ -155,7 +168,7 @@ class StockfishEngine(UCIEngine):
             op="candidate-lines-reset-v1",
         )
         if self.cache is not None:
-            cached = self.cache.get(board.fen(), ENGINE_NAME, params)
+            cached = self.cache.get(board.fen(), self.cache_engine, params)
             if cached is not None:
                 return _decode_pv_lines(cached)
 
@@ -169,7 +182,7 @@ class StockfishEngine(UCIEngine):
                 self.restart()
 
         if self.cache is not None:
-            self.cache.put(board.fen(), ENGINE_NAME, params, _encode_pv_lines(results))
+            self.cache.put(board.fen(), self.cache_engine, params, _encode_pv_lines(results))
         return results
 
     def _run_pv_search(
@@ -253,7 +266,7 @@ class StockfishEngine(UCIEngine):
             op="searchmove-pv-reset-v1",
         )
         if self.cache is not None:
-            cached = self.cache.get(board.fen(), ENGINE_NAME, params)
+            cached = self.cache.get(board.fen(), self.cache_engine, params)
             if cached is not None:
                 lines = _decode_pv_lines(cached)
                 return lines[0] if lines else None
@@ -268,7 +281,7 @@ class StockfishEngine(UCIEngine):
                 self.restart()
 
         if self.cache is not None:
-            self.cache.put(board.fen(), ENGINE_NAME, params, _encode_pv_lines(lines))
+            self.cache.put(board.fen(), self.cache_engine, params, _encode_pv_lines(lines))
         return lines[0] if lines else None
 
 

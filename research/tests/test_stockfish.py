@@ -82,13 +82,63 @@ class RecordingCache:
     def __init__(self):
         self.lookups: list[str] = []
         self.writes: list[str] = []
+        self.engines: list[str] = []
 
-    def get(self, _fen, _engine, params):
+    def get(self, _fen, engine, params):
         self.lookups.append(params)
+        self.engines.append(engine)
         return None
 
-    def put(self, _fen, _engine, params, _payload):
+    def put(self, _fen, engine, params, _payload):
         self.writes.append(params)
+        self.engines.append(engine)
+
+
+def _bare_engine(identity: str = "Stockfish 18") -> StockfishEngine:
+    """A `StockfishEngine` with no process, reporting `identity` as its UCI name."""
+    engine = object.__new__(StockfishEngine)
+    engine.identity = identity
+    return engine
+
+
+class TestCacheIsKeyedByReportedEngine:
+    """Cached results must never cross engine versions.
+
+    The key used to be a hard-coded `stockfish-18`, so a binary upgraded to 19 read
+    18's cached rows on a hit and wrote 19's under 18's name on a miss.
+    """
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda engine: engine._search(chess.Board(), multipv=1, depth=12),
+            lambda engine: engine.candidate_lines(chess.Board(), multipv=3, depth=12),
+            lambda engine: engine.principal_variation(
+                chess.Board(), chess.Move.from_uci("e2e4"), depth=12
+            ),
+        ],
+        ids=["search", "candidate-lines", "searchmove-pv"],
+    )
+    def test_every_cached_operation_uses_the_reported_identity(self, monkeypatch, operation):
+        engine = _bare_engine("Stockfish 19")
+        engine.cache = RecordingCache()
+        monkeypatch.setattr(engine, "_run_search", lambda *_args, **_kwargs: [])
+        monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
+
+        operation(engine)
+
+        assert engine.cache.engines
+        assert set(engine.cache.engines) == {"stockfish-19"}
+
+    def test_stockfish_18_keeps_its_existing_cache_rows(self):
+        # Every row in the August caches is keyed `stockfish-18`; that binary must
+        # still find them.
+        assert _bare_engine("Stockfish 18").cache_engine == "stockfish-18"
+
+    def test_a_dev_build_does_not_collide_with_a_release(self):
+        assert _bare_engine("Stockfish dev-20261001-abc123").cache_engine == (
+            "stockfish-dev-20261001-abc123"
+        )
 
 
 def test_candidates_keep_the_original_pair_shape(monkeypatch):
@@ -103,7 +153,7 @@ def test_candidates_keep_the_original_pair_shape(monkeypatch):
 
 
 def test_candidate_lines_use_a_distinct_cache_operation(monkeypatch):
-    engine = object.__new__(StockfishEngine)
+    engine = _bare_engine()
     cache = RecordingCache()
     engine.cache = cache
     monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
@@ -116,7 +166,7 @@ def test_candidate_lines_use_a_distinct_cache_operation(monkeypatch):
 
 
 def test_reset_state_search_does_not_reuse_legacy_search_rows(monkeypatch):
-    engine = object.__new__(StockfishEngine)
+    engine = _bare_engine()
     cache = RecordingCache()
     engine.cache = cache
     monkeypatch.setattr(engine, "_run_search", lambda *_args, **_kwargs: [])
@@ -129,7 +179,7 @@ def test_reset_state_search_does_not_reuse_legacy_search_rows(monkeypatch):
 
 
 def test_searchmove_pv_identity_includes_move_and_depth(monkeypatch):
-    engine = object.__new__(StockfishEngine)
+    engine = _bare_engine()
     cache = RecordingCache()
     engine.cache = cache
     monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
