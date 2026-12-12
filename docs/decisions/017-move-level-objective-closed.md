@@ -1,7 +1,9 @@
 # 017 — The move-level objective is closed: the divergent region is empty
 
+> Under review: the "engine rank" used below was Maia's own rank; with Stockfish's, 30 of 188 positions are divergent. See [ADR 024](024-divergence-flag-read-maia-not-stockfish.md).
+
 **Date:** 2026-08-03
-**Status:** accepted
+**Status:** under review (see ADR 024)
 **Closes:** the move-level objective, across depths 1–2, widths 5–20, three opponent
 models, and every temperature tested. Supersedes the scoping in
 [ADR 010](010-move-level-objective-dead.md), whose conclusion was correct but whose stated

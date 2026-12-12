@@ -15,7 +15,8 @@ real player *at a given rating and clock* actually wins. `app/` is the product b
 on that curve: a static browser review tool. `research/` is the Python that fitted it,
 plus the scoring machinery from the project's original move-selection objective, which
 [ADR 017](decisions/017-move-level-objective-closed.md) closed. That code is kept and
-tested but ships in nothing.
+tested but ships in nothing. ADR 017 is under review since [ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md); Plan 002
+re-tests the objective.
 
 ---
 
@@ -427,7 +428,7 @@ all relative to the side to move, never to White. Converted once at ingestion.
 The app uses the browser's own `fetch` for the Lichess and chess.com export APIs, so
 it adds no HTTP client, and there is no server dependency of any kind — the research
 console and its FastAPI service were deleted when ADR 017 closed the move-level
-objective.
+objective (now under review, [ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md)).
 
 External binaries, not Python packages: **Stockfish** (≥17 for general research;
 Stockfish 18 exactly for the Brilliant audit), **Maia-3** (or `lc0` plus Maia-1
@@ -505,7 +506,7 @@ than code so refitting is not a code change.
 
 A static React app — the product, and a single npm package with no workspace. It
 never presents a practical-move ranking or recommendation: ADR 017 closed that
-objective. Stockfish's fixed candidate set is evidence for Best, narrowness,
+objective, a closure now under review ([ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md)). Stockfish's fixed candidate set is evidence for Best, narrowness,
 Brilliant, and hypothetical-line evaluation; the calibrated curve only reinterprets
 the resulting positions.
 

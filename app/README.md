@@ -9,6 +9,7 @@ clocks — instead of to perfect play.
 It **reinterprets** the engine's evaluation. It never fights it, and it never
 recommends a move — the move-level objective was closed after two failed
 pre-registered gates, and nothing here reopens it.
+The closure behind that rests on ADR 017, now under review ([ADR 024](../docs/decisions/024-divergence-flag-read-maia-not-stockfish.md)); the app still recommends no move.
 
 The two readings render on one track rather than one replacing the other, because
 the disagreement between them is the product. That disagreement was measured at

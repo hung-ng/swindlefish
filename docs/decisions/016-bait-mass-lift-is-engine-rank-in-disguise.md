@@ -1,7 +1,9 @@
 # 016 — The bait-mass lift is engine rank in disguise
 
+> Under review: the "Stockfish rank" used below was Maia's own rank. See [ADR 024](024-divergence-flag-read-maia-not-stockfish.md).
+
 **Date:** 2026-08-03
-**Status:** accepted
+**Status:** under review (see ADR 024)
 **Scopes:** [ADR 015](015-maia-gives-the-bait-mass-in-a-fifth-of-positions.md) — Maia's
 bimodal bait mass is real, but it is not independent of what Stockfish already ranks
 **Does not close:** the move-level objective. The confound leaves the underlying question

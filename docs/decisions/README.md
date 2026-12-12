@@ -132,6 +132,15 @@ look-ahead's value on aligned rows. The oracle is worth **−0.0068** on the pre
 sample; the gated candidate scores **+0.0018** (CI [−0.0017, +0.0058]), recovering none
 of it. The multi-ply rollout study is not run.
 
+**The closure rested on a mislabelled rank.**
+[024](024-divergence-flag-read-maia-not-stockfish.md) finds that the "Stockfish rank"
+behind 016 and 017 was the bait's rank in Maia's own reply list. With Stockfish 19's
+rank, the bait is in Stockfish's top 3 for **2 of 32** high-mass positions, not 26, and
+the divergent region holds **30 of 188** positions, not 6, with the scorer ranking the
+trap top 3 in 11 of them. 016 and 017 are under review, and the move-level objective
+is open again. The ranking shows no depth dependence, so the mechanism is unexplained.
+Nothing in the paragraphs above has been rewritten.
+
 **Lichess evals changed scale.** [025](025-curves-fit-on-the-stockfish-16-eval-scale.md)
 finds that Lichess's evals moved from Stockfish 16's scale to Stockfish 19's between
 August and October 2026, about **1.25** times larger on the same positions. A curve
@@ -178,12 +187,18 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
 - [021 — Mating-material bounds constrain rules-impossible scores](021-mating-material-bounds.md)
 - [022 — The fitting rows carried the eval after the move being played](022-eval-alignment-defect.md) *(proposed)*
 - [023 — A one-move human look-ahead adds no outcome accuracy](023-one-move-human-lookahead-adds-nothing.md) *(proposed)*
+- [024 — The divergence flag read Maia's rank, not Stockfish's](024-divergence-flag-read-maia-not-stockfish.md)
 - [025 — Curves are fitted on the Stockfish 16 eval scale](025-curves-fit-on-the-stockfish-16-eval-scale.md)
 
 ## Instrument defects, recorded
 
-Six defects produced confident wrong numbers before being caught: ADR 002's argmax,
+Seven defects produced confident wrong numbers before being caught: ADR 002's argmax,
 003's severity leak, 004's reply support, 013's first probe, Plan 010's median
-criterion, and 016's `score_margin`. Two research-level results also shrank under
-baseline checks — 011's 0.820 → 0.589 and 016's 4.53× → confounded. They are listed
-because a record that hides its own errors cannot be used to judge its conclusions.
+criterion, 016's `score_margin`, and 024's divergence rank, which read Maia's rank of
+the bait as Stockfish's and underlies 016's confound and 017's closure. Two
+research-level results also shrank under baseline checks — 011's 0.820 → 0.589 and
+016's 4.53× → confounded. ADR 024 shows the second was the rank defect, not a
+confound. Two more defects changed no recorded number: lc0 keyed castling as
+king-takes-rook, and lc0 carried search state between positions (024). They are
+listed because a record that hides its own errors cannot be used to judge its
+conclusions.
