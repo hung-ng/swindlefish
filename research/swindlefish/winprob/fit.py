@@ -85,6 +85,70 @@ FEATURE_NAMES = (
     "eval:rating2",
 )
 
+# Plan 001 step 2 (curve v3). Appended after index 13 so a refit diff against v2
+# stays index-comparable, as ADR 018 did. Selected with `feature_set="v3"`; the
+# default stays "v2", so shipped coefficients and the app goldens are untouched.
+FEATURE_NAMES_V3 = (
+    *FEATURE_NAMES,
+    "base_fraction",
+    "eval:base_fraction",
+)
+
+# Plan 001 v3.1 candidates, pre-registered 2026-12-11 after v3 core failed the
+# winning-scramble region: a raw-clock (no increment credit) flag pair at a 5s scale.
+# "v3_flag_inc" writes the pair once for increment 0 and once for increment > 0.
+FLAG_CLOCK_TAU = 5.0
+FEATURE_NAMES_V3_FLAG = (*FEATURE_NAMES_V3, "eval:flag", "flag_level")
+FEATURE_NAMES_V3_FLAG_INC = (
+    *FEATURE_NAMES_V3,
+    "eval:flag:no_inc",
+    "flag_level:no_inc",
+    "eval:flag:inc",
+    "flag_level:inc",
+)
+
+# Plan 001 v3.3 candidates, pre-registered 2026-12-12 after v3.2 missed the
+# winning-scramble bar. The monotone constraint was lifting every low-clock slope
+# because the linear form inverts at ratings 800-1200 with both clocks <= 5s and no
+# increment. E1 lets the low-clock flattening vary with rating; E2 lets it depend on
+# both players being short; E3 has both, E1's first.
+FEATURE_NAMES_V3_FLAG_INC_R = (*FEATURE_NAMES_V3_FLAG_INC, "eval:flag:no_inc:rating")
+FEATURE_NAMES_V3_FLAG_INC_M = (*FEATURE_NAMES_V3_FLAG_INC, "eval:mutual_flag:no_inc")
+FEATURE_NAMES_V3_FLAG_INC_RM = (
+    *FEATURE_NAMES_V3_FLAG_INC,
+    "eval:flag:no_inc:rating",
+    "eval:mutual_flag:no_inc",
+)
+
+FEATURE_SETS = {
+    "v2": FEATURE_NAMES,
+    "v3": FEATURE_NAMES_V3,
+    "v3_flag": FEATURE_NAMES_V3_FLAG,
+    "v3_flag_inc": FEATURE_NAMES_V3_FLAG_INC,
+    "v3_flag_inc_r": FEATURE_NAMES_V3_FLAG_INC_R,
+    "v3_flag_inc_m": FEATURE_NAMES_V3_FLAG_INC_M,
+    "v3_flag_inc_rm": FEATURE_NAMES_V3_FLAG_INC_RM,
+}
+
+# Increment credit, fixed by Plan 001 before measurement: every v3 clock transform
+# reads `clock + 40 * increment`, the same 40-move horizon Lichess uses to classify
+# a time control.
+INCREMENT_CREDIT_MOVES = 40.0
+
+# The base fraction `clock / base` is clipped to [0, 1.5]. Lichess allows base 0
+# with increment (for example 0+1), so the denominator is at least 15s.
+BASE_FRACTION_CAP = 1.5
+BASE_FRACTION_MIN_BASE = 15.0
+
+
+def feature_names(feature_set: str = "v2") -> tuple[str, ...]:
+    """Column names for `feature_set`, in design-matrix order."""
+    if feature_set not in FEATURE_SETS:
+        raise ValueError(
+            f"unknown feature_set {feature_set!r}; expected one of {sorted(FEATURE_SETS)}"
+        )
+    return FEATURE_SETS[feature_set]
+
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
     # Branchless stable sigmoid: exp() never sees a large positive argument.
@@ -103,6 +167,10 @@ def build_features(
     stm_clock: np.ndarray,
     opp_clock: np.ndarray,
     is_mate: np.ndarray | None = None,
+    *,
+    feature_set: str = "v2",
+    base_seconds: np.ndarray | None = None,
+    increment: np.ndarray | None = None,
 ) -> np.ndarray:
     """Assemble the design matrix. Shared by fitting and prediction.
 
@@ -119,7 +187,28 @@ def build_features(
     shift and its own clock response rather than inheriting the centipawn curve's
     survival credit. Defaults to all-False so existing callers keep working; the
     three mate features are then identically zero.
+
+    `feature_set="v3"` (Plan 001 step 2) needs `base_seconds` and `increment`. Every
+    clock transform then reads `clock + 40 * increment` for both players, and two
+    columns follow index 13: `clip(stm/b, 0, 1.5) - clip(opp/b, 0, 1.5)` and
+    `ev * clip(stm/b, 0, 1.5)`, with `b = max(base, 15)` and the raw clocks. The
+    default "v2" rejects both arguments, so it cannot be fed them by mistake.
     """
+    feature_names(feature_set)
+    raw_stm_clock = stm_clock
+    raw_opp_clock = opp_clock
+    if feature_set == "v2":
+        if base_seconds is not None or increment is not None:
+            raise ValueError("base_seconds and increment apply only to feature_set='v3'")
+    else:
+        if base_seconds is None:
+            raise ValueError("feature_set='v3' needs base_seconds")
+        if increment is None:
+            raise ValueError("feature_set='v3' needs increment")
+        credit = INCREMENT_CREDIT_MOVES * np.asarray(increment, dtype=np.float64)
+        stm_clock = np.asarray(stm_clock, dtype=np.float64) + credit
+        opp_clock = np.asarray(opp_clock, dtype=np.float64) + credit
+
     ev = np.clip(eval_cp.astype(np.float64), -EVAL_CLAMP_CP, EVAL_CLAMP_CP) / 100.0
     stm_r = (stm_rating.astype(np.float64) - RATING_CENTRE) / RATING_SCALE
     opp_r = (opp_rating.astype(np.float64) - RATING_CENTRE) / RATING_SCALE
@@ -153,24 +242,50 @@ def build_features(
     # term so it vanishes at ev = 0 and cannot disturb the symmetry guarantee.
     rating_sq = stm_r**2
 
-    return np.column_stack(
-        [
-            ev,
-            ev * stm_c,
-            ev * stm_r,
-            ev * opp_c,
-            ev * rating_diff,
-            panic - opp_panic,
-            stm_c - opp_c,
-            rating_diff,
-            ev * stm_scramble,
-            stm_scramble_level - opp_scramble_level,
-            mate_sign,
-            mate_sign * panic,
-            mate_sign * stm_scramble_level,
-            ev * rating_sq,
-        ]
-    )
+    columns = [
+        ev,
+        ev * stm_c,
+        ev * stm_r,
+        ev * opp_c,
+        ev * rating_diff,
+        panic - opp_panic,
+        stm_c - opp_c,
+        rating_diff,
+        ev * stm_scramble,
+        stm_scramble_level - opp_scramble_level,
+        mate_sign,
+        mate_sign * panic,
+        mate_sign * stm_scramble_level,
+        ev * rating_sq,
+    ]
+    if feature_set != "v2":
+        denominator = np.maximum(np.asarray(base_seconds, dtype=np.float64), BASE_FRACTION_MIN_BASE)
+        stm_fraction = np.clip(
+            np.asarray(raw_stm_clock, dtype=np.float64) / denominator, 0.0, BASE_FRACTION_CAP
+        )
+        opp_fraction = np.clip(
+            np.asarray(raw_opp_clock, dtype=np.float64) / denominator, 0.0, BASE_FRACTION_CAP
+        )
+        columns += [stm_fraction - opp_fraction, ev * stm_fraction]
+    if feature_set.startswith("v3_flag"):
+        stm_flag = np.exp(
+            -np.maximum(np.asarray(raw_stm_clock, dtype=np.float64), 0.0) / FLAG_CLOCK_TAU
+        )
+        opp_flag = np.exp(
+            -np.maximum(np.asarray(raw_opp_clock, dtype=np.float64), 0.0) / FLAG_CLOCK_TAU
+        )
+        pair = [ev * stm_flag, stm_flag - opp_flag]
+        if feature_set == "v3_flag":
+            columns += pair
+        else:
+            no_increment = (np.asarray(increment) == 0).astype(np.float64)
+            columns += [c * no_increment for c in pair] + [c * (1.0 - no_increment) for c in pair]
+            names = FEATURE_SETS[feature_set]
+            if "eval:flag:no_inc:rating" in names:
+                columns.append(ev * stm_flag * no_increment * stm_r)
+            if "eval:mutual_flag:no_inc" in names:
+                columns.append(ev * stm_flag * opp_flag * no_increment)
+    return np.column_stack(columns)
 
 
 @dataclass
@@ -280,6 +395,15 @@ MONOTONE_RATINGS = (800, 1200, 1600, 2000, 2400, 2800)
 MONOTONE_CLOCKS = (1.0, 5.0, 15.0, 60.0, 300.0, 1800.0)
 MONOTONE_EVAL_STEP_CP = 50
 
+# The v3 grid adds the two time-control axes the v3 features read. Plan 001 fixes
+# G5 on "the existing grid" but v3 has no value there for increment or base, so
+# these are a choice, not a measurement: increments 0, 2 (G4's threshold), 10 and
+# 60; bases 0 (denominator 15s, the largest fraction for a given clock) through
+# 10800 (180 minutes, the smallest). The eval slope is affine in the fraction at a
+# fixed credited clock, so the two base extremes bound every base between them.
+MONOTONE_INCREMENTS = (0, 2, 10, 60)
+MONOTONE_BASES = (0, 60, 180, 600, 1800, 10800)
+
 # Penalty weight and the headroom each step must clear. The margin matters as much
 # as the weight: a squared hinge at margin ~0 stops pushing the moment a step is
 # barely positive, which leaves the coarser acceptance grid (100cp steps) still able
@@ -289,14 +413,19 @@ MONOTONE_PENALTY = 100.0
 MONOTONE_MARGIN = 0.01
 
 
-def monotone_constraint_rows() -> np.ndarray:
+def monotone_constraint_rows(feature_set: str = "v2") -> np.ndarray:
     """Feature *deltas* for one eval step, across the grid. Want `D @ w >= 0`.
 
     Each row is `features(cp + step) - features(cp)` at fixed rating and clock, so a
     non-negative dot product with the coefficients is exactly "the curve does not go
     backwards here". Mate rows are excluded: the mate features are a step function in
     a different variable, not part of the eval curve.
+
+    "v3" repeats the grid for every `MONOTONE_INCREMENTS` x `MONOTONE_BASES` pair.
     """
+    feature_names(feature_set)
+    if feature_set != "v2":
+        return _monotone_constraint_rows_v3(feature_set)
     cps = np.arange(-1000, 1001, MONOTONE_EVAL_STEP_CP)
     lower, upper = [], []
     for rating in MONOTONE_RATINGS:
@@ -315,6 +444,29 @@ def monotone_constraint_rows() -> np.ndarray:
     return np.vstack(upper) - np.vstack(lower)
 
 
+def _monotone_constraint_rows_v3(feature_set: str = "v3") -> np.ndarray:
+    cps = np.arange(-1000, 1001, MONOTONE_EVAL_STEP_CP)
+    n = len(cps)
+    blocks = []
+    for rating in MONOTONE_RATINGS:
+        for clock in MONOTONE_CLOCKS:
+            for increment in MONOTONE_INCREMENTS:
+                for base in MONOTONE_BASES:
+                    block = build_features(
+                        cps,
+                        np.full(n, rating),
+                        np.full(n, rating),
+                        np.full(n, clock, dtype=np.float64),
+                        np.full(n, clock, dtype=np.float64),
+                        np.zeros(n, dtype=bool),
+                        feature_set=feature_set,
+                        base_seconds=np.full(n, base),
+                        increment=np.full(n, increment),
+                    )
+                    blocks.append(block[1:] - block[:-1])
+    return np.vstack(blocks)
+
+
 def fit_monotone(
     features: np.ndarray,
     target: np.ndarray,
@@ -323,6 +475,7 @@ def fit_monotone(
     margin: float = MONOTONE_MARGIN,
     max_iter: int = 1500,
     constraint_rows: np.ndarray | None = None,
+    feature_set: str = "v2",
 ) -> tuple[np.ndarray, float]:
     """Fit under a **no-inversion** constraint. Returns `(coefficients, intercept)`.
 
@@ -341,13 +494,16 @@ def fit_monotone(
 
     Starts from the unconstrained Newton-IRLS solution, so when no constraint binds
     it returns essentially that fit.
+
+    `feature_set` picks the default grid when `constraint_rows` is not given; it
+    must match the set that built `features`.
     """
     from scipy.optimize import minimize
 
     n_samples = features.shape[0]
     design = np.column_stack([features, np.ones(n_samples)])
     constraint = (
-        monotone_constraint_rows()
+        monotone_constraint_rows(feature_set)
         if constraint_rows is None
         else np.asarray(constraint_rows, dtype=np.float64)
     )
@@ -375,9 +531,7 @@ def fit_monotone(
         if violated.any():
             shortfall = margin - slack[violated]
             loss += penalty * np.sum(shortfall**2) / n_constraints
-            gradient -= (
-                2.0 * penalty * (constraint[violated].T @ shortfall) / n_constraints
-            )
+            gradient -= 2.0 * penalty * (constraint[violated].T @ shortfall) / n_constraints
         return loss, gradient
 
     result = minimize(
