@@ -204,6 +204,8 @@ export function useScratchAnalysis(options: {
           whiteRating: game.whiteRating,
           blackRating: game.blackRating,
           initialClock: game.initialClock,
+          timeControl: game.timeControl,
+          increment: game.increment,
           analyser,
           childBoard,
         });

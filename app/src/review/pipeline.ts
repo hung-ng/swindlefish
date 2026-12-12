@@ -167,6 +167,8 @@ export function assembleReview(
       initialClock: game.initialClock,
       fen: position.fen,
       side: moverIsWhite ? "w" : "b",
+      timeControl: game.timeControl,
+      increment: game.increment,
     });
 
     // Only the reviewed player's plies are searched at MULTI_PV, so only they

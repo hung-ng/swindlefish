@@ -24,6 +24,30 @@ export interface SourceInput {
   /** Present together in production so the rules-derived material bound can fire. */
   fen?: string;
   side?: Side;
+  /**
+   * The game's TimeControl header and increment, for the v3.4 curve's time-control
+   * features (Plan 001). Omitted, the input carries no time control at all, which
+   * the v2 curve never reads.
+   */
+  timeControl?: string | null;
+  increment?: number | null;
+}
+
+/**
+ * The base time from a TimeControl header: "180+2" -> 180, "0+1" -> 0.
+ *
+ * Unlike `pgn.ts`'s starting clock, base 0 is valid here when an increment
+ * follows, because the model reads the base only through `max(base, 15)`. A bare
+ * "0", a daily "1/259200" or an absent header is unknown.
+ */
+export function baseSecondsFrom(timeControl: string | null | undefined): number | null {
+  if (!timeControl) return null;
+  const parts = timeControl.split("+");
+  if (parts.length > 2) return null;
+  const base = Number(parts[0]);
+  if (!Number.isFinite(base) || base < 0) return null;
+  if (base === 0 && parts.length === 1) return null;
+  return base;
 }
 
 /**
@@ -49,6 +73,14 @@ export function toModelInput(source: SourceInput): PracticalInput {
     ...(source.fen !== undefined && source.side !== undefined
       ? { fen: source.fen, side: source.side }
       : {}),
+    // An unknown header falls back to the game's own starting clock, like the
+    // clocks above, and an unknown increment to none.
+    ...(source.timeControl !== undefined || source.increment !== undefined
+      ? {
+          baseSeconds: baseSecondsFrom(source.timeControl) ?? clockFallback,
+          increment: source.increment ?? 0,
+        }
+      : {}),
   };
 }
 
@@ -62,6 +94,8 @@ export function scratchModelInput(args: {
   whiteClock: number | null;
   blackClock: number | null;
   initialClock: number | null;
+  timeControl?: string | null;
+  increment?: number | null;
 }): PracticalInput {
   const white = args.sideToMove === "w";
   return toModelInput({
@@ -73,5 +107,8 @@ export function scratchModelInput(args: {
     initialClock: args.initialClock,
     fen: args.fen,
     side: args.sideToMove,
+    ...(args.timeControl !== undefined || args.increment !== undefined
+      ? { timeControl: args.timeControl, increment: args.increment }
+      : {}),
   });
 }

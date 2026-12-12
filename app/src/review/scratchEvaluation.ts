@@ -50,6 +50,9 @@ export async function evaluateScratchMove(args: {
   whiteRating: number | null;
   blackRating: number | null;
   initialClock: number | null;
+  /** The game's TimeControl header and increment, for the v3.4 curve. */
+  timeControl?: string | null;
+  increment?: number | null;
   analyser: Analyser;
   /** A history-bearing board after the move, needed for repetition. */
   childBoard?: Chess;
@@ -79,6 +82,8 @@ export async function evaluateScratchMove(args: {
     whiteClock: args.origin.whiteClock,
     blackClock: args.origin.blackClock,
     initialClock: args.initialClock,
+    timeControl: args.timeControl,
+    increment: args.increment,
   });
 
   if (terminal) {
@@ -144,6 +149,8 @@ export async function evaluateScratchMove(args: {
     whiteClock: args.origin.whiteClock,
     blackClock: args.origin.blackClock,
     initialClock: args.initialClock,
+    timeControl: args.timeControl,
+    increment: args.increment,
   });
 
   return {
