@@ -37,12 +37,15 @@ import polars as pl
 from swindlefish.winprob.baselines import LichessFormula, StockfishWDL
 from swindlefish.winprob.fit import (
     build_features,
+    dense_constraint_rows,
+    eval_columns,
     feature_names,
     fit_monotone,
     log_loss,
     max_calibration_error,
     monotone_constraint_rows,
     predict,
+    predict_guarded,
     reliability,
     split_by_game,
 )
@@ -608,6 +611,127 @@ def run_v33(data_dir: Path, chosen: str) -> dict:
     return report
 
 
+# v3.4, pre-registered 2026-12-12: E1 on the dense grid, every prediction guaranteed.
+P375_PREFIX = "positions_v3p375_"
+G5A_MAX_SHARE = 0.0001  # the guarantee may be active on at most 0.01% of gate rows
+V34_CANDIDATE = "v3_flag_inc_r"
+
+
+def guard_share(features: np.ndarray, coefficients: np.ndarray, feature_set: str) -> float:
+    """Share of rows where the eval slope is negative, so the guarantee changes the score."""
+    mask = eval_columns(feature_set)
+    eval_part = features[:, mask] @ np.asarray(coefficients)[mask]
+    return float(np.mean(eval_part * features[:, 0] < 0.0))
+
+
+def run_v34(data_dir: Path) -> dict:
+    """v3.4: dense-grid fits on the nine phase 0.5 months; gates on phase 0.375, guaranteed."""
+    started = time.monotonic()
+    models = {"baseline": "v2", "candidate": V34_CANDIDATE}
+    train_frame = load_months(data_dir, V32_MONTHS)
+    y_train = train_frame["result"].to_numpy().astype(np.float64)
+    fits, grids = {}, {}
+    for name, feature_set in models.items():
+        grids[name] = dense_constraint_rows(feature_set)
+        x = design(train_frame, feature_set)
+        fits[name] = fit_monotone(x, y_train, feature_set=feature_set, constraint_rows=grids[name])
+        del x
+        gc.collect()
+        check_memory()
+    train_rows = train_frame.height
+    del train_frame, y_train
+    gc.collect()
+
+    frame = load_months(data_dir, V32_MONTHS, prefix=P375_PREFIX)
+    y = frame["result"].to_numpy().astype(np.float64)
+    game_id = frame["game_id"].to_numpy()
+    p, share, negative = {}, {}, {}
+    for name, feature_set in models.items():
+        x = design(frame, feature_set)
+        p[name] = predict_guarded(x, *fits[name], feature_set)
+        share[name] = guard_share(x, fits[name][0], feature_set)
+        negative[name] = int(round(share[name] * frame.height))
+        del x
+        gc.collect()
+    blocks = {name: calibration_block(frame, y, p[name]) for name in models}
+    point, low, high = cluster_bootstrap_delta(
+        game_id, row_losses(y, p["candidate"]), row_losses(y, p["baseline"])
+    )
+    _, low_c, high_c = cluster_bootstrap_delta(
+        game_id, row_losses(y, p["candidate"]), np.zeros_like(y)
+    )
+    region4 = g4_mask(frame["increment"].to_numpy(), frame["stm_clock"].to_numpy())
+    g4_n, g4_candidate = region_residual_pp(y, p["candidate"], region4)
+    _, g4_baseline = region_residual_pp(y, p["baseline"], region4)
+
+    def g5(name: str) -> dict:
+        return {
+            "guard_share": share[name],
+            "bar": G5A_MAX_SHARE,
+            "pass": share[name] <= G5A_MAX_SHARE,
+            "G5b_negative_slope_rows": negative[name],
+            "G5b_dense_min_step": float((grids[name] @ fits[name][0]).min()),
+        }
+
+    gates = {
+        "G0": {
+            "worst_decile_pp": blocks["baseline"]["worst_decile_pp"],
+            "region_bars": blocks["baseline"]["region_bars"],
+            "G5a": g5("baseline"),
+            "pass": (
+                blocks["baseline"]["worst_decile_pass"]
+                and blocks["baseline"]["regions_pass"]
+                and g5("baseline")["pass"]
+            ),
+        },
+        "G1": {
+            "delta": point, "ci95": [low, high], "gain": -point, "bar": G1_MIN_GAIN,
+            "pass": -point >= G1_MIN_GAIN and high < 0,
+        },
+        "G2": {
+            "worst_decile_pp": blocks["candidate"]["worst_decile_pp"],
+            "bar_pp": WORST_DECILE_BAR_PP,
+            "pass": blocks["candidate"]["worst_decile_pass"],
+        },
+        "G3": {
+            "region_bars": blocks["candidate"]["region_bars"],
+            "pass": blocks["candidate"]["regions_pass"],
+        },
+        "G4": {
+            "n": g4_n, "residual_pp": g4_candidate, "baseline_residual_pp": g4_baseline,
+            "bar_pp": G4_BAR_PP, "pass": g4_n > 0 and abs(g4_candidate) <= G4_BAR_PP,
+        },
+        "G5a": g5("candidate"),
+    }  # fmt: skip
+    return {
+        "chosen": V34_CANDIDATE,
+        "guarded": True,
+        "months": list(V32_MONTHS),
+        "judge_prefix": P375_PREFIX,
+        "train_rows": train_rows,
+        "fresh_rows": frame.height,
+        "fresh_games": int(np.unique(game_id).size),
+        "baseline": {
+            **blocks["baseline"],
+            "coefficients": fits["baseline"][0].tolist(),
+            "intercept": fits["baseline"][1],
+            "feature_names": list(feature_names("v2")),
+        },
+        "candidate": {
+            **blocks["candidate"],
+            "log_loss_ci95": [low_c, high_c],
+            "coefficients": fits["candidate"][0].tolist(),
+            "intercept": fits["candidate"][1],
+            "feature_names": list(feature_names(V34_CANDIDATE)),
+        },
+        "gates": gates,
+        "candidate_ships": all(gates[g]["pass"] for g in ("G1", "G2", "G3", "G4", "G5a")),
+        "baseline_eligible": gates["G0"]["pass"],
+        "peak_rss_bytes": check_memory(),
+        "seconds": time.monotonic() - started,
+    }
+
+
 # G8 and G9, fixed in the plan 2026-12-11 before the sealed month was read.
 G9_DISAGREEMENT = 0.10
 
@@ -681,7 +805,12 @@ def run_offcorpus(data_dir: Path, fits_path: Path, name: str | None = None) -> d
     region4 = g4_mask(frame["increment"].to_numpy(), frame["stm_clock"].to_numpy())
     out = {}
     for name, (feature_set, fit) in models.items():
-        p = predict(design(frame, feature_set), np.asarray(fit["coefficients"]), fit["intercept"])
+        x = design(frame, feature_set)
+        if fits.get("guarded"):
+            p = predict_guarded(x, np.asarray(fit["coefficients"]), fit["intercept"], feature_set)
+        else:
+            p = predict(x, np.asarray(fit["coefficients"]), fit["intercept"])
+        del x
         block = calibration_block(frame, y, p)
         _, low, high = cluster_bootstrap_delta(game_id, row_losses(y, p), np.zeros_like(y))
         g9 = {ref: disagreement_check(game_id, y, p, q) for ref, q in refs.items()}
@@ -729,7 +858,7 @@ def main() -> int:
     parser.add_argument("--spread-seeds", type=int, default=len(SPREAD_SEEDS))
     parser.add_argument(
         "--mode",
-        choices=("gates", "select", "fresh", "offcorpus", "v32", "v33select", "v33"),
+        choices=("gates", "select", "fresh", "offcorpus", "v32", "v33select", "v33", "v34"),
         default="gates",
     )
     parser.add_argument("--chosen", choices=(*V31_CANDIDATES, *V33_CANDIDATES), default=None)
@@ -745,6 +874,8 @@ def main() -> int:
             report = run_offcorpus(Path(args.data_dir), Path(args.fits), args.offcorpus_file)
         elif args.mode == "v32":
             report = run_v32(Path(args.data_dir))
+        elif args.mode == "v34":
+            report = run_v34(Path(args.data_dir))
         elif args.mode == "v33select":
             report = run_v33_selection(Path(args.data_dir))
         elif args.mode == "v33":

@@ -242,3 +242,23 @@ class TestV33Selection:
     def test_candidates_and_gate_files(self):
         assert gates.V33_CANDIDATES == ("v3_flag_inc_r", "v3_flag_inc_m", "v3_flag_inc_rm")
         assert gates.P875_PREFIX == "positions_v3p875_"
+
+
+class TestV34:
+    def test_gate_files_and_bar(self):
+        assert gates.P375_PREFIX == "positions_v3p375_"
+        assert gates.G5A_MAX_SHARE == 0.0001
+
+    def test_guard_share_counts_rows_with_a_negative_eval_slope(self):
+        from swindlefish.winprob.fit import build_features, feature_names
+
+        x = build_features(
+            np.array([-300.0, 0.0, 300.0, 500.0]), np.full(4, 1500.0), np.full(4, 1500.0),
+            np.full(4, 30.0), np.full(4, 30.0), np.zeros(4, dtype=bool),
+            feature_set="v3_flag_inc_r", base_seconds=np.full(4, 180.0), increment=np.zeros(4),
+        )  # fmt: skip
+        w = np.zeros(len(feature_names("v3_flag_inc_r")))
+        w[0] = -0.2  # negative slope everywhere: active wherever ev != 0
+        assert gates.guard_share(x, w, "v3_flag_inc_r") == pytest.approx(0.75)
+        w[0] = 0.2
+        assert gates.guard_share(x, w, "v3_flag_inc_r") == 0.0

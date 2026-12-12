@@ -12,15 +12,24 @@ off-by-one in the port would otherwise hide.
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
-from swindlefish.winprob.fit import FitResult, build_features, predict
+from swindlefish.winprob.fit import (
+    FitResult,
+    build_features,
+    feature_names,
+    predict,
+    predict_guarded,
+)
 from swindlefish.winprob.model import DEFAULT_COEFFICIENTS_PATH
 
 OUT_PATH = Path("app/src/model/goldens.json")
+V34_OUT_PATH = Path("app/src/model/goldensV34.json")
+V34_FEATURE_SET = "v3_flag_inc_r"
 
 EVALS = [-10000, -1000, -450, -120, 0, 35, 120, 450, 1000, 10000]
 RATINGS = [900, 1300, 1600, 2100]
@@ -81,5 +90,128 @@ def main() -> None:
     print(f"wrote {len(cases)} cases to {OUT_PATH}")
 
 
+# The v3.4 grid adds the time control. It is smaller per axis than the v2 grid so
+# the file stays near the v2 one in size, but keeps every boundary the port can get
+# wrong: base 0 (the 15s denominator floor), the 1.5 base-fraction cap, increment 0
+# against increment > 0 (the flag terms split on it), and clocks either side of the
+# 5s flag scale.
+V34_EVALS = [-10000, -1000, -450, -120, 0, 120, 450, 1000, 10000]
+V34_RATINGS = [900, 1600, 2100]
+V34_CLOCKS = [0.0, 2.0, 7.0, 95.0, 400.0]
+V34_TIME_CONTROLS = [(0, 1), (60, 0), (180, 0), (180, 2), (600, 5)]
+
+
+def main_v34(report_path: Path) -> None:
+    """Goldens for Plan 001 v3.4's candidate, guaranteed predictions, from its gate report."""
+    report = json.loads(report_path.read_text())
+    if not report.get("guarded"):
+        raise SystemExit(f"{report_path} is not a guarded (v3.4) report")
+    if report.get("chosen") != V34_FEATURE_SET:
+        raise SystemExit(f"{report_path} holds {report.get('chosen')!r}, not {V34_FEATURE_SET}")
+    fit = report["candidate"]
+    coefficients = np.asarray(fit["coefficients"], dtype=np.float64)
+    intercept = float(fit["intercept"])
+
+    rows = []
+    for eval_cp in V34_EVALS:
+        for stm_rating in V34_RATINGS:
+            for opp_rating in V34_RATINGS:
+                for stm_clock in V34_CLOCKS:
+                    for opp_clock in V34_CLOCKS:
+                        for base, increment in V34_TIME_CONTROLS:
+                            mate_flags = (False, True) if abs(eval_cp) == 10000 else (False,)
+                            for is_mate in mate_flags:
+                                rows.append(
+                                    (eval_cp, stm_rating, opp_rating, stm_clock, opp_clock,
+                                     is_mate, base, increment)
+                                )  # fmt: skip
+
+    arr = np.array(rows, dtype=np.float64)
+    features = build_features(
+        arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5].astype(bool),
+        feature_set=V34_FEATURE_SET, base_seconds=arr[:, 6], increment=arr[:, 7],
+    )  # fmt: skip
+    scores = predict_guarded(features, coefficients, intercept, V34_FEATURE_SET)
+    cases = [
+        {
+            "evalCp": int(row[0]),
+            "stmRating": int(row[1]),
+            "oppRating": int(row[2]),
+            "stmClock": float(row[3]),
+            "oppClock": float(row[4]),
+            "isMate": bool(row[5]),
+            "baseSeconds": int(row[6]),
+            "increment": int(row[7]),
+            "expected": float(score),
+        }
+        for row, score in zip(rows, scores, strict=True)
+    ]
+    V34_OUT_PATH.write_text(
+        json.dumps(
+            {
+                "source": "research/scripts/generate_winprob_goldens.py --v34",
+                "featureSet": V34_FEATURE_SET,
+                "featureNames": list(fit["feature_names"]),
+                "coefficients": fit["coefficients"],
+                "intercept": fit["intercept"],
+                "cases": cases,
+            },
+            indent=1,
+        )
+    )
+    print(f"wrote {len(cases)} cases to {V34_OUT_PATH}")
+
+
+FEATURES_OUT_PATH = Path("app/src/model/featureGoldens.json")
+FEATURE_EVALS = [-10000, -450, 0, 120, 1000, 10000]
+FEATURE_RATINGS = [400, 1600, 3200]
+FEATURE_CLOCKS = [0.0, 2.0, 7.0, 400.0]
+FEATURE_TIME_CONTROLS = [(0, 1), (60, 0), (180, 2), (600, 5)]
+
+
+def main_features(feature_set: str) -> None:
+    """Feature vectors, not predictions: pins the TS feature port before any refit."""
+    rows = []
+    for eval_cp in FEATURE_EVALS:
+        for stm_rating in FEATURE_RATINGS:
+            for opp_rating in FEATURE_RATINGS:
+                for stm_clock in FEATURE_CLOCKS:
+                    for opp_clock in FEATURE_CLOCKS:
+                        for base, increment in FEATURE_TIME_CONTROLS:
+                            mate_flags = (False, True) if abs(eval_cp) == 10000 else (False,)
+                            for is_mate in mate_flags:
+                                rows.append(
+                                    (eval_cp, stm_rating, opp_rating, stm_clock, opp_clock,
+                                     is_mate, base, increment)
+                                )  # fmt: skip
+    arr = np.array(rows, dtype=np.float64)
+    features = build_features(
+        arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5].astype(bool),
+        feature_set=feature_set, base_seconds=arr[:, 6], increment=arr[:, 7],
+    )  # fmt: skip
+    FEATURES_OUT_PATH.write_text(
+        json.dumps(
+            {
+                "source": f"research/scripts/generate_winprob_goldens.py --features {feature_set}",
+                "featureSet": feature_set,
+                "featureNames": list(feature_names(feature_set)),
+                "inputs": [list(r[:5]) + [bool(r[5]), r[6], r[7]] for r in rows],
+                "features": features.tolist(),
+            },
+            separators=(",", ":"),
+        )
+    )
+    print(f"wrote {len(rows)} feature vectors to {FEATURES_OUT_PATH}")
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v34", type=Path, metavar="REPORT", help="data/v34_report.json")
+    parser.add_argument("--features", metavar="FEATURE_SET", help="e.g. v3_flag_inc_r")
+    args = parser.parse_args()
+    if args.features:
+        main_features(args.features)
+    elif args.v34:
+        main_v34(args.v34)
+    else:
+        main()

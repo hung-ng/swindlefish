@@ -544,6 +544,80 @@ def fit_monotone(
     return result.x[:-1], float(result.x[-1])
 
 
+# Plan 001 v3.4, pre-registered 2026-12-12. The v3 grid above left holes: no clock
+# below 1s or between 1s and 5s, no increment between 0 and 2, ratings only 800-2800,
+# and both clocks equal. E1 inverted on 1,030 real positions inside them. This grid
+# fills them; the prediction-time guarantee below covers whatever a finite grid and
+# a soft penalty still miss.
+DENSE_RATINGS = (400, 800, 1200, 1600, 2000, 2400, 2800, 3200)
+DENSE_STM_CLOCKS = (0.0, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 30.0, 60.0, 300.0, 1800.0)
+DENSE_OPP_CLOCKS = (0.0, 2.0, 10.0, 60.0, 1800.0)
+DENSE_INCREMENTS = (0, 1, 2, 5, 10, 60)
+DENSE_BASES = (0, 60, 180, 600, 1800, 10800)
+
+
+def dense_constraint_rows(feature_set: str = "v3_flag_inc_r") -> np.ndarray:
+    """Eval-step feature deltas on the v3.4 dense grid. Want `D @ w >= 0`.
+
+    "v2" has no time-control inputs, so its grid drops the increment and base axes.
+    """
+    feature_names(feature_set)
+    cps = np.arange(-1000, 1001, MONOTONE_EVAL_STEP_CP, dtype=np.float64)
+    n = len(cps)
+    time_controls = (
+        [(None, None)]
+        if feature_set == "v2"
+        else [(i, b) for i in DENSE_INCREMENTS for b in DENSE_BASES]
+    )
+    blocks = []
+    for rating in DENSE_RATINGS:
+        for stm_clock in DENSE_STM_CLOCKS:
+            for opp_clock in DENSE_OPP_CLOCKS:
+                for increment, base in time_controls:
+                    extra = (
+                        {}
+                        if increment is None
+                        else {"base_seconds": np.full(n, base), "increment": np.full(n, increment)}
+                    )
+                    block = build_features(
+                        cps,
+                        np.full(n, rating, dtype=np.float64),
+                        np.full(n, rating, dtype=np.float64),
+                        np.full(n, stm_clock),
+                        np.full(n, opp_clock),
+                        np.zeros(n, dtype=bool),
+                        feature_set=feature_set,
+                        **extra,
+                    )
+                    blocks.append(block[1:] - block[:-1])
+    return np.vstack(blocks)
+
+
+def eval_columns(feature_set: str = "v2") -> np.ndarray:
+    """Boolean mask of the eval terms: each is the clamped eval times an eval-free factor."""
+    return np.array([name.startswith("eval") for name in feature_names(feature_set)])
+
+
+def predict_guarded(
+    features: np.ndarray, coefficients: np.ndarray, intercept: float, feature_set: str
+) -> np.ndarray:
+    """`predict` with the v3.4 no-inversion guarantee.
+
+    For fixed non-eval inputs the logit is `c + ev * s`, because every eval term is
+    `ev` times a factor that does not depend on the eval (column 0 is `ev` itself).
+    Where `s < 0`, which is where the eval part and `ev` have opposite signs, the
+    eval part is dropped and the curve is flat at its level value. So a prediction
+    can never fall as the eval rises, on any input, mate rows included.
+    """
+    mask = eval_columns(feature_set)
+    coefficients = np.asarray(coefficients, dtype=np.float64)
+    eval_part = features[:, mask] @ coefficients[mask]
+    rest = features[:, ~mask] @ coefficients[~mask]
+    ev = features[:, 0]
+    eval_part = np.where(eval_part * ev < 0.0, 0.0, eval_part)
+    return _sigmoid(intercept + rest + eval_part)
+
+
 def predict(features: np.ndarray, coefficients: np.ndarray, intercept: float) -> np.ndarray:
     """Expected score for each row."""
     return _sigmoid(features @ coefficients + intercept)
