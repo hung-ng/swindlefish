@@ -172,6 +172,9 @@ def main() -> int:
     else:
         with MaiaPool(backend=args.backend) as pool:
             frame = evaluate(frame, pool)
+        # Stored with the policies so a later run that reuses them can still say
+        # which lc0 build produced them (ADR 024).
+        frame = frame.with_columns(pl.lit(pool.identity).alias("lc0"))
         frame.write_parquet(cache)
         print(f"wrote {cache}", flush=True)
 
@@ -203,7 +206,13 @@ def main() -> int:
         "log_k + maia_entropy": logistic_log_loss(np.column_stack([log_k, entropy]), threw),
     }
 
+    lc0 = (
+        sorted(frame["lc0"].drop_nulls().unique().to_list())
+        if "lc0" in frame.columns
+        else ["not recorded: policies cached before ADR 024"]
+    )
     report = {
+        "engines": {"lc0": "; ".join(lc0)},
         "n": frame.height,
         "correlations": correlations,
         "log_loss": models,

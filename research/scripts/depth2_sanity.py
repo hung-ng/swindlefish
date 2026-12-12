@@ -34,6 +34,7 @@ from opponent_choice import (  # noqa: E402
     DEFAULT_OPPONENT,
     OPPONENT_CHOICES,
     build_opponent,
+    engine_identities,
     routed_output,
 )
 from trap_positions import (  # noqa: E402
@@ -185,6 +186,8 @@ def main() -> int:
                     f"d2={row['depth2_rank']}",
                     file=sys.stderr,
                 )
+            # Read before `close()`: the lc0 pool reports its build while it is open.
+            engines = engine_identities(engine, opponent)
         finally:
             opponent.close()
 
@@ -233,6 +236,7 @@ def main() -> int:
     summary = {
         "opponent": args.opponent,
         "positions": total,
+        "engines": engines,
         "depth": args.depth,
         "multipv": args.multipv,
         "top_n": TOP_N,

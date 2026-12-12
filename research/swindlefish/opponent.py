@@ -79,6 +79,11 @@ class MaiaOpponent:
             return {}
         return {move: probability / total for move, probability in top}
 
+    @property
+    def identity(self) -> str | None:
+        """The lc0 build behind these replies, as `MaiaPool.identity` reports it."""
+        return self._pool.identity
+
     def close(self) -> None:
         if self._owns_pool:
             self._pool.close()

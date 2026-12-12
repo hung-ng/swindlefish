@@ -34,6 +34,7 @@ import chess
 
 from swindlefish.cache import EvalCache
 from swindlefish.engines.stockfish import DEFAULT_DEPTH, StockfishEngine
+from swindlefish.opponent import OpponentModel
 
 sys.path.insert(0, str(Path(__file__).parent))
 from opponent_choice import (  # noqa: E402
@@ -41,6 +42,7 @@ from opponent_choice import (  # noqa: E402
     OPPONENT_CHOICES,
     UNTRUNCATED_TOP_K,
     build_opponent,
+    engine_identities,
     routed_output,
 )
 from trap_positions import load_positions  # noqa: E402
@@ -83,9 +85,110 @@ CALIBRATION_BAND = (0.01, 0.10)
 # expects this bait to work".
 HUMAN_BAIT_RATE = 0.023
 
-# A bait the engine ranks this highly is not really bait — ADR 016's baseline
-# stratifier, which beat the Maia one and thereby confounded Plan 011.
-DIVERGENCE_ENGINE_RANK = 3
+# A bait Stockfish ranks this highly is not really bait. Plan 012 §4 took the cut
+# from ADR 016's "bait in Stockfish's top 3" stratifier, which this script actually
+# computed from the opponent's own ranking (ADR 024).
+DIVERGENCE_STOCKFISH_RANK = 3
+
+# Rank cuts for ADR 017's sensitivity table, reported alongside the pre-registered 3.
+RANK_CUTS = (3, 5, 10, 20)
+
+
+def is_divergent(bait_weight: float, stockfish_rank: int | None) -> bool:
+    """Plan 012's divergence flag: the human model expects the bait, the engine does not."""
+    return bait_weight >= HUMAN_BAIT_RATE and (
+        stockfish_rank is None or stockfish_rank > DIVERGENCE_STOCKFISH_RANK
+    )
+
+
+def stockfish_rank_source(engine: StockfishEngine, depth: int) -> dict:
+    """Where `stockfish_rank` comes from, written next to the rows that carry it."""
+    return {
+        "field": "stockfish_rank",
+        "engine": engine.identity,
+        "depth": depth,
+        "replies_ranked": "every legal reply",
+    }
+
+
+def bait_stockfish_rank(
+    engine: StockfishEngine, after: chess.Board, bait: chess.Move, depth: int
+) -> tuple[int | None, int]:
+    """The bait's 1-based place among *every* legal reply, by Stockfish, and that count."""
+    legal = after.legal_moves.count()
+    ranked = [move for move, _ in engine.candidates(after, multipv=legal, depth=depth)]
+    place = ranked.index(bait) + 1 if bait in ranked else None
+    return place, legal
+
+
+def measure_position(
+    row: dict, engine: StockfishEngine, opponent: OpponentModel, depth: int, top_k: int
+) -> dict | None:
+    """Bait weight under `opponent` and Stockfish's rank of the bait, for one trap."""
+    board = chess.Board(row["fen"])
+    trap = chess.Move.from_uci(row["move"])
+    if trap not in board.legal_moves:
+        return None
+    after = board.copy(stack=False)
+    after.push(trap)
+    if after.is_game_over():
+        return None
+
+    # The reply the probe said walks into the trap.
+    natural = _natural_reply(after, engine, depth)
+    if natural is None:
+        return None
+
+    # Both views of the same policy. The untruncated one carries Phase 1's
+    # criteria; the truncated one exists to show whether the 20-reply width
+    # would itself reintroduce the starvation this plan is escaping. For
+    # `StockfishNoise` the two coincide, which is the Phase 0 regression
+    # check: its untruncated numbers must equal the ADR 014 baseline.
+    measured = {}
+    for label, width in (("untruncated", UNTRUNCATED_TOP_K), ("truncated", top_k)):
+        distribution = opponent.replies(after, 1500, 300.0, top_k=width)
+        total = sum(distribution.values())
+        weight = distribution.get(natural, 0.0) / total if total > 0 else 0.0
+        ranked = sorted(distribution.items(), key=lambda item: -item[1])
+        place = next(
+            (i for i, (move, _) in enumerate(ranked, start=1) if move == natural),
+            None,
+        )
+        measured[label] = {
+            # `reply_rank` is the bait's place in *this opponent's* distribution.
+            # Under `--opponent maia` it is Maia's rank, not Stockfish's.
+            "weight": weight,
+            "reply_rank": place,
+            "in_support": place is not None,
+            "support_size": len(distribution),
+        }
+
+    stockfish_rank, legal = bait_stockfish_rank(engine, after, natural, depth)
+
+    # Plan 012's divergence flag. A swindle needs a reply that is tempting to a
+    # human *and* bad by the engine's reckoning; where the engine also ranks the
+    # reply highly the position is not a trap but a line both players see. This
+    # once read `measured["truncated"]["reply_rank"]`, which is the opponent's own
+    # rank, so under Maia it asked whether Maia ranked its own favourite low
+    # (ADR 024). It now reads Stockfish's rank over every legal reply.
+    divergent = is_divergent(measured["untruncated"]["weight"], stockfish_rank)
+
+    return {
+        "fen": row["fen"],
+        "move": row["move"],
+        "natural_reply": natural.uci(),
+        "divergent": divergent,
+        "stockfish_rank": stockfish_rank,
+        "stockfish_legal_replies": legal,
+        # Flat keys keep the untruncated view — the one Phase 1 reads —
+        # compatible with ADR 014's records and any existing consumer.
+        "weight": measured["untruncated"]["weight"],
+        "reply_rank": measured["untruncated"]["reply_rank"],
+        "in_support": measured["untruncated"]["in_support"],
+        "support_size": measured["untruncated"]["support_size"],
+        "truncated": measured["truncated"],
+        "depth2_rank": row["depth2_rank"],
+    }
 
 
 def main() -> int:
@@ -142,73 +245,14 @@ def main() -> int:
         opponent = build_opponent(args.opponent, engine, params)
         try:
             for index, row in enumerate(rows, start=1):
-                board = chess.Board(row["fen"])
-                trap = chess.Move.from_uci(row["move"])
-                if trap not in board.legal_moves:
-                    continue
-                after = board.copy(stack=False)
-                after.push(trap)
-                if after.is_game_over():
-                    continue
-
-                # The reply the probe said walks into the trap.
-                natural = _natural_reply(after, engine, args.depth)
-                if natural is None:
-                    continue
-
-                # Both views of the same policy. The untruncated one carries Phase 1's
-                # criteria; the truncated one exists to show whether the 20-reply width
-                # would itself reintroduce the starvation this plan is escaping. For
-                # `StockfishNoise` the two coincide, which is the Phase 0 regression
-                # check: its untruncated numbers must equal the ADR 014 baseline.
-                measured = {}
-                for label, top_k in (
-                    ("untruncated", UNTRUNCATED_TOP_K),
-                    ("truncated", args.top_k),
-                ):
-                    distribution = opponent.replies(after, 1500, 300.0, top_k=top_k)
-                    total = sum(distribution.values())
-                    weight = distribution.get(natural, 0.0) / total if total > 0 else 0.0
-                    ranked = sorted(distribution.items(), key=lambda item: -item[1])
-                    place = next(
-                        (i for i, (move, _) in enumerate(ranked, start=1) if move == natural),
-                        None,
-                    )
-                    measured[label] = {
-                        "weight": weight,
-                        "reply_rank": place,
-                        "in_support": place is not None,
-                        "support_size": len(distribution),
-                    }
-
-                # Plan 012's divergence flag. A swindle needs a reply that is tempting
-                # to a human *and* bad by the engine's reckoning; where the engine also
-                # ranks the reply highly the position is not a trap but a line both
-                # players see. ADR 016 found those two conditions coincide in 81% of
-                # high-mass positions, which is what confounded Plan 011.
-                engine_rank = measured["truncated"]["reply_rank"]
-                divergent = measured["untruncated"]["weight"] >= HUMAN_BAIT_RATE and (
-                    engine_rank is None or engine_rank > DIVERGENCE_ENGINE_RANK
-                )
-
-                records.append(
-                    {
-                        "fen": row["fen"],
-                        "move": row["move"],
-                        "natural_reply": natural.uci(),
-                        "divergent": divergent,
-                        # Flat keys keep the untruncated view — the one Phase 1 reads —
-                        # compatible with ADR 014's records and any existing consumer.
-                        "weight": measured["untruncated"]["weight"],
-                        "reply_rank": measured["untruncated"]["reply_rank"],
-                        "in_support": measured["untruncated"]["in_support"],
-                        "support_size": measured["untruncated"]["support_size"],
-                        "truncated": measured["truncated"],
-                        "depth2_rank": row["depth2_rank"],
-                    }
-                )
+                record = measure_position(row, engine, opponent, args.depth, args.top_k)
+                if record is not None:
+                    records.append(record)
                 if index % 20 == 0:
                     print(f"  {index}/{len(rows)}", file=sys.stderr)
+            # Read before `close()`: the lc0 pool reports its build while it is open.
+            engines = engine_identities(engine, opponent)
+            rank_source = stockfish_rank_source(engine, args.depth)
         finally:
             opponent.close()
 
@@ -274,12 +318,25 @@ def main() -> int:
 
     divergent = sum(1 for r in records if r["divergent"])
     high_mass = sum(1 for r in records if r["weight"] >= HUMAN_BAIT_RATE)
+    divergent_by_cut = {
+        f">{cut}": sum(
+            1
+            for r in records
+            if r["weight"] >= HUMAN_BAIT_RATE
+            and (r["stockfish_rank"] is None or r["stockfish_rank"] > cut)
+        )
+        for cut in RANK_CUTS
+    }
 
     print(f"\nTRAP-REPLY WEIGHT DIAGNOSTIC — opponent {args.opponent}")
     print(f"  positions: {len(records)}")
     print(
         f"\n  DIVERGENCE (Plan 012) — bait mass >= {HUMAN_BAIT_RATE} "
-        f"AND engine rank > {DIVERGENCE_ENGINE_RANK}"
+        f"AND Stockfish rank > {DIVERGENCE_STOCKFISH_RANK}"
+    )
+    print(
+        f"    Stockfish rank: {rank_source['engine']}, depth {rank_source['depth']}, "
+        f"{rank_source['replies_ranked']}"
     )
     print(f"    high-mass:  {high_mass}/{len(records)} ({high_mass / len(records):.1%})")
     print(
@@ -289,8 +346,12 @@ def main() -> int:
     if high_mass:
         print(
             f"    convergent: {high_mass - divergent}/{high_mass} of high-mass "
-            f"({(high_mass - divergent) / high_mass:.1%}) — engine likes the bait too"
+            f"({(high_mass - divergent) / high_mass:.1%}) — Stockfish likes the bait too"
         )
+    print(
+        "    by Stockfish rank cut: "
+        + ", ".join(f"{cut} {count}" for cut, count in divergent_by_cut.items())
+    )
     report("untruncated — Phase 1 criteria", primary)
     report(f"truncated to top {args.top_k} — diagnostic", views["truncated"])
 
@@ -346,9 +407,12 @@ def main() -> int:
                 "starved_threshold": STARVED_THRESHOLD,
                 "calibration_band": list(CALIBRATION_BAND),
                 "human_severe_bait_rate": HUMAN_BAIT_RATE,
-                "divergence_engine_rank": DIVERGENCE_ENGINE_RANK,
+                "engines": engines,
+                "divergence_stockfish_rank": DIVERGENCE_STOCKFISH_RANK,
+                "divergence_rank_source": rank_source,
                 "high_mass": high_mass,
                 "divergent": divergent,
+                "divergent_by_stockfish_rank_cut": divergent_by_cut,
                 # Flat keys mirror the untruncated view for comparability with ADR 014.
                 "mean_weight": primary["mean_weight"],
                 "median_weight": primary["median_weight"],

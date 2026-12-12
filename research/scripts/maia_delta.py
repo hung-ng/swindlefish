@@ -166,7 +166,7 @@ def interpolated_peak(scores: dict[int, float]) -> float:
     return float(peak + offset * (right - peak))
 
 
-def report(results: dict, out_json: Path) -> dict:
+def report(results: dict, out_json: Path, lc0: str | None = None) -> dict:
     counts = results["counts"]
     mean_rating = results["mean_rating"]
 
@@ -254,7 +254,9 @@ def report(results: dict, out_json: Path) -> dict:
         )
 
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps(summary, indent=2))
+    # The lc0 build, as it reported itself (ADR 024). Readers look buckets up by
+    # name, so an extra top-level key is safe.
+    out_json.write_text(json.dumps({**summary, "engines": {"lc0": lc0}}, indent=2))
     print(f"\n  summary written to {out_json}")
     return summary
 
@@ -396,7 +398,7 @@ def main() -> int:
     with MaiaPool() as pool:
         results = evaluate(frame, pool)
 
-    summary = report(results, Path(args.out))
+    summary = report(results, Path(args.out), lc0=pool.identity)
 
     verdict = interpret(summary)
     print()

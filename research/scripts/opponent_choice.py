@@ -37,6 +37,21 @@ def build_opponent(name: str, engine: StockfishEngine, params: dict[str, float])
     raise ValueError(f"unknown opponent model {name!r}; choose from {OPPONENT_CHOICES}")
 
 
+def engine_identities(engine: StockfishEngine, opponent: OpponentModel) -> dict[str, str]:
+    """The binaries behind one run, each as its own UCI `id name` reported it.
+
+    Written into each instrument's output so a result can be traced to the engine
+    versions that produced it. The August 2026 outputs carry no such record, which
+    is why ADR 024 could not say which lc0 built them.
+    """
+    identities = {"stockfish": engine.identity}
+    if isinstance(opponent, MaiaOpponent):
+        lc0 = opponent.identity
+        if lc0 is not None:
+            identities["lc0"] = lc0
+    return identities
+
+
 def routed_output(default: str, opponent: str) -> str:
     """Keep the historical filename for the default model, suffix the others."""
     if opponent == DEFAULT_OPPONENT:
