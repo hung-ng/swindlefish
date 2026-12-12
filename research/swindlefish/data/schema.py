@@ -50,6 +50,15 @@ class PositionRecord:
     result: float
     """Game result from the side-to-move POV: 1.0 win, 0.5 draw, 0.0 loss."""
 
+    termination: str = ""
+    """PGN termination tag, normally ``Normal`` or ``Time forfeit``."""
+
+    fen: str | None = None
+    """FEN before the move, populated by the opt-in replay extractor."""
+
+    move_uci: str | None = None
+    """Played move in UCI notation, populated by the opt-in replay extractor."""
+
     def __post_init__(self) -> None:
         if (self.eval_cp is None) == (self.mate_in is None):
             raise ValueError("exactly one of eval_cp or mate_in must be set")

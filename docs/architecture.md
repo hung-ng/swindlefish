@@ -107,7 +107,7 @@ The fit runs offline and rarely; the app runs in a browser and never sees any of
               │  data/stream.py — streaming, never fully on disk
               ▼
    ┌─────────────────────┐
-   │  PositionRecord[]   │   eval, clocks, ratings, ply, result
+   │  PositionRecord[]   │   aligned eval, pre-move clocks, ratings, ply, result
    └──────────┬──────────┘
               │  winprob/fit.py — held out by game, never by position
               ▼
@@ -150,10 +150,28 @@ Lichess games.
 | `ply` | `int` | |
 | `time_control` | `str` | base+increment, e.g. `"300+0"` |
 | `result` | `float` | **from side-to-move POV**: 1.0 / 0.5 / 0.0 |
+| `termination` | `str` | accepted values are `Normal` and `Time forfeit` |
+| `fen` | `str \| None` | pre-move FEN in opt-in replay mode |
+| `move_uci` | `str \| None` | played move in opt-in replay mode |
 
 `result` is the fitting target. Storing it side-to-move-relative rather than
 White-relative removes a whole class of sign errors downstream — the same
 convention as `eval_cp`.
+
+`extract_positions` keeps a regex fast path for the fitting dataset. Lichess writes
+an eval and clock after each move, so a record before move N uses the previous
+comment's eval and the clocks carried into move N. The initial position has no prior
+eval and is skipped; a move whose comment lacks an eval drops the next record only.
+Games with a BOT title or a termination other than `Normal` or `Time forfeit` are
+skipped, as are games with no `[%eval]` at all, before any parsing. Passing
+`include_fen=True` replays the mainline with python-chess and fills the FEN and UCI
+fields; every other field matches the fast path.
+
+`extract_dataset.py` writes `termination` and `schema_version` on every row, and
+`fen` and `move_uci` only with `--include-fen`. Version 2 is the decision-time
+alignment above. A file without the column is version 1, whose evals were taken
+after the move being played ([ADR 022](decisions/022-eval-alignment-defect.md)).
+`data/positions.parquet`, which the shipped curve was fitted on, is version 1.
 
 ### Narrowness experiment
 

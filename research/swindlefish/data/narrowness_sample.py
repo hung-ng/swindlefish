@@ -114,6 +114,7 @@ def replay_sampled_game(
     rows: list[dict[str, object]] = []
     record_index = 0
 
+    previous_eval = False
     for ply, node in enumerate(game.mainline()):
         side = ply % 2
         expected_white = side == 0
@@ -121,7 +122,7 @@ def replay_sampled_game(
         stm_clock = last_clock[side]
         opp_clock = last_clock[1 - side]
 
-        if _EVAL_RE.search(comment) is not None and stm_clock is not None and opp_clock is not None:
+        if previous_eval and stm_clock is not None and opp_clock is not None:
             if record_index >= len(records):
                 raise ValueError(f"FEN alignment produced an extra record at ply {ply}")
             record = records[record_index]
@@ -157,6 +158,7 @@ def replay_sampled_game(
         remaining = _parse_clock(comment)
         if remaining is not None:
             last_clock[side] = remaining
+        previous_eval = _EVAL_RE.search(comment) is not None
         try:
             board.push(node.move)
         except (AssertionError, ValueError) as exc:

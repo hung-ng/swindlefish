@@ -17,6 +17,7 @@ GAME_A = """[Event "Rated Blitz game"]
 [WhiteElo "1500"]
 [BlackElo "1520"]
 [TimeControl "180+2"]
+[Termination "Normal"]
 
 1. d4 { [%eval 0.17] [%clk 0:03:00] } 1... d5 { [%eval 0.24] [%clk 0:02:58] }
 2. Nc3 { [%eval -0.07] [%clk 0:02:55] } 2... Nf6 { [%eval 0.0] [%clk 0:02:50] } 0-1
@@ -58,10 +59,12 @@ def test_replay_aligns_fen_and_existing_extraction():
     records = extract_positions(GAME_A)
     rows = replay_sampled_game(GAME_A, game_id=7, sample_game_rank=11)
 
-    assert len(rows) == len(records) == 4
-    assert rows[0]["fen"] == chess.Board().fen()
-    assert chess.Board(rows[0]["fen"]).turn == chess.WHITE
-    assert chess.Board(rows[1]["fen"]).turn == chess.BLACK
+    assert len(rows) == len(records) == 3
+    after_d4 = chess.Board()
+    after_d4.push_uci("d2d4")
+    assert rows[0]["fen"] == after_d4.fen()
+    assert chess.Board(rows[0]["fen"]).turn == chess.BLACK
+    assert chess.Board(rows[1]["fen"]).turn == chess.WHITE
     assert rows[0]["eval_cp"] == records[0].eval_scalar
     assert rows[1]["stm_clock"] == records[1].stm_clock
     assert rows[1]["result"] == records[1].result
@@ -75,7 +78,7 @@ def test_replay_row_ids_can_start_after_an_existing_game():
         sample_game_rank=11,
         sample_row_id_start=100,
     )
-    assert [row["sample_row_id"] for row in rows] == [100, 101, 102, 103]
+    assert [row["sample_row_id"] for row in rows] == [100, 101, 102]
 
 
 def test_replay_rejects_an_illegal_pgn_instead_of_guessing():
