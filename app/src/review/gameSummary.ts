@@ -1,5 +1,5 @@
 import { positionClockTax } from "../model/clockTax";
-import { practicalScore } from "../model/winprob";
+import { practicalScore, withStmClock } from "../model/winprob";
 import type { MoveLabel } from "./classification";
 import {
   momentMoveName,
@@ -184,10 +184,9 @@ export function completedGameSummary({
     : (() => {
         const effects = playerPositions.map((position) => {
           const actualScore = practicalScore(position.input);
-          const referenceScore = practicalScore({
-            ...position.input,
-            stmClock: game.initialClock!,
-          });
+          const referenceScore = practicalScore(
+            withStmClock(position.input, game.initialClock!),
+          );
           return {
             position,
             effect: positionClockTax(position.input, game.initialClock!),

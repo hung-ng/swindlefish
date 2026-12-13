@@ -1,4 +1,4 @@
-import { practicalScore, type PracticalInput } from "./winprob";
+import { practicalScore, withStmClock, type PracticalInput } from "./winprob";
 
 export interface TaxedPosition {
   input: PracticalInput;
@@ -26,7 +26,7 @@ export interface TaxedPosition {
  */
 export function positionClockTax(input: PracticalInput, referenceClock: number): number {
   const actual = practicalScore(input);
-  const counterfactual = practicalScore({ ...input, stmClock: referenceClock });
+  const counterfactual = practicalScore(withStmClock(input, referenceClock));
   return counterfactual - actual;
 }
 

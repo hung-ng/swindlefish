@@ -10,6 +10,8 @@ describe("curve switch", () => {
 
   it("turns v3.4 on only for the exact value", () => {
     expect(curveFromEnv("v3.4")).toBe("v3.4");
+    expect(curveFromEnv("v4")).toBe("v4");
+    expect(curveFromEnv("V4")).toBe("v2");
     expect(curveFromEnv(undefined)).toBe("v2");
     expect(curveFromEnv("")).toBe("v2");
     expect(curveFromEnv("v3")).toBe("v2");

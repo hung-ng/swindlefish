@@ -6,7 +6,9 @@ import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
 import { BRILLIANT_ENABLED } from "./brilliantGate";
 import { classifyMove } from "./classification";
-import { toModelInput } from "./modelInput";
+import { ACTIVE_CURVE } from "../model/curve";
+import { historyFeatures, type HistoryGame } from "../model/featuresV4";
+import { baseSecondsFrom, MODEL_FALLBACK_RATING, toModelInput } from "./modelInput";
 import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
 /**
@@ -137,6 +139,21 @@ export function assembleReview(
     return stateEval(game, index);
   };
 
+  // The v4 curve reads each position's history. Built only when v4 is active, so
+  // the other curves pay nothing for it. Ply 0 has no history and v4 scores it
+  // with v3.4.
+  const historyGame: HistoryGame | null =
+    ACTIVE_CURVE === "v4"
+      ? {
+          positions: game.positions,
+          evalAt,
+          baseSeconds: baseSecondsFrom(game.timeControl) ?? game.initialClock ?? 180,
+          increment: game.increment ?? 0,
+          whiteRating: game.whiteRating ?? MODEL_FALLBACK_RATING,
+          blackRating: game.blackRating ?? MODEL_FALLBACK_RATING,
+        }
+      : null;
+
   for (let i = 0; i < game.positions.length; i += 1) {
     const position = game.positions[i];
     const moverIsWhite = position.stmIsWhite;
@@ -170,6 +187,7 @@ export function assembleReview(
       timeControl: game.timeControl,
       increment: game.increment,
     });
+    if (historyGame !== null && i >= 1) input.history = historyFeatures(historyGame, i);
 
     // Only the reviewed player's plies are searched at MULTI_PV, so only they
     // have a candidate list — and so only they can carry k (018 §5.4). A seeded

@@ -3,7 +3,9 @@ import { COEFFICIENTS_V34, INTERCEPT_V34 } from "./coefficientsV34";
 import { ACTIVE_CURVE, type CurveVersion } from "./curve";
 import { buildFeatures } from "./features";
 import { buildFeaturesV34, FEATURE_NAMES_V34, isEvalFeature } from "./featuresV34";
+import { EVAL_CLAMP_CP, type HistoryFeatures } from "./featuresV4";
 import { scoreBounds, type Side } from "./matingMaterial";
+import { treesLogit, type TreeModel } from "./trees";
 
 export interface PracticalInput {
   /** Engine evaluation in centipawns, side-to-move view. Mate scores (±10000) are fine. */
@@ -21,6 +23,11 @@ export interface PracticalInput {
   /** TimeControl base and increment, in seconds. Read only by the v3.4 curve. */
   baseSeconds?: number;
   increment?: number;
+  /**
+   * The position's history features (`featuresV4.ts`), read only by the v4 curve.
+   * Absent for positions with no game behind them, which v4 scores with v3.4.
+   */
+  history?: HistoryFeatures;
 }
 
 /** Numerically stable logistic: exp() never sees a large positive argument. */
@@ -66,6 +73,61 @@ function logitV34(input: PracticalInput): number {
 }
 
 /**
+ * The v4 trees, loaded on demand into their own chunk so builds on another curve
+ * never download them. Until they arrive, v4 scores with v3.4; the review pipeline
+ * reassembles after every search, so later passes pick them up.
+ */
+let MODEL_V4: TreeModel | null = null;
+
+export async function loadModelV4(): Promise<TreeModel> {
+  if (MODEL_V4 === null) {
+    MODEL_V4 = (await import("./modelV4.json")).default as TreeModel;
+  }
+  return MODEL_V4;
+}
+
+if (ACTIVE_CURVE === "v4") void loadModelV4();
+
+/**
+ * The v4 inputs in model order, or null when v4 cannot score this input.
+ *
+ * The eval-dependent inputs come from `input.evalCp`, everything else from the
+ * history, so grading can swap in the after-move eval with the history held. The
+ * v3.4 logit is computed on the history's clocks, as it was in the fit. A history
+ * with a missing clock (a PGN without `%clk` tags) falls back to v3.4: the fit
+ * never saw one.
+ */
+export function featuresV4(input: PracticalInput): number[] | null {
+  const h = input.history;
+  if (MODEL_V4 === null) return null;
+  if (!h || Number.isNaN(h.stm_clock) || Number.isNaN(h.opp_clock)) return null;
+  const isMate = input.isMate ?? false;
+  const v34 = logitV34({
+    ...input,
+    stmRating: h.stm_rating,
+    oppRating: h.opp_rating,
+    stmClock: h.stm_clock,
+    oppClock: h.opp_clock,
+    baseSeconds: h.base_seconds,
+    increment: h.increment,
+  });
+  const evalDependent: Record<string, number> = {
+    ev_cp: Math.min(EVAL_CLAMP_CP, Math.max(-EVAL_CLAMP_CP, input.evalCp)),
+    mate_sign: isMate ? Math.sign(input.evalCp) : 0,
+    // The engine and PGN paths collapse a mate to +/-10000, so its distance is unknown.
+    mate_moves: Number.NaN,
+    v34_logit: v34,
+  };
+  const model = MODEL_V4;
+  return model.features.map((name) => evalDependent[name] ?? h[name] ?? Number.NaN);
+}
+
+function logitV4(input: PracticalInput): number {
+  const x = featuresV4(input);
+  return x === null || MODEL_V4 === null ? logitV34(input) : treesLogit(MODEL_V4, x);
+}
+
+/**
  * The logit with the v3.4 no-inversion guarantee (Plan 001).
  *
  * For fixed non-eval inputs the logit is `c + ev * s`, because every eval term is
@@ -91,13 +153,31 @@ export function guardedLogit(
 }
 
 /**
+ * The input with the mover's clock set to `clock`, for counterfactuals such as the
+ * clock tax. v4 reads its clocks from the history, so the history's own clock and
+ * clock share move with it; the pace already played (time spent, clock drain) stays.
+ */
+export function withStmClock(input: PracticalInput, clock: number): PracticalInput {
+  const h = input.history;
+  if (!h) return { ...input, stmClock: clock };
+  const total = clock + h.opp_clock;
+  return {
+    ...input,
+    stmClock: clock,
+    history: { ...h, stm_clock: clock, clock_share: total > 0 ? clock / total : 0.5 },
+  };
+}
+
+/**
  * Expected score for the side to move, in [0, 1].
  *
  * Expected score, not P(win): a draw is genuinely half a point, which is how the
  * curve was fitted.
  */
 export function practicalScore(input: PracticalInput, curve: CurveVersion = ACTIVE_CURVE): number {
-  const fitted = sigmoid(curve === "v3.4" ? logitV34(input) : logitV2(input));
+  const logit =
+    curve === "v4" ? logitV4(input) : curve === "v3.4" ? logitV34(input) : logitV2(input);
+  const fitted = sigmoid(logit);
   if (input.fen === undefined || input.side === undefined) return fitted;
 
   // Deliberate divergence from the Python fit: material was not a fitted feature.
