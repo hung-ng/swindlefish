@@ -5,6 +5,7 @@ import { baseSecondsFrom } from "../review/modelInput";
 import goldens from "./goldensV4.json";
 import modelV4 from "./modelV4.json";
 import { historyFeatures } from "./featuresV4";
+import { treesLogit, type TreeModel } from "./trees";
 import { featuresV4, loadModelV4, practicalScore, withStmClock } from "./winprob";
 
 beforeAll(async () => {
@@ -118,6 +119,35 @@ describe("v4 never falls as the eval rises", () => {
         }
       }
     }
+  });
+});
+
+describe("v4 keeps mates ordered against the eval", () => {
+  it("never scores a mate below the clamped non-mate eval, or being mated above it", () => {
+    let raised = 0;
+    for (const c of cases) {
+      const { history } = inputsFor(c);
+      for (const ply of c.plies) {
+        const h = historyFeatures(history, ply);
+        const base = {
+          stmRating: h.stm_rating,
+          oppRating: h.opp_rating,
+          stmClock: h.stm_clock,
+          oppClock: h.opp_clock,
+          history: h,
+        };
+        const mating = practicalScore({ ...base, evalCp: 10000, isMate: true }, "v4");
+        const mated = practicalScore({ ...base, evalCp: -10000, isMate: true }, "v4");
+        const best = practicalScore({ ...base, evalCp: 1500 }, "v4");
+        const worst = practicalScore({ ...base, evalCp: -1500 }, "v4");
+        expect(mating).toBeGreaterThanOrEqual(best);
+        expect(mated).toBeLessThanOrEqual(worst);
+        const x = featuresV4({ ...base, evalCp: 10000, isMate: true })!;
+        if (treesLogit(modelV4 as TreeModel, x) < Math.log(mating / (1 - mating))) raised += 1;
+      }
+    }
+    // The guard is doing work on these games, not passing by.
+    expect(raised).toBeGreaterThan(0);
   });
 });
 

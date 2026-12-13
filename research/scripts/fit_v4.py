@@ -5,7 +5,9 @@ validation files beside v3.4 and the aligned v2 refit on the same rows.
 
 The model is constrained non-decreasing in `ev_cp` and, when present, `v34_logit`.
 Both constraints hold exactly in every tree, and `v34_logit` never falls as the eval
-rises, so the fitted score never falls as the eval rises.
+rises, so the fitted score never falls as the eval rises. `mate_sign` carries no
+constraint, so scoring applies `trees.guard_mate`, as the app does: a mate never
+scores below the non-mate eval at the clamp on its side.
 
 Draws enter as two half-weight rows, one win and one loss, which makes the binary
 cross-entropy equal to the expected-score cross-entropy the curves are judged on.
@@ -34,7 +36,10 @@ import numpy as np
 import polars as pl
 from sklearn.ensemble import HistGradientBoostingClassifier
 
+from swindlefish.winprob.trees import guard_mate
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_history_rows import REPORT, mate_level_rows  # noqa: E402
 from fit_v3_gates import (  # noqa: E402
     calibration_block,
     cluster_bootstrap_delta,
@@ -248,6 +253,23 @@ def judge(valid: pl.DataFrame, p: np.ndarray, ref: np.ndarray) -> dict:
     return block
 
 
+def predict_v4(
+    model: HistGradientBoostingClassifier,
+    frame: pl.DataFrame,
+    names: tuple[str, ...],
+    report: dict,
+) -> np.ndarray:
+    """Scores for every row, with the mate guard the app applies (`trees.guard_mate`)."""
+    p = model.predict_proba(frame.select(names).to_numpy().astype(np.float64))[:, 1]
+    mate = (frame["is_mate"] == 1).to_numpy()
+    if "mate_sign" not in names or not mate.any():
+        return p
+    level = mate_level_rows(frame.filter(pl.Series(mate)), report)
+    p_level = model.predict_proba(level.select(names).to_numpy().astype(np.float64))[:, 1]
+    p[mate] = guard_mate(p[mate], p_level, np.sign(frame["eval_scalar"].to_numpy()[mate]))
+    return p
+
+
 def _sigmoid(z: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-z))
 
@@ -304,6 +326,7 @@ def main() -> int:
         train_rows = train.height
 
     valid = load(args.valid)
+    v34_report = json.loads(REPORT.read_text())
     print(f"train {train_rows:,} rows, valid {valid.height:,} rows", file=sys.stderr)
     p34 = _sigmoid(valid["v34_logit"].to_numpy())
     p2 = _sigmoid(valid["v2_logit"].to_numpy())
@@ -333,7 +356,7 @@ def main() -> int:
                 gc.collect()
             model = fit_matrices(matrices, names, params)
             del matrices
-        p = model.predict_proba(valid.select(names).to_numpy().astype(np.float64))[:, 1]
+        p = predict_v4(model, valid, names, v34_report)
         result = judge(valid, p, p34)
         result["features"] = list(names)
         result["iterations"] = int(model.n_iter_)

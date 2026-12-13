@@ -7,11 +7,11 @@ Writes two files under `app/src/model/`:
   computed from it, not from the pickle.
 - `goldensV4.json`: `--n-games` validation games rebuilt as PGN text (moves, evals,
   clocks, headers), and for every eligible ply the expected history features, the
-  v3.4 logit and the v4 logit. The app parses the PGN with its own parser, so the
-  goldens pin the whole chain from PGN to score.
+  v3.4 logit and the v4 logit after the mate guard. The app parses the PGN with its
+  own parser, so the goldens pin the whole chain from PGN to score.
 
 Run from the repo root:
-    uv run python research/scripts/generate_v4_goldens.py --model data/v4_models/deploy.pkl \
+    uv run python research/scripts/generate_v4_goldens.py --model data/v4_models/deploy_big.pkl \
         --games 'data/games_v4/2026-0[3-4]_p0375.parquet'
 """
 
@@ -29,10 +29,10 @@ import numpy as np
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_history_rows import reference_logits  # noqa: E402
+from build_history_rows import mate_level_rows, reference_logits  # noqa: E402
 
 from swindlefish.winprob.history import FEATURE_NAMES, eligible_plies, game_rows  # noqa: E402
-from swindlefish.winprob.trees import export_model, predict_logit  # noqa: E402
+from swindlefish.winprob.trees import export_model, guard_mate, predict_logit  # noqa: E402
 
 MODEL_OUT = Path("app/src/model/modelV4.json")
 GOLDENS_OUT = Path("app/src/model/goldensV4.json")
@@ -117,6 +117,13 @@ def main() -> int:
         worst_vs_sklearn = max(
             worst_vs_sklearn, float(np.abs(logits - model.decision_function(x)).max())
         )
+        # The app applies the mate guard, so the expected logit does too.
+        mate = frame["is_mate"].to_numpy() == 1
+        if mate.any():
+            level = mate_level_rows(frame.filter(pl.Series(mate)), report)
+            level_logits = predict_logit(exported, level.select(features).to_numpy())
+            sign = np.sign(frame["eval_scalar"].to_numpy()[mate])
+            logits[mate] = guard_mate(logits[mate], level_logits, sign)
         cases.append(
             {
                 "pgn": to_pgn(game),

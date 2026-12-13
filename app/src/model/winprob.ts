@@ -1,9 +1,9 @@
 import { COEFFICIENTS, INTERCEPT } from "./coefficients";
 import { COEFFICIENTS_V34, INTERCEPT_V34 } from "./coefficientsV34";
 import { ACTIVE_CURVE, type CurveVersion } from "./curve";
-import { buildFeatures } from "./features";
+import { buildFeatures, EVAL_CLAMP_CP } from "./features";
 import { buildFeaturesV34, FEATURE_NAMES_V34, isEvalFeature } from "./featuresV34";
-import { EVAL_CLAMP_CP, type HistoryFeatures } from "./featuresV4";
+import type { HistoryFeatures } from "./featuresV4";
 import { scoreBounds, type Side } from "./matingMaterial";
 import { treesLogit, type TreeModel } from "./trees";
 
@@ -86,7 +86,11 @@ export async function loadModelV4(): Promise<TreeModel> {
   return MODEL_V4;
 }
 
-if (ACTIVE_CURVE === "v4") void loadModelV4();
+if (ACTIVE_CURVE === "v4") {
+  loadModelV4().catch((error: unknown) => {
+    console.warn("The v4 curve failed to load; scoring with v3.4.", error);
+  });
+}
 
 /**
  * The v4 inputs in model order, or null when v4 cannot score this input.
@@ -94,8 +98,8 @@ if (ACTIVE_CURVE === "v4") void loadModelV4();
  * The eval-dependent inputs come from `input.evalCp`, everything else from the
  * history, so grading can swap in the after-move eval with the history held. The
  * v3.4 logit is computed on the history's clocks, as it was in the fit. A history
- * with a missing clock (a PGN without `%clk` tags) falls back to v3.4: the fit
- * never saw one.
+ * with a missing clock falls back to v3.4: the fit never saw one. (The review
+ * pipeline builds no history at all for a game without a `%clk` tag on every move.)
  */
 export function featuresV4(input: PracticalInput): number[] | null {
   const h = input.history;
@@ -122,9 +126,22 @@ export function featuresV4(input: PracticalInput): number[] | null {
   return model.features.map((name) => evalDependent[name] ?? h[name] ?? Number.NaN);
 }
 
+/**
+ * The v4 logit with the mate guard (`trees.py:guard_mate`). `mate_sign` is not a
+ * monotone input, so on its own the model can score a forced mate below a +1000
+ * non-mate eval. A mate for the mover is raised to at least the non-mate score at
+ * the eval clamp on the same history, and being mated is lowered to at most it.
+ */
 function logitV4(input: PracticalInput): number {
   const x = featuresV4(input);
-  return x === null || MODEL_V4 === null ? logitV34(input) : treesLogit(MODEL_V4, x);
+  if (x === null || MODEL_V4 === null) return logitV34(input);
+  const logit = treesLogit(MODEL_V4, x);
+  const sign = Math.sign(input.evalCp);
+  if (!(input.isMate ?? false) || sign === 0) return logit;
+  const level = featuresV4({ ...input, isMate: false, evalCp: sign * EVAL_CLAMP_CP });
+  if (level === null) return logit;
+  const levelLogit = treesLogit(MODEL_V4, level);
+  return sign > 0 ? Math.max(logit, levelLogit) : Math.min(logit, levelLogit);
 }
 
 /**

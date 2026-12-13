@@ -122,3 +122,19 @@ def predict_logit(exported: dict, x: np.ndarray) -> np.ndarray:
             active = feature[node] >= 0
         out += slot[node]
     return out
+
+
+def guard_mate(score: np.ndarray, level_score: np.ndarray, mate_sign: np.ndarray) -> np.ndarray:
+    """Keep mates ordered against the eval: a mate for the mover never scores below the
+    non-mate position at the eval clamp on the same history, and being mated never
+    scores above it. `level_score` is that non-mate score, row for row.
+
+    `mate_sign` is not a monotone input, and without this the trees scored a mate below
+    a +1000 non-mate eval on about a fifth of mate rows. The comparison only orders, so
+    it works on logits and probabilities alike.
+    """
+    return np.where(
+        mate_sign > 0,
+        np.maximum(score, level_score),
+        np.where(mate_sign < 0, np.minimum(score, level_score), score),
+    )

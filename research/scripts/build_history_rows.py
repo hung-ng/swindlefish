@@ -26,7 +26,13 @@ import numpy as np
 import polars as pl
 
 from swindlefish.winprob.fit import build_features, predict_guarded
-from swindlefish.winprob.history import FEATURE_NAMES, eligible_plies, game_rows, sample_plies
+from swindlefish.winprob.history import (
+    EVAL_CLAMP_CP,
+    FEATURE_NAMES,
+    eligible_plies,
+    game_rows,
+    sample_plies,
+)
 
 REPORT = Path("data/v34_report.json")
 SAMPLE_SEED = 0
@@ -61,6 +67,24 @@ def reference_logits(frame: pl.DataFrame, report: dict) -> tuple[np.ndarray, np.
     x2 = build_features(*args, feature_set="v2")
     z2 = base["intercept"] + x2 @ np.asarray(base["coefficients"])
     return _logit(p34), z2
+
+
+def mate_level_rows(frame: pl.DataFrame, report: dict) -> pl.DataFrame:
+    """Each row with its mate replaced by the non-mate eval at the clamp on the same
+    side, the position `trees.guard_mate` compares a mate against. Only the
+    eval-dependent columns change, and `v34_logit` is recomputed for the new eval."""
+    level = (np.sign(frame["eval_scalar"].to_numpy()) * EVAL_CLAMP_CP).astype(np.int64)
+    columns = [
+        pl.Series("eval_scalar", level).cast(frame["eval_scalar"].dtype),
+        pl.lit(0).cast(frame["is_mate"].dtype).alias("is_mate"),
+        pl.Series("ev_cp", level).cast(frame["ev_cp"].dtype),
+        pl.lit(0).cast(frame["mate_sign"].dtype).alias("mate_sign"),
+    ]
+    if "mate_moves" in frame.columns:
+        columns.append(pl.lit(float("nan")).cast(frame["mate_moves"].dtype).alias("mate_moves"))
+    level_frame = frame.with_columns(columns)
+    v34, _ = reference_logits(level_frame, report)
+    return level_frame.with_columns(pl.Series("v34_logit", v34))
 
 
 def out_names(paths: list[str]) -> dict[str, str]:

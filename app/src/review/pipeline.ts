@@ -2,7 +2,7 @@ import { isNarrow, WIN_THRESHOLD_CP } from "../engine/narrowness";
 import { MATE_CP } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
 import type { SearchPriority } from "../engine/priorityLeasePool";
-import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
+import { incrementFrom, initialClockForSide, type ParsedGame } from "../lichess/pgn";
 import { gradeMove } from "./grade";
 import { BRILLIANT_ENABLED } from "./brilliantGate";
 import { classifyMove } from "./classification";
@@ -140,15 +140,22 @@ export function assembleReview(
   };
 
   // The v4 curve reads each position's history. Built only when v4 is active, so
-  // the other curves pay nothing for it. Ply 0 has no history and v4 scores it
-  // with v3.4.
+  // the other curves pay nothing for it, and only for games like the ones it was
+  // fitted on: a `%clk` tag on every move and a parseable TimeControl. The
+  // increment is the header's, as in the fit, even for a berserked side. Ply 0
+  // and every other game are scored with v3.4.
+  const headerBase = baseSecondsFrom(game.timeControl);
+  const headerIncrement = incrementFrom(game.timeControl ?? "");
   const historyGame: HistoryGame | null =
-    ACTIVE_CURVE === "v4"
+    ACTIVE_CURVE === "v4" &&
+    game.clockTagged === true &&
+    headerBase !== null &&
+    headerIncrement !== null
       ? {
           positions: game.positions,
           evalAt,
-          baseSeconds: baseSecondsFrom(game.timeControl) ?? game.initialClock ?? 180,
-          increment: game.increment ?? 0,
+          baseSeconds: headerBase,
+          increment: headerIncrement,
           whiteRating: game.whiteRating ?? MODEL_FALLBACK_RATING,
           blackRating: game.blackRating ?? MODEL_FALLBACK_RATING,
         }

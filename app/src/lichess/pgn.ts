@@ -83,6 +83,12 @@ export interface ParsedGame {
    */
   playedAt: number | null;
   positions: GamePosition[];
+  /**
+   * True when every move carried a `%clk` tag. Without tags the clocks above are
+   * the TimeControl base carried forward, which reads as no time spent on any
+   * move. Absent (hand-built games) means not known to be tagged.
+   */
+  clockTagged?: boolean;
 }
 
 /** The actual move-one clock for one side, including a Lichess berserk. */
@@ -147,7 +153,7 @@ function initialClockFrom(timeControl: string): number | null {
  * A valid bare base declares a zero-increment clock. Missing or unparseable
  * values stay unknown rather than being presented as a real increment.
  */
-function incrementFrom(timeControl: string): number | null {
+export function incrementFrom(timeControl: string): number | null {
   const parts = timeControl.split("+");
   if (parts.length === 1) {
     const base = Number(parts[0]);
@@ -310,6 +316,7 @@ export function parsePgn(pgn: string): ParsedGame {
 
   let whiteClock: number | null = whiteStart;
   let blackClock: number | null = blackStart;
+  let clockTagged = history.length > 0;
 
   const positions: GamePosition[] = history.map((move, index) => {
     const comment = comments[index] ?? "";
@@ -326,6 +333,8 @@ export function parsePgn(pgn: string): ParsedGame {
       const seconds = clockToSeconds(clkMatch[1]);
       if (stmIsWhite) whiteClock = seconds;
       else blackClock = seconds;
+    } else {
+      clockTagged = false;
     }
 
     const evalMatch = /\[%eval\s+(#?-?[\d.]+)\]/.exec(comment);
@@ -360,5 +369,6 @@ export function parsePgn(pgn: string): ParsedGame {
     ending: endingOf(chess, headers),
     playedAt: playedAtFrom(headers),
     positions,
+    clockTagged,
   };
 }

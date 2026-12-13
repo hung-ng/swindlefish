@@ -18,8 +18,8 @@
  */
 import { Chess } from "chess.js";
 import type { GamePosition } from "../lichess/pgn";
+import { EVAL_CLAMP_CP } from "./features";
 
-export const EVAL_CLAMP_CP = 1000;
 const EVAL_HISTORY_LAGS = [1, 2, 4, 8] as const;
 const EVAL_WINDOW = 10;
 const PACE_RECENT_MOVES = 3;

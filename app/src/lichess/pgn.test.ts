@@ -73,6 +73,12 @@ describe("parsePgn", () => {
     expect(positions[0].whiteClock).toBe(180);
   });
 
+  it("marks a game clock-tagged only when every move has a %clk tag", () => {
+    expect(parsePgn(PGN).clockTagged).toBe(true);
+    expect(parsePgn(PGN.replace(/ \{ \[%clk [^\]]+\] \}/g, "")).clockTagged).toBe(false);
+    expect(parsePgn(PGN.replace(" { [%clk 0:02:58] }", "")).clockTagged).toBe(false);
+  });
+
   it("reads Lichess-provided evals when present", () => {
     const withEval = PGN.replace("{ [%clk 0:03:00] }", "{ [%eval 0.31] [%clk 0:03:00] }");
     expect(parsePgn(withEval).positions[0].lichessEvalCp).toBe(31);

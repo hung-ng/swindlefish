@@ -141,8 +141,20 @@ In the app (`app/src/model/featuresV4.ts`, `trees.ts`, `winprob.ts`):
 - `historyFeatures` rebuilds the 41 inputs from the parsed game. Twenty-four
   validation games, rebuilt as PGN text, must match Python to 1e-9 on every input
   and on the final logit (`winprobV4.test.ts`).
-- Positions with no game behind them fall back to v3.4: ply 0, lines entered in
-  scratch analysis, and games without clocks.
+- Positions without a game like the fitting ones behind them fall back to v3.4:
+  ply 0, lines entered in scratch analysis, and games without a `%clk` tag on
+  every move or without a parseable TimeControl. Untagged clocks would otherwise
+  read as no time spent on any move.
+- The history uses the TimeControl header's increment, as the fit did, even for a
+  berserked Lichess side, where the rest of the app uses zero.
+- A forced mate never scores below the non-mate eval at the +1000 clamp on the
+  same history, and being mated never scores above the −1000 one
+  (`trees.py:guard_mate`, `winprob.ts:logitV4`). `mate_sign` has no monotone
+  constraint, and a code review found the raw trees scoring a mate below +1500 on
+  most histories in the goldens. On validation the guard changes 70,856 of 335,361
+  mate rows, by up to 0.26, and moves log-loss from 0.55533 to 0.55536. The
+  goldens and `fit_v4.py` scoring apply it, so the December check measures the
+  model as it ships. The test numbers above are from before the guard.
 - Grading swaps only the eval-dependent inputs and holds the history.
 - Clock counterfactuals (the clock tax) move the history's clock and clock share
   with the input's clock, through `withStmClock`.

@@ -7,7 +7,13 @@ import json
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 
-from swindlefish.winprob.trees import FORMAT, INF_THRESHOLD, export_model, predict_logit
+from swindlefish.winprob.trees import (
+    FORMAT,
+    INF_THRESHOLD,
+    export_model,
+    guard_mate,
+    predict_logit,
+)
 
 
 def _model_and_data(seed: int = 0):
@@ -49,3 +55,12 @@ def test_infinite_thresholds_become_the_sentinel():
     for table in exported["thresholds"]:
         assert all(np.isfinite(v) for v in table)
         assert all(v <= INF_THRESHOLD for v in table)
+
+
+def test_guard_mate_orders_mates_against_the_clamped_eval():
+    score = np.array([0.6, 0.95, 0.4, 0.05, 0.5])
+    level = np.array([0.9, 0.9, 0.1, 0.1, 0.9])
+    sign = np.array([1.0, 1.0, -1.0, -1.0, 0.0])
+    # Mating: raised to the level when below it. Being mated: lowered to it when
+    # above. Non-mates pass through.
+    assert guard_mate(score, level, sign).tolist() == [0.9, 0.95, 0.1, 0.05, 0.5]
