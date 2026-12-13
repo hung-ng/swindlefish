@@ -189,6 +189,7 @@ The same arc is narrated end to end, with the reasoning between the decisions, i
 - [023 — A one-move human look-ahead adds no outcome accuracy](023-one-move-human-lookahead-adds-nothing.md) *(proposed)*
 - [024 — The divergence flag read Maia's rank, not Stockfish's](024-divergence-flag-read-maia-not-stockfish.md)
 - [025 — Curves are fitted on the Stockfish 16 eval scale](025-curves-fit-on-the-stockfish-16-eval-scale.md)
+- [026 — Curve v4: gradient-boosted trees on the game so far](026-curve-v4-gradient-boosted-trees-on-game-history.md) *(proposed)*
 
 ## Instrument defects, recorded
 
@@ -202,3 +203,8 @@ confound. Two more defects changed no recorded number: lc0 keyed castling as
 king-takes-rook, and lc0 carried search state between positions (024). They are
 listed because a record that hides its own errors cannot be used to judge its
 conclusions.
+
+ADR 026 adds an input defect. chess.com publishes post-game ratings, which carry
+the result. A chess.com-aware model scored 0.524 on held-out players against 0.553
+for the plain model, and lost the gain entirely once given pre-game ratings. The
+same leak had reached every chess.com review in the app under every curve.
