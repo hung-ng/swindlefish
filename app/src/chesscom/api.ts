@@ -2,11 +2,21 @@ import { parsePgn, type ParsedGame } from "../lichess/pgn";
 
 const PUB_BASE = "https://api.chess.com/pub/player";
 
+interface ArchivePlayer {
+  username?: string;
+  /** The player's rating after this game, as in the PGN's `WhiteElo`/`BlackElo`. */
+  rating?: number;
+}
+
 /** One entry of the monthly archive response. */
-interface ArchiveGame {
+export interface ArchiveGame {
   pgn?: string;
   rules?: string;
   time_class?: string;
+  rated?: boolean;
+  end_time?: number;
+  white?: ArchivePlayer;
+  black?: ArchivePlayer;
 }
 
 /**
@@ -60,23 +70,69 @@ export async function fetchArchives(username: string): Promise<string[]> {
   return body.archives ?? [];
 }
 
-/** Standard-chess games from one monthly archive URL, newest first. */
-export async function fetchArchive(url: string): Promise<ParsedGame[]> {
+/** Standard-chess games with a PGN from one monthly archive URL, oldest first. */
+async function fetchArchiveGames(url: string): Promise<ArchiveGame[]> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`chess.com archive fetch failed (HTTP ${response.status}).`);
   }
 
   const body = (await response.json()) as { games?: ArchiveGame[] };
-  const games = body.games ?? [];
-
-  return games
+  return (body.games ?? [])
     // Variants share the endpoint; the curve was fitted on standard chess only.
     .filter((game) => (game.rules ?? "chess") === "chess")
-    .filter((game): game is ArchiveGame & { pgn: string } => Boolean(game.pgn))
-    .map((game) => parsePgn(game.pgn))
-    // Archives are oldest-first within a month.
-    .reverse();
+    .filter((game) => Boolean(game.pgn));
+}
+
+/**
+ * Both players' ratings *before* each game, for the archive owner's games.
+ *
+ * chess.com's `WhiteElo`/`BlackElo` are the ratings after the game, so they
+ * carry its result: the winner's is already raised and the loser's lowered,
+ * by up to 80 points at low ratings. The curves read ratings as Lichess writes
+ * them, before the game, and a result hidden in the inputs would tilt every
+ * position's score towards the actual outcome.
+ *
+ * The owner's pre-game rating is the one they left their previous rated game in
+ * the same time class with. The opponent's is estimated as their post-game
+ * rating moved back by the owner's change, which Glicko makes roughly equal and
+ * opposite. With no earlier game in `games`, the ratings stay as published.
+ *
+ * `games` must be oldest first. Returns one entry per game, null where the
+ * published ratings stand.
+ */
+export function pregameRatings(
+  games: readonly ArchiveGame[],
+  owner: string,
+): Array<{ white: number; black: number } | null> {
+  const name = owner.trim().toLowerCase();
+  const lastByClass = new Map<string, number>();
+  return games.map((game) => {
+    const ownerIsWhite = game.white?.username?.toLowerCase() === name;
+    const ownerIsBlack = game.black?.username?.toLowerCase() === name;
+    const ownerPost = ownerIsWhite ? game.white?.rating : ownerIsBlack ? game.black?.rating : undefined;
+    const oppPost = ownerIsWhite ? game.black?.rating : game.white?.rating;
+    if (!game.rated || ownerPost === undefined || oppPost === undefined || !game.time_class) {
+      return null;
+    }
+    const ownerPre = lastByClass.get(game.time_class);
+    lastByClass.set(game.time_class, ownerPost);
+    if (ownerPre === undefined) return null;
+    const oppPre = oppPost + (ownerPost - ownerPre);
+    return ownerIsWhite ? { white: ownerPre, black: oppPre } : { white: oppPre, black: ownerPre };
+  });
+}
+
+/** Parse archive games (oldest first) with pre-game ratings where they can be found. */
+export function parseArchiveGames(games: readonly ArchiveGame[], owner: string): ParsedGame[] {
+  const pregame = pregameRatings(games, owner);
+  return games.map((game, i) => {
+    const parsed = parsePgn(game.pgn!);
+    const ratings = pregame[i];
+    return ratings === null
+      ? parsed
+      : { ...parsed, whiteRating: ratings.white, blackRating: ratings.black };
+  });
 }
 
 /**
@@ -84,19 +140,24 @@ export async function fetchArchive(url: string): Promise<ParsedGame[]> {
  *
  * Walks backwards from the newest archive until `max` games are collected, so a
  * player who has not moved this month still gets a list. Capped at a few months
- * because a single archive can be several megabytes.
+ * because a single archive can be several megabytes. The archives fetched are
+ * chained oldest first, so a month's first game takes its pre-game rating from
+ * the month before when that month was fetched too.
  */
 export async function fetchRecentGames(username: string, max = 10): Promise<ParsedGame[]> {
   const archives = await fetchArchives(username);
   if (archives.length === 0) return [];
 
-  const collected: ParsedGame[] = [];
+  const fetched: ArchiveGame[][] = [];
   const MAX_ARCHIVES = 3;
+  let count = 0;
 
   for (const url of archives.slice(-MAX_ARCHIVES).reverse()) {
-    collected.push(...(await fetchArchive(url)));
-    if (collected.length >= max) break;
+    const games = await fetchArchiveGames(url);
+    fetched.unshift(games);
+    count += games.length;
+    if (count >= max) break;
   }
 
-  return collected.slice(0, max);
+  return parseArchiveGames(fetched.flat(), username).reverse().slice(0, max);
 }

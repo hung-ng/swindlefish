@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePgn } from "../lichess/pgn";
+import { parseArchiveGames, pregameRatings, type ArchiveGame } from "./api";
 
 // Captured verbatim from api.chess.com/pub/player/hikaru/games/2026/07.
 // chess.com writes `{[%clk ...]}` with no space, decimal seconds, `Site
@@ -71,5 +72,58 @@ describe("parsePgn on a real chess.com export", () => {
 
   it("reads the result", () => {
     expect(game.result).toBe("0-1");
+  });
+});
+
+function archiveGame(
+  white: [string, number],
+  black: [string, number],
+  timeClass = "blitz",
+  rated = true,
+): ArchiveGame {
+  return {
+    rules: "chess",
+    rated,
+    time_class: timeClass,
+    white: { username: white[0], rating: white[1] },
+    black: { username: black[0], rating: black[1] },
+    pgn: CHESSCOM_PGN.replace("2858", String(white[1])).replace("3449", String(black[1])),
+  };
+}
+
+describe("pre-game ratings from the owner's archive", () => {
+  it("takes the owner's rating from their previous game and moves the opponent's back", () => {
+    const games = [
+      archiveGame(["Alice", 1500], ["bob", 1490]),
+      // Alice won: 1500 -> 1508. Her opponent, published after the game at 1592,
+      // is estimated at 1592 + 8 before it.
+      archiveGame(["carol", 1592], ["alice", 1508]),
+    ];
+    expect(pregameRatings(games, "ALICE")).toEqual([null, { white: 1600, black: 1500 }]);
+  });
+
+  it("chains each time class separately and skips unrated games", () => {
+    const games = [
+      archiveGame(["alice", 1500], ["bob", 1500], "blitz"),
+      archiveGame(["alice", 1200], ["bob", 1200], "bullet"),
+      archiveGame(["alice", 1700], ["dan", 1700], "blitz", false),
+      archiveGame(["alice", 1490], ["erin", 1510], "blitz"),
+    ];
+    expect(pregameRatings(games, "alice")).toEqual([
+      null,
+      null,
+      null,
+      { white: 1500, black: 1500 },
+    ]);
+  });
+
+  it("replaces the parsed ratings only where a pre-game rating was found", () => {
+    const games = [
+      archiveGame(["alice", 1500], ["bob", 1490]),
+      archiveGame(["carol", 1592], ["alice", 1508]),
+    ];
+    const parsed = parseArchiveGames(games, "alice");
+    expect([parsed[0].whiteRating, parsed[0].blackRating]).toEqual([1500, 1490]);
+    expect([parsed[1].whiteRating, parsed[1].blackRating]).toEqual([1600, 1500]);
   });
 });
