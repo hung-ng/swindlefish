@@ -1,0 +1,239 @@
+{
+  "study": {
+    "primary": "a1970bbcc0b6161367ba693e406f7347561a43f888e821fe7a171ce85a79ead7",
+    "script": "5f7a110fb134fb01de613a1b25e9abe6516270c56caf14a883d6ad8e23256604",
+    "block": 4
+  },
+  "games": 128,
+  "boards": 1024,
+  "target_nodes": 40960000,
+  "costs": {
+    "uniform": {
+      "searches": 1024,
+      "nodes": 40726030,
+      "seconds": 36.5052850774955,
+      "game_ms_p50": 243.53858327958733,
+      "game_ms_p95": 544.2944995942524,
+      "median_depth": 11.0,
+      "shallower_than_reference": 1011
+    },
+    "cold": {
+      "searches": 1280,
+      "nodes": 40978087,
+      "seconds": 29.49912006733939,
+      "game_ms_p50": 210.41149960365146,
+      "game_ms_p95": 358.10361299663765,
+      "median_depth": 10.0,
+      "shallower_than_reference": 1013
+    },
+    "warm": {
+      "searches": 1280,
+      "nodes": 40978410,
+      "seconds": 28.78853566898033,
+      "game_ms_p50": 206.9784983759746,
+      "game_ms_p95": 357.07446318119764,
+      "median_depth": 11.0,
+      "shallower_than_reference": 1013
+    }
+  },
+  "classical": {
+    "game_means": {
+      "uniform": {
+        "score_mae_pp": 1.6294509257824292,
+        "top_move_disagreement_pct": 32.421875,
+        "drop_mae_pp": 1.6149159202248362,
+        "call_disagreement_pct": 8.59375
+      },
+      "cold": {
+        "score_mae_pp": 1.7159378484437222,
+        "top_move_disagreement_pct": 34.86328125,
+        "drop_mae_pp": 1.6899834198726116,
+        "call_disagreement_pct": 10.3515625
+      },
+      "warm": {
+        "score_mae_pp": 1.6680290146208347,
+        "top_move_disagreement_pct": 35.44921875,
+        "drop_mae_pp": 1.6731449378027758,
+        "call_disagreement_pct": 9.9609375
+      }
+    },
+    "paired": {
+      "warm_minus_uniform": {
+        "score_mae_pp": {
+          "delta": 0.038578088838405536,
+          "ci95": [
+            -0.036412846824354514,
+            0.11356902450116559
+          ],
+          "lower": 63,
+          "higher": 65
+        },
+        "top_move_disagreement_pct": {
+          "delta": 3.02734375,
+          "ci95": [
+            0.8238632362026279,
+            5.230824263797372
+          ],
+          "lower": 28,
+          "higher": 51
+        },
+        "drop_mae_pp": {
+          "delta": 0.058229017577939766,
+          "ci95": [
+            -0.09395965284085706,
+            0.2104176879967366
+          ],
+          "lower": 58,
+          "higher": 70
+        },
+        "call_disagreement_pct": {
+          "delta": 1.3671875,
+          "ci95": [
+            -1.0821247727547978,
+            3.816499772754798
+          ],
+          "lower": 13,
+          "higher": 17
+        }
+      },
+      "warm_minus_cold": {
+        "score_mae_pp": {
+          "delta": -0.04790883382288744,
+          "ci95": [
+            -0.09185463105219266,
+            -0.003963036593582207
+          ],
+          "lower": 80,
+          "higher": 47
+        },
+        "top_move_disagreement_pct": {
+          "delta": 0.5859375,
+          "ci95": [
+            -0.7414684757576488,
+            1.9133434757576488
+          ],
+          "lower": 19,
+          "higher": 26
+        },
+        "drop_mae_pp": {
+          "delta": -0.016838482069835722,
+          "ci95": [
+            -0.10944466092515238,
+            0.07576769678548094
+          ],
+          "lower": 64,
+          "higher": 63
+        },
+        "call_disagreement_pct": {
+          "delta": -0.390625,
+          "ci95": [
+            -1.9263897518120943,
+            1.1451397518120943
+          ],
+          "lower": 9,
+          "higher": 7
+        }
+      }
+    }
+  },
+  "nnue": {
+    "game_means": {
+      "uniform": {
+        "score_mae_pp": 5.6652427330288155,
+        "top_move_disagreement_pct": 43.1640625,
+        "drop_mae_pp": 2.6138505268291246,
+        "call_disagreement_pct": 15.4296875
+      },
+      "cold": {
+        "score_mae_pp": 5.690860229098202,
+        "top_move_disagreement_pct": 44.7265625,
+        "drop_mae_pp": 2.691491800283562,
+        "call_disagreement_pct": 16.40625
+      },
+      "warm": {
+        "score_mae_pp": 5.6779439817474895,
+        "top_move_disagreement_pct": 44.53125,
+        "drop_mae_pp": 2.6829160148726805,
+        "call_disagreement_pct": 17.1875
+      }
+    },
+    "paired": {
+      "warm_minus_uniform": {
+        "score_mae_pp": {
+          "delta": 0.012701248718673567,
+          "ci95": [
+            -0.06644317869413034,
+            0.09184567613147747
+          ],
+          "lower": 63,
+          "higher": 65
+        },
+        "top_move_disagreement_pct": {
+          "delta": 1.3671875,
+          "ci95": [
+            -0.5968620410311709,
+            3.331237041031171
+          ],
+          "lower": 28,
+          "higher": 40
+        },
+        "drop_mae_pp": {
+          "delta": 0.06906548804355597,
+          "ci95": [
+            -0.08124253523470534,
+            0.2193735113218173
+          ],
+          "lower": 57,
+          "higher": 71
+        },
+        "call_disagreement_pct": {
+          "delta": 1.7578125,
+          "ci95": [
+            -0.6839503430524059,
+            4.199575343052405
+          ],
+          "lower": 12,
+          "higher": 20
+        }
+      },
+      "warm_minus_cold": {
+        "score_mae_pp": {
+          "delta": -0.012916247350712808,
+          "ci95": [
+            -0.06276052222300862,
+            0.036928027521583015
+          ],
+          "lower": 64,
+          "higher": 63
+        },
+        "top_move_disagreement_pct": {
+          "delta": -0.1953125,
+          "ci95": [
+            -1.5536524747220515,
+            1.1630274747220515
+          ],
+          "lower": 20,
+          "higher": 18
+        },
+        "drop_mae_pp": {
+          "delta": -0.008575785410881833,
+          "ci95": [
+            -0.10803134377162645,
+            0.09087977294986278
+          ],
+          "lower": 65,
+          "higher": 62
+        },
+        "call_disagreement_pct": {
+          "delta": 0.78125,
+          "ci95": [
+            -0.932087038236928,
+            2.494587038236928
+          ],
+          "lower": 7,
+          "higher": 10
+        }
+      }
+    }
+  }
+}
