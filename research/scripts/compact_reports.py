@@ -8,7 +8,10 @@ from decimal import Decimal
 from pathlib import Path
 
 # Limit rewrites to published aggregates. Manifests and grading inputs are byte-pinned.
-REPORTS = ("v5-results.json",)
+REPORTS = (
+    "v5-results.json",
+    "v6-results.json",
+)
 
 
 def compact(value, indent=""):

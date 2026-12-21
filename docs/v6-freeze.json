@@ -1,0 +1,17 @@
+{
+  "files": {
+    "app/src/model/modelV6.json": "aa08352675fc91abb8c5c294f51173755387418a1b7e254b939665031c01773b",
+    "app/src/model/modelMistake.json": "2c86c5d7f0d5d2712be9b28102efd5a66da548d4273fbab387ce583a8169d458"
+  },
+  "controls": {
+    "data/v6/classical/models.json": "f975496dbc7bd58b30d3887d6d3fae43ee83fdb886293677c5d332d9320ac5d4",
+    "data/v6/classical/scale.json": "b85c73d5864b9e7f6aaa23b4955e463410491b7fe30db19e31951d75c6f19be0"
+  },
+  "train": "2026-01 to 2026-08",
+  "calibration": "2026-09",
+  "test": "2026-10",
+  "pending": "2026-12",
+  "score_training": "one line, NNUE depth 6",
+  "mistake_training": "20 lines, classical depth 7",
+  "mistake_labels": "one line, NNUE depth 10"
+}
