@@ -1,0 +1,37 @@
+{
+  "score": "wide.depth",
+  "policy": "augmented_compact",
+  "train": [
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08"
+  ],
+  "calibration": "2026-09",
+  "selection": "2026-10",
+  "test": "2026-11",
+  "phase": 0.19837,
+  "files": {
+    "app/src/model/modelV4.json": "80d6b0d7293185a380675e3f0ef384426dbbfc0481222dd971b721e25e2d4a6f",
+    "app/src/model/modelV5.json": "7b647e21749a08dae4ce19584f59a4e043413133f71119feced7f8eaaae51022",
+    "app/src/model/modelV6.json": "aa08352675fc91abb8c5c294f51173755387418a1b7e254b939665031c01773b",
+    "app/src/model/modelMistake.json": "2c86c5d7f0d5d2712be9b28102efd5a66da548d4273fbab387ce583a8169d458",
+    "app/src/model/modelV61.json": "22e1dbde1351fc7e669bbdd2ae750a3eb891bc8c23d9c827e86a9b23681fc47a",
+    "app/src/model/modelMistakeNNUE.json": "3853d452a47d328daad4d06fc38cc3acaf8fb490dfacfd0d0e97299143c1f652",
+    "research/swindlefish/winprob/policy_v61.json": "8df3a2e0612ff70050a1e7d952f9780f63699f96276d0e2dcefc9aa53f0d7abf",
+    "data/v6/classical/models.json": "f975496dbc7bd58b30d3887d6d3fae43ee83fdb886293677c5d332d9320ac5d4",
+    "data/v6/classical/scale.json": "b85c73d5864b9e7f6aaa23b4955e463410491b7fe30db19e31951d75c6f19be0",
+    "data/v61/policy/risk-classical.json": "94816908fa79026956e2a8f509bcc8f7d7f46b00d30c9da402574c9017da15bd",
+    "data/v61/pairs/combination.json": "684fab74541a1ab5c3e5e5ec22eeeedfe5675f1a09d603a794037e5eece2aca9",
+    "data/v61/selection.json": "b1bb4ea08c0c5778f013241f9188ca4dc68c3cfa7af6f5067d959abe655fca48",
+    "data/v61/variants.json": "4ef32114cace91e90862a5e5583fcb5931ef499d631928bb240926504ad0c7f9",
+    "docs/v61-protocol.md": "78b30716e7569f9d35ec21fe1b6304d7ae8ae54f811170d285da5b485133f7cd",
+    "data/v61/same-fit.json": "72533f4eb5dc09b31ec5ea868f6ca3e2aa44a729a6ab48ef2df10fb272b22780",
+    "data/v61/short-fit.json": "ca79db664d789449ca81315ec8a2441a378410ab5c4227fe582cfc4f1f976783",
+    "data/v61/wide-fit.json": "b9ca155f2133ec1669082dd475dcfb70005c8544e49d3184db909f6d2ada20d2"
+  }
+}

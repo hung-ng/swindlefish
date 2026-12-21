@@ -11,6 +11,8 @@ from pathlib import Path
 REPORTS = (
     "v5-results.json",
     "v6-results.json",
+    "v61-results.json",
+    "v61-policy-results.json",
 )
 
 
