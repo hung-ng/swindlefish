@@ -262,10 +262,12 @@ Four properties are load-bearing, and each is easy to undo by accident:
   ~0.985 and `panic` flipped sign between v1 and v2 while predictions improved
   throughout. Judge the clock effect from plotted curves, never from coefficients.
 
-`StockfishWDL` implements Stockfish's own curve from the published `uci.cpp`
-coefficients rather than by launching the engine: the WDL model is a pure function
-of score and material, so a subprocess would add a dependency and a lot of latency
-to reproduce twenty lines of arithmetic.
+`StockfishWDL` preserves the project's historical comparison with material
+fixed at 58. That calculation passes centipawns directly into a material
+curve. [Stockfish 16](https://github.com/official-stockfish/Stockfish/blob/sf_16/src/uci.cpp#L200-L224)
+uses its internal evaluation scale and the position's ply. The grading
+study reports both the historical comparator and a separate Stockfish 16
+estimate reconstructed from the reported centipawns with python-chess.
 
 ### `engines/maia.py`
 

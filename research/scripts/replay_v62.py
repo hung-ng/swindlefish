@@ -18,7 +18,16 @@ from sample_v61 import ROOT as SOURCE
 
 ROOT = Path("data/v62")
 START = 500
-HEADERS = {"Event", "Result", "WhiteElo", "BlackElo", "TimeControl", "Termination"}
+HEADERS = {
+    "Event",
+    "Result",
+    "WhiteElo",
+    "BlackElo",
+    "TimeControl",
+    "Termination",
+    "WhiteBerserk",
+    "BlackBerserk",
+}
 
 
 def strip_names(text, index):
@@ -28,12 +37,12 @@ def strip_names(text, index):
     return "\n".join(tags) + "\n\n" + body
 
 
-def sample(count, offset=0):
+def sample(count, offset=0, *, source=SOURCE, month=MONTH):
     if count < 1 or offset < 0 or offset + count > 750:
         raise ValueError("Outside the reserved replay sample")
     games = []
     for i in range(WINDOWS):
-        raw = read(SOURCE / "windows" / f"{MONTH}-{i}.zst")
+        raw = read(source / "windows" / f"{month}-{i}.zst")
         valid = 0
         for text in raw:
             game = parse(text)

@@ -32,6 +32,7 @@ def checked(game, record):
         or len(record["candidates"]) != n + 1
     ):
         raise ValueError("Missing turns")
+    starts = g["starts"]
     b = chess.Board()
     for i, moves in enumerate(record["candidates"]):
         own = b.turn == game["white"]
@@ -47,8 +48,8 @@ def checked(game, record):
         if i == n:
             break
         r = record["rows"][i]
-        stm = g["clock"][i - 2] if i >= 2 else g["base_seconds"]
-        opp = g["clock"][i - 1] if i else g["base_seconds"]
+        stm = g["clock"][i - 2] if i >= 2 else starts[i]
+        opp = g["clock"][i - 1] if i else starts[1]
         if (
             r["stm"] != stm
             or r["opp"] != opp
