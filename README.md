@@ -52,6 +52,12 @@ For a private review with Maia and the short clock model, use
 [local setup](docs/v62-maia.md#local-setup). The [depth study](docs/depth11.md)
 compares three Stockfish settings on complete game histories.
 
+The [November grading study](docs/grading.md) tested 2,000 more
+Lichess games. V6.1 had the lowest game-weighted log loss. Its
+largest calibration gap across ten score groups was 1.84 percentage
+points. The [December check](docs/grading-december.md) will test the
+same model on an independent month before a release decision.
+
 The [v5 comparison](docs/v5-experiments.md) shows where these models
 disagree on games sampled before checking for analysis. V5 has yet to
 establish an advantage over v4. The original v2 benchmark used
@@ -66,6 +72,10 @@ that it could choose better practical moves than Stockfish. See the
 [new tests of traps and human mistakes](docs/v5-experiments.md#human-moves).
 
 ## Known limits
+
+The [December review](docs/december-review.md) covers input errors,
+search settings and which earlier results need a new run. The first
+two limits below describe the published v2 curve.
 
 - **The low-rating scramble corner is mis-levelled.** At ≤1000 rated with under 10
   seconds, the fitted curve runs 0.445→0.588 against an empirical 0.234→0.375.
@@ -90,8 +100,10 @@ uv run python research/scripts/fetch_maia.py   # 11MB of weights, not committed
 # Stockfish is installed separately (brew install stockfish)
 ```
 
-`data/` and `engines/` are never committed and are regenerable. Re-running the
-*fit* additionally needs the Lichess dumps regenerated first.
+Keep game records, engine binaries, converted networks and intermediate fits
+under the ignored `data/` and `engines/` directories. The
+[artifact guide](docs/artifacts.md) explains which exports belong in Git
+and how to check a regenerated report.
 
 **Layout:** `app/` the review tool · `research/` the Python fit, scripts and tests.
 
