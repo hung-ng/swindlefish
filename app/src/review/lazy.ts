@@ -1,3 +1,6 @@
+import { prefetchMovePolicy } from "../model/movePrediction";
+import { EngineFailure } from "../engine/failure";
+import { prepareCurve } from "../model/winprob";
 import { MULTI_PV } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
 import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
@@ -115,6 +118,7 @@ export interface LazyReviewOptions {
  * is "between searches".
  */
 export async function reviewGameLazily(options: LazyReviewOptions): Promise<ReviewedGame> {
+  await prepareCurve();
   const {
     game,
     playerIsWhite,
@@ -139,7 +143,7 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
   const analyses: Array<Candidate[] | null> = stateFens.map(() => null);
   const total = stateFens.length;
   const result = resultFor(game, playerIsWhite);
-  const initialClock = initialClockForSide(game, playerIsWhite);
+  const initialClock = game.clockTagged === false ? null : initialClockForSide(game, playerIsWhite);
   let done = 0;
 
   // Emit once before searching anything. For a game Lichess has analysed this is
@@ -169,12 +173,13 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
   // pulling the next index on completion keeps every engine busy, where a fixed
   // split would leave some idle at the end.
   let cursor = 0;
+  let failed = false;
   const workers = Math.max(1, Math.min(concurrency, order.length || 1));
 
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (;;) {
-        if (shouldStop?.()) return;
+        if (failed || shouldStop?.()) return;
         const next = cursor;
         if (next >= order.length) return;
         cursor += 1;
@@ -197,14 +202,23 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
         // (018 §8). The entry stays null, which `assembleReview` already treats as
         // "not known yet", so no move is graded across the gap.
         try {
+          const policy = needsCandidates && game.clockTagged && index > 0
+            ? prefetchMovePolicy(stateFens[index], playerIsWhite ? game.whiteRating : game.blackRating)
+            : undefined;
           analyses[index] = await analyser.analyse(
             stateFens[index],
             needsCandidates ? MULTI_PV : 1,
             "background",
           );
-        } catch {
+          if (policy) await policy;
+        } catch (cause) {
+          if (cause instanceof EngineFailure) {
+            failed = true;
+            throw cause;
+          }
           analyses[index] = null;
         }
+        if (failed || shouldStop?.()) return;
         done += 1;
 
         // Assembled after each completion, from whatever is known at that

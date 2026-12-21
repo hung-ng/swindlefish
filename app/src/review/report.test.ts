@@ -124,9 +124,11 @@ describe("accountReport", () => {
     expect(accountReport([game("a", [position(60)]), game("b", [position(60)])]).games).toBe(2);
   });
 
-  it("accumulates clock tax across games", () => {
-    const report = accountReport([game("a", [position(5)]), game("b", [position(5)])]);
-    expect(report.clockTax).toBeGreaterThan(0);
+  it("weights games equally and skips unavailable clocks", () => {
+    const a = game("a", [position(5), position(5)]);
+    const b = game("b", [position(180)]);
+    const missing = { ...a, initialClock: null };
+    expect(accountReport([a, b, missing]).clockTax).toBeCloseTo(gameClockTax(a) / 2, 12);
   });
 
   it("charges no tax when every clock sat at the starting time", () => {
@@ -157,9 +159,9 @@ describe("accountReport", () => {
     expect(gameClockTax(game("gained", [position(400)]))).toBeLessThan(0);
   });
 
-  it("sums a game's positions rather than sampling one", () => {
+  it("keeps the average stable for repeated clock pressure", () => {
     const one = gameClockTax(game("a", [position(5)]));
     const three = gameClockTax(game("a", [position(5), position(5), position(5)]));
-    expect(three).toBeCloseTo(one * 3, 9);
+    expect(three).toBeCloseTo(one, 9);
   });
 });

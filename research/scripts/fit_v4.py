@@ -39,7 +39,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from swindlefish.winprob.trees import guard_mate
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_history_rows import REPORT, mate_level_rows  # noqa: E402
+from build_history_rows import REPORT, mate_level_rows, validate_sources  # noqa: E402
 from fit_v3_gates import (  # noqa: E402
     calibration_block,
     cluster_bootstrap_delta,
@@ -112,12 +112,13 @@ def load(pattern: str) -> pl.DataFrame:
     paths = sorted(p for part in pattern.split() for p in glob.glob(part))
     if not paths:
         raise SystemExit(f"no files match {pattern}")
-    frame = pl.concat([pl.read_parquet(p) for p in paths], how="vertical_relaxed")
+    frame = pl.concat([pl.read_parquet(p) for p in paths], how="diagonal_relaxed")
     return _flags(frame)
 
 
 def _flags(frame: pl.DataFrame) -> pl.DataFrame:
     """Derive the source flags from `month`: "chesscom", or a Lichess month + D12_SUFFIX."""
+    validate_sources(frame)
     return frame.with_columns(
         (pl.col("month") == "chesscom").cast(pl.Float32).alias("is_chesscom"),
         pl.col("month").str.ends_with(D12_SUFFIX).cast(pl.Float32).alias("eval_d12"),
@@ -132,7 +133,11 @@ def game_hash_share(sites: pl.Series) -> np.ndarray:
 
 
 def soft_label_matrix(
-    frame: pl.DataFrame, names: tuple[str, ...], mask: np.ndarray
+    frame: pl.DataFrame,
+    names: tuple[str, ...],
+    mask: np.ndarray,
+    chesscom_weight: float = 1.0,
+    d12_weight: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Float64 design matrix for the rows in `mask`, draws split into two half-weight rows.
 
@@ -149,6 +154,9 @@ def soft_label_matrix(
     n_decisive, n_draw = int((~draw).sum()), int(draw.sum())
     y = np.concatenate([y_all[rows[~draw]], np.ones(n_draw), np.zeros(n_draw)]).astype(np.int8)
     w = np.concatenate([np.ones(n_decisive), np.full(2 * n_draw, 0.5)])
+    for flag, weight in (("is_chesscom", chesscom_weight), ("eval_d12", d12_weight)):
+        if weight != 1.0:
+            w *= np.where(frame[flag].to_numpy()[order] == 1.0, weight, 1.0)
     return x, y, w
 
 
@@ -166,15 +174,27 @@ def chesscom_halves(sites: pl.Series) -> np.ndarray:
     return np.array([split.get(s, "cross") for s in sites.to_list()])
 
 
-def _prepare(frame: pl.DataFrame) -> pl.DataFrame:
-    """Derive `is_chesscom` and keep only chess.com games from the fitting players."""
+def _prepare(frame: pl.DataFrame, half: str = "fit") -> pl.DataFrame:
+    """Derive `is_chesscom` and keep only the requested chess.com player split."""
     frame = _flags(frame)
     chesscom = (frame["is_chesscom"] == 1.0).to_numpy()
     if not chesscom.any():
         return frame
+    if (
+        "pregame_ratings" not in frame.columns
+        or not frame.filter(pl.Series(chesscom))["pregame_ratings"].fill_null(False).all()
+    ):
+        raise ValueError("Rebuild chess.com rows with pre-game ratings before fitting or scoring")
     keep = ~chesscom
-    keep[chesscom] = chesscom_halves(frame["site"].filter(pl.Series(chesscom))) == "fit"
+    keep[chesscom] = chesscom_halves(frame["site"].filter(pl.Series(chesscom))) == half
     return frame.filter(pl.Series(keep))
+
+
+def _read_split(path, names):
+    columns = [*names, "result", "site", "month"]
+    if "pregame_ratings" in pl.read_parquet_schema(path):
+        columns.append("pregame_ratings")
+    return _prepare(pl.read_parquet(path, columns=columns))
 
 
 def streamed_matrices(
@@ -193,7 +213,7 @@ def streamed_matrices(
     counts = {"t": 0, "v": 0}
     stored = [n for n in names if n not in DERIVED_FLAGS]
     for path in paths:
-        meta = _prepare(pl.read_parquet(path, columns=["result", "site", "month"]))
+        meta = _read_split(path, [])
         stop = game_hash_share(meta["site"]) < EARLY_STOP_SHARE
         draws = meta["result"].to_numpy() == 0.5
         counts["t"] += int((~stop).sum() + (draws & ~stop).sum())
@@ -208,16 +228,13 @@ def streamed_matrices(
     }
     filled = {"t": 0, "v": 0}
     for path in paths:
-        frame = _prepare(pl.read_parquet(path, columns=[*stored, "result", "site", "month"]))
+        frame = _read_split(path, stored)
         stop = game_hash_share(frame["site"]) < EARLY_STOP_SHARE
         for key, mask in (("t", ~stop), ("v", stop)):
-            x, y, w = soft_label_matrix(frame, names, mask)
+            x, y, w = soft_label_matrix(frame, names, mask, chesscom_weight, d12_weight)
             a = filled[key]
             arrays[key][0][a : a + len(y)] = x
             arrays[key][1][a : a + len(y)] = y
-            for flag, weight in (("is_chesscom", chesscom_weight), ("eval_d12", d12_weight)):
-                if flag in names:
-                    w = w * np.where(x[:, names.index(flag)] == 1.0, weight, 1.0)
             arrays[key][2][a : a + len(y)] = w
             filled[key] += len(y)
         del frame
@@ -225,9 +242,14 @@ def streamed_matrices(
     return (*arrays["t"], *arrays["v"])
 
 
-def training_matrices(train: pl.DataFrame, names: tuple[str, ...]) -> tuple:
+def training_matrices(
+    train: pl.DataFrame, names: tuple[str, ...], chesscom_weight=1.0, d12_weight=1.0
+) -> tuple:
     stop = game_hash_share(train["site"]) < EARLY_STOP_SHARE
-    return (*soft_label_matrix(train, names, ~stop), *soft_label_matrix(train, names, stop))
+    return (
+        *soft_label_matrix(train, names, ~stop, chesscom_weight, d12_weight),
+        *soft_label_matrix(train, names, stop, chesscom_weight, d12_weight),
+    )
 
 
 def fit_matrices(
@@ -322,10 +344,10 @@ def main() -> int:
         gc.collect()
         train = None
     else:
-        train = load(args.train)
+        train = _prepare(load(args.train))
         train_rows = train.height
 
-    valid = load(args.valid)
+    valid = _prepare(load(args.valid), "test")
     v34_report = json.loads(REPORT.read_text())
     print(f"train {train_rows:,} rows, valid {valid.height:,} rows", file=sys.stderr)
     p34 = _sigmoid(valid["v34_logit"].to_numpy())
@@ -348,7 +370,7 @@ def main() -> int:
             model, t0 = fitted.pop(group)
         else:
             t0 = time.monotonic()
-            matrices = training_matrices(train, names)
+            matrices = training_matrices(train, names, args.chesscom_weight, args.d12_weight)
             if index == len(args.groups) - 1:
                 # The frame is not needed past the last group's matrices; dropping
                 # it before the fit frees about a quarter of the peak.

@@ -1,0 +1,19 @@
+{
+  "files": {
+    "app/src/model/modelV5.json": "7b647e21749a08dae4ce19584f59a4e043413133f71119feced7f8eaaae51022",
+    "app/src/model/modelV4.json": "80d6b0d7293185a380675e3f0ef384426dbbfc0481222dd971b721e25e2d4a6f",
+    "data/v34_report.json": "5fead4439c55edb14705610c7b6ec0bc573edef1719a6b22c87926b0ccd66527",
+    "data/winprob_fit.json": "d9b0b26a24fcdcf58e13ea1c11f1423d2b45b37a6ef2a79bb862b97fe6069059"
+  },
+  "hybrid": {
+    "base": [
+      0.024668693412908223,
+      0.8194812716314489
+    ],
+    "cond": [
+      0.028798926273994004,
+      0.14523399478634502,
+      0.8312083950110385
+    ]
+  }
+}

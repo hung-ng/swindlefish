@@ -112,7 +112,9 @@ def main() -> int:
         frame = pl.DataFrame(rows)
         v34, _ = reference_logits(frame, report)
         frame = frame.with_columns(pl.Series("v34_logit", v34))
-        x = frame.select(features).to_numpy().astype(np.float64)
+        # Keep exact history fixtures, but score with the storage precision of build_history_rows.
+        stored = frame.with_columns(*(pl.col(k).cast(pl.Float32) for k in FEATURE_NAMES))
+        x = stored.select(features).to_numpy().astype(np.float64)
         logits = predict_logit(exported, x)
         worst_vs_sklearn = max(
             worst_vs_sklearn, float(np.abs(logits - model.decision_function(x)).max())
@@ -120,13 +122,13 @@ def main() -> int:
         # The app applies the mate guard, so the expected logit does too.
         mate = frame["is_mate"].to_numpy() == 1
         if mate.any():
-            level = mate_level_rows(frame.filter(pl.Series(mate)), report)
+            level = mate_level_rows(stored.filter(pl.Series(mate)), report)
             level_logits = predict_logit(exported, level.select(features).to_numpy())
             sign = np.sign(frame["eval_scalar"].to_numpy()[mate])
             logits[mate] = guard_mate(logits[mate], level_logits, sign)
         cases.append(
             {
-                "pgn": to_pgn(game),
+                "pgn": to_pgn(game | {"site": "https://lichess.org/fixture4"}),
                 "plies": plies,
                 "features": {
                     name: [None if np.isnan(v) else v for v in frame[name].to_list()]

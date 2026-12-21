@@ -27,50 +27,26 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-import chess
 import chess.engine
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fit_v4 import D12_SUFFIX  # noqa: E402
-from score_chesscom import DEPTH, EXPECTED_ENGINE, HASH_MB, MULTIPV, white_pov  # noqa: E402
+from score_chesscom import EXPECTED_ENGINE, HASH_MB, rescore_moves  # noqa: E402
 
 
 def _share(site: str) -> float:
     return int(hashlib.sha256(f"rescore:{site}".encode()).hexdigest()[:8], 16) / 2**32
 
 
-def rescore_moves(engine: chess.engine.SimpleEngine, moves: list[str]) -> tuple[list, list]:
-    """White-POV eval and mate after every move, as Lichess annotates them."""
-    board = chess.Board()
-    evals: list[int | None] = []
-    mates: list[int | None] = []
-    for uci in moves:
-        board.push_uci(uci)
-        if board.is_checkmate():
-            evals.append(None)
-            mates.append(-1 if board.turn == chess.WHITE else 1)
-            continue
-        if board.is_game_over():
-            evals.append(0)
-            mates.append(None)
-            continue
-        info = engine.analyse(board, chess.engine.Limit(depth=DEPTH), multipv=MULTIPV)
-        top = info[0] if isinstance(info, list) else info
-        cp, mate = white_pov(top["score"])
-        evals.append(cp)
-        mates.append(mate)
-    return evals, mates
-
-
 def rescore_shard(frame: pl.DataFrame, engine_path: str, out: str) -> dict:
     started = time.monotonic()
     engine = chess.engine.SimpleEngine.popen_uci(engine_path)
     name = engine.id.get("name", "")
-    if not name.startswith(EXPECTED_ENGINE):
+    if name != EXPECTED_ENGINE:
         engine.quit()
         raise SystemExit(f"expected {EXPECTED_ENGINE}, got {name!r}")
-    engine.configure({"Hash": HASH_MB, "Threads": 1})
+    engine.configure({"Hash": HASH_MB, "Threads": 1, "Use NNUE": False})
     evals, mates = [], []
     for moves in frame["moves"].to_list():
         e, m = rescore_moves(engine, moves)
@@ -87,6 +63,7 @@ def rescore_shard(frame: pl.DataFrame, engine_path: str, out: str) -> dict:
         "out": out,
         "games": rescored.height,
         "engine": name,
+        "search": "classical-fresh-fen-d12",
         "seconds": round(time.monotonic() - started, 1),
     }
 

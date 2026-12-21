@@ -1,0 +1,11 @@
+# Private candidate test
+
+Use eight November 2026 Lichess windows at phase 0.83061. Take the first 1,500 eligible standard rated games per window in the [existing hash order](../research/scripts/sample_v6.py). Require full starting clocks. Reject duplicate game IDs and any overlap with the earlier November rosters from v5, v6.1 and the [clock follow-up](next-clocks.md). Players can recur. Leave December, the public defaults and the trial files alone.
+
+Use the two fixed slopes at indices 3 and 4 in [the score fit](next-time.json) and the four Maia-3 coefficients in [the warning fit](next-warning.json). Use the 5M Maia-3 checkpoint with up to eight boards and both ratings. No refitting, threshold selection or checkpoint selection on this sample.
+
+* **Score.** Compare v6.1 with the adjustment for either clock below ten seconds in Lichess games without increment. Measure turn-weighted log loss on every played turn with the mover below three seconds and no increment. Include equal-game estimates, flags with the existing timeout model, and a general turn from each of the first 250 games per window as checks.
+* **Warnings.** Take the first 200 games per window. Order decisions after ply zero by a hash of site and ply and take up to two with multiple legal moves. Use classical Stockfish 16 at depth 12 with up to 20 candidates. Retain the trial risk and add the fitted intercept, slope and square roots of the omitted mass and costly listed mass. Compare mean squared error against the trial. A separate depth-10 NNUE search with cleared hash labels drops greater than five engine points, including unlisted moves.
+* **Moves.** On those same decisions compare first choices and log loss over all legal moves. Also compare first choices conditional on the list available to the reviewer. Count an unlisted played move as a miss. Weight games equally for warnings and moves.
+
+Report paired 95% intervals clustered by game. Interpret each endpoint separately. Check numerical agreement with the official PyTorch model and measure browser load time, memory and warm latency. An improvement here warrants further testing on later games. It does not change the [December plan](grading-december.md).

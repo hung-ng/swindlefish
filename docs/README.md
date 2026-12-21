@@ -1,27 +1,23 @@
 # Documentation
 
-Four documents, in the order they are usually needed.
+Start with the [app guide](../app/README.md) for build settings and an explanation of the scores. The public build uses v2 and classical Stockfish 16 at depth 12.
 
-| | what it is |
-|---|---|
-| [`architecture.md`](architecture.md) | **The shape of the code.** Package layout, component contracts, data flow, and the reasoning behind the boundaries. Living document — updated when the codebase changes. |
-| [`decisions/`](decisions/) | **One ADR per irreversible choice**, numbered in order. Read together they are the research record: a hypothesis, its failure, and what survived. Start with [the index](decisions/README.md). |
-| [`research-closure.md`](research-closure.md) | **The arc in one narrative.** What the project set out to do, why the move-level objective was closed, and the methodological findings. The story the ADRs add up to. |
-| [`design.md`](design.md) | **The original design, kept as written.** Historical — its move-selection framing was closed by measurement. Cited by section number from the ADRs, which is why it is preserved rather than revised. |
+## What the models predict
 
-## How they relate
+- [Opening forecasts](openings.md) test how opening choice, familiarity and time spent affect predictions. The [follow-up](opening-continuity.md) checks for artificial score changes. The [complete-game study](opening-games.md) found a small gain overall and a [loss in very short games](opening-short.md).
+- [Opening tactics](opening-tactics.md) tests whether human reply patterns, adaptive forecasts or an immediate return to v6.1 when mate is available can recover that loss.
+- [October checks for the private build](october-check.md) compare warning calibration and clock adjustments on another 16,000 games with verified starting clocks.
+- [December arenas and smaller Maia-3 builds](extension.md) test move predictions on later games, compare clock rules and measure browser memory and speed.
+- [Private Maia-3 candidate](candidate.md) tests move predictions, mistake warnings and clock adjustments on 12,000 separate November games.
+- [Nine follow-up experiments](next.md) test human move prediction, time pressure, search, tablebases and transfer to Chess.com.
+- [Grading study](grading.md) compares expected scores on 2,000 November games and explains the [December decision](grading-december.md).
+- [Review of the December changes](december-review.md) records the errors found, their effects on earlier studies and the checks for each fix.
+- [Depth study](depth11.md) compares three search settings and audits disputed grades.
+- [Full reviews](v62-experiments.md) test how well the app predicts human moves and timeouts. See the [Maia setup](v62-maia.md#local-setup) before building a private trial.
+- [V6.1](v61-experiments.md), [v6](v6-experiments.md), [v5](v5-experiments.md) and [v4](decisions/026-curve-v4-gradient-boosted-trees-on-game-history.md) give the evidence for each model.
 
-`design.md` is where the project started. The ADRs record what measurement did to
-it. `research-closure.md` narrates that arc. `architecture.md` describes what is
-actually built now, and is the only one of the four that tracks the code.
+## Code and earlier decisions
 
-Two reading orders are worth calling out, and both live in
-[`decisions/README.md`](decisions/README.md): one for the methodology, and one for
-the model that ships.
+[Architecture](architecture.md) covers the packages, inputs and data flow. The [decision records](decisions/README.md) explain which experiments changed the design. Read [ADR 022](decisions/022-eval-alignment-defect.md) before interpreting the early accuracy numbers.
 
-## What is not here
-
-Numbered work plans are kept privately in `docs/plans/` and are not published.
-Nothing in these four documents links into them — a public document that depends on
-a private one silently breaks on release, so the boundary is maintained
-deliberately.
+The [original design](design.md) describes a move selector. The [investigation](research-closure.md) explains why the app grades played moves instead. [ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md) reopens two conclusions about traps after a ranking error.

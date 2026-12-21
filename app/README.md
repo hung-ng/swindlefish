@@ -4,38 +4,25 @@ A client-side review tool: paste a Lichess or chess.com username, and it re-read
 your recent games with an evaluation calibrated to *humans* — your rating, both
 clocks — instead of to perfect play.
 
-## What it claims, and what it does not
+## What the two readings mean
 
-It **reinterprets** the engine's evaluation. It never fights it, and it never
-recommends a move — the move-level objective was closed after two failed
-pre-registered gates, and nothing here reopens it.
-The closure behind that rests on ADR 017, now under review ([ADR 024](../docs/decisions/024-divergence-flag-read-maia-not-stockfish.md)); the app still recommends no move.
+The engine evaluates the board. The practical score estimates how much
+of the point a player will earn against another human. A player can be
+winning on the board and still struggle to convert with seconds left.
 
-The two readings render on one track rather than one replacing the other, because
-the disagreement between them is the product. That disagreement was measured at
-≥10pp in 17.7% of positions **held out by game**, rising to 65.5%
-when the mover has under ten seconds, and showed the fitted curve is the more
-accurate of the two there (log-loss 0.581 against 1.017). The §7 gate later
-reproduced the effect **off-corpus** on a month used nowhere in fitting: 18.1%
-disagreement, 0.5916 against 1.2754.
-
-**Narrowness (k) is not in the probability.** The curve sees eval, ratings and
-clocks; it cannot see whether one move holds the win or fifteen. That gap is real
-— 28.4% throw rate at k=1 against 1.4% at k≥12, held out by game — so k is shown
-separately and used in annotations, never blended into the number. Folding an
-unfitted discount into a calibrated score would trade this project's one
-differentiator for a guess.
+Narrowness is a separate count of the moves that preserve a win among
+the candidates searched. The app grades moves and makes no move
+recommendations. [ADR 024](../docs/decisions/024-divergence-flag-read-maia-not-stockfish.md)
+explains why the earlier move-selection study warrants another look.
 
 k appears as a compact `▲` on narrow moves and in full in the selected move's
 detail. A decisive practical loss uses `▼`; other cost wording stays out of the
 score. A mating move can still carry `▲` when the win was narrow, but never `▼`:
 the no-legal-moves terminal state is graded as checkmate rather than as an empty,
-neutral engine result. **Why?** opens the full figures over the move list rather
-than resizing it, and there is no separate Position tab. Narrowness deliberately
-does **not** appear
-beside the two readings: a sentence about how few moves held the win, set next to
-a percentage, reads as a hedge on that percentage. It is a property of a move, so
-it lives with the moves.
+neutral engine result. **Why?** opens the full figures over the move list.
+Press Tab to focus the details, then use the arrow keys to scroll.
+Escape closes the panel and returns focus to the button. Narrowness
+describes the move, so it appears in the move list and detail panel.
 
 The picker uses familiar chess notation (`180+1` becomes `3+1`, a draw becomes
 `0.5-0.5`) and compact Won/Lost/Draw rows with a quiet Checkmate, Time, or
@@ -46,32 +33,121 @@ unknown reason stays blank. It does not show move counts or predict analysis tim
 the workspace, SAN and time spent read together, each displayed move gets a quiet
 Web Audio click, and captured material uses the same Cburnett piece artwork as the
 board. Selected-move context names the actual mover instead of calling anyone
-`you`, and the overlay reports a neutral score change. Audio failure is silent and
+`you`, and the overlay reports move cost. Audio failure is silent and
 never blocks navigation.
 
-## The two numbers
+## Reading a review
 
-The account report carries two figures because the product has two axes and only
-one of them lives inside the fitted curve:
+The board score estimates expected points for the reviewed player. After
+each move it uses the new position, updated clocks and the next player's
+perspective. Move cost holds the clocks fixed. Models that use game
+history also keep that history fixed when grading the move. The change
+in the bar can therefore differ from the cost of the move.
 
-- **Clock Tax** (headline) — the same curve read twice per position, once at your
-  actual clock and once at the clock you started with, with evaluation and both
-  ratings held fixed. This is a counterfactual, deliberately *not* the residual
-  between the two bars: a player low on time also plays worse moves, and the
-  evaluation has already absorbed that, so a residual would count it twice.
-- **Thrown narrow wins** — winning positions with k ≤ 3 where the win was lost.
-  A straight count; no model involved.
+Chess.com publishes post-game ratings. For a rated game with an
+earlier rated game in the same time class, the review uses the owner's
+previous rating and estimates the opponent's starting rating from the
+published changes. Otherwise it uses the published ratings. **Why?**
+identifies which source the review used. Either can reflect the result.
+Research fits require prior ratings for both players.
 
-The Summary tab leads with these figures and one plain-language line. The full
-Clock Tax counterfactual and its calibration caveat remain available behind
-**How this is measured** rather than occupying the default view.
+When an export lacks clock readings, the review hides uncertain move
+times and skips the whole-game clock comparison. In an incomplete game,
+the parser can carry a previous reading forward. The display treats a
+repeated value as unknown until that player's clock changes. It needs
+two known readings to show the time spent on a move. Fully recorded
+games keep repeated values, including moves that took zero seconds.
+
+The clock comparison moves the reviewed player's clock up to ten seconds
+toward its starting value. The summary averages the effect across decisions
+and links to the largest positive change. A player who gained time through
+increment can have a negative effect. The account report weights games with complete clock traces equally. Thrown narrow wins still count winning positions with
+three or fewer winning moves where the player lost the win.
+
+V2 is the default. Run `VITE_SWINDLEFISH_CURVE=v5 npm run dev` from this
+directory to try the [experimental curve](../docs/v5-experiments.md).
+Open **Why?** on a move to see the win, draw and loss estimates when the
+game has the required history. The flag estimate concerns the person
+about to move.
+
+Run `VITE_SWINDLEFISH_CURVE=v6 npm run dev` for the
+[broader fit and mistake predictor](../docs/v6-experiments.md). On your own
+moves, **Why?** can also show the estimated chance of a mistake before
+the move. It needs both ratings, a time control, clock history and a
+complete candidate search with at least two legal moves. This estimate
+doesn't change move grades or the score bar.
+
+Use `VITE_SWINDLEFISH_CURVE=v6.1 npm run dev` for the
+[classical refit](../docs/v61-experiments.md). It shares v6's separate
+mistake estimate. To try v6 with neural evaluation, run
+`VITE_SWINDLEFISH_EVAL=nnue VITE_SWINDLEFISH_CURVE=v6 npm run dev`.
+The switches work with `npm run build` too. NNUE adds a 40 MB file and
+uses up to two single-threaded workers. A missing network stops analysis.
+Classical and NNUE searches have separate cache keys and risk models.
+The two-sided difficulty experiment runs offline.
+
+### Predicting moves and timeouts
+
+For the private trial, first follow the
+[Maia setup](../docs/v62-maia.md#local-setup). From `app/`, run
+`npm run dev:trial` for full Maia, v6.1, the last-three-seconds
+clock model and classical Stockfish at depth 12. The trial uses
+the same v6.1 score model for all three search settings. Its workers
+each use one Stockfish thread. Open
+**Why?** on a completed move to see the evaluator and depth.
+
+| Search | Run locally | Private build directory |
+| --- | --- | --- |
+| Classical depth 12, default grading | `npm run dev:trial` | `data/trial/` |
+| NNUE depth 12, neural grading | `VITE_SWINDLEFISH_EVAL=nnue npm run dev:trial` | `data/trial-nnue/` |
+| NNUE depth 11, quick first pass | `VITE_SWINDLEFISH_EVAL=nnue11 npm run dev:trial` | `data/trial-nnue11/` |
+
+Replace `dev:trial` with `build:trial` to build any of the three.
+Each has its own folder under the repository root. Keep these
+builds private because they contain local Maia models. Running
+`npm run build` with no overrides still makes the standard v2 build.
+
+NNUE adds a 40 MB network at both depths. Depth 11 has its own cache.
+Treat its grades as provisional. Rerun the game at NNUE depth 12
+before relying on a mistake call or narrow win. See the
+[matched depth study](../docs/depth11.md) before interpreting those
+differences.
+
+To try the [compact predictor](../docs/v62-human.md) and the
+[short clock model](../docs/v62-clock.md) together, run this command
+from `app/` with the dependencies installed.
+
+```bash
+VITE_SWINDLEFISH_CURVE=v6.1 VITE_SWINDLEFISH_POLICY=human VITE_SWINDLEFISH_CLOCK=last3 npm run dev
+```
+
+On an eligible reviewed move, open **Why?** to see up to three
+likely moves. The percentages cover the moves Stockfish searched,
+up to 20. The player can choose a different move. The policy reads
+the position before the move. A missing clock tag anywhere in the
+game disables history-based forecasts. Chess.com reviews also carry
+the rating caveat described above. The separate mistake estimate can
+change. Move grades stay the same.
+
+Omit `VITE_SWINDLEFISH_POLICY` to keep the original v6 mistake
+estimate. The compact predictor works with v6 and v6.1. Set the
+option to `maia` for a private build with the full networks, after
+[preparing the local files](../docs/v62-maia.md#local-setup). The worker
+loads one rating band at a time. If it fails, reviews can still use
+the original estimate. Keep builds with Maia weights local.
+
+The clock option applies only to Lichess games with v6.1. Below three
+seconds it changes the probability of flagging and the live result
+forecast. Omit `VITE_SWINDLEFISH_CLOCK` to keep the v6.1 estimates
+at all times. See the [replay results](../docs/v62-experiments.md)
+for the limits of both experiments.
 
 ## Running
 
 `app/` is a single npm package with no workspace, so install and run from here:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -149,70 +225,30 @@ pointer-versus-keyboard tab operation in a real browser **remain outstanding** �
 they have not been checked manually either, and nothing here should be read as
 evidence that they pass.
 
-## Lichess and chess.com differ in one way that matters
+## How a review loads
 
-Both ship `%clk` on every ply, which is the input the whole product depends on.
-The difference is evaluations:
+Both sites can supply clock readings. Lichess can also include engine
+evaluations in an analysed game. When those are present, the app can
+show preliminary scores while Stockfish searches for alternatives.
+Chess.com games need local searches for the scores as well. The app
+checks up to three monthly archives for recent Chess.com games.
 
-| | Lichess | chess.com |
-|---|---|---|
-| `%clk` | yes | yes (decimal seconds) |
-| `%eval` | on analysed games | **never** (0 of 588 in a real archive) |
-| Time to first grade | ~1 ms, seeded from the PGN | one search pair, ~8 s |
-| Time to Clock Tax | immediate | after the whole game |
+Grading one move needs the position before it and the position after
+it. For Chess.com, the engine searches these pairs for the reviewed
+player first. For Lichess, it works outwards from the current position.
+The progress indicator updates as searches finish. A long game can
+take several minutes.
 
-So a Lichess review is graded before the engine starts and the engine only adds
-narrow badges, while a chess.com review has to search every position. There the
-reviewer runs in `playerMovesFirst` mode: grading your move at ply *i* needs
-searches at both *i* and *i+1*, so it walks outward in pairs and completes one of
-your moves every two searches instead of every four.
+Move navigation stays locked until every position is ready. The summary
+and whole-game clock comparison also wait for analysis to finish.
+The public build uses classical Stockfish 16 at depth 12 and searches
+up to 20 candidates for the reviewed side. The narrowness thresholds
+were measured at those settings. See [private search options](#predicting-moves-and-timeouts)
+for the depth-11 and depth-12 NNUE trials.
 
-**chess.com review is slow, and the arithmetic is unforgiving.** At ~4 s per
-search, an 81-move game (162 plies) is around ten minutes to analyse in full, and
-Clock Tax only appears at the end because it describes the whole game. Your moves
-do appear from the first pair onward, so it is usable while it runs — but this is
-minutes of work, not seconds, and short games are a much better experience than
-long ones. Reducing depth would fix the wait and was rejected: the narrowness
-thresholds were measured at depth 12 / multipv 20, and changing them would detach
-the badge from its evidence.
+## Validation
 
-chess.com's API is also paginated by month rather than "last N games", so
-`fetchRecentGames` walks backwards through up to three monthly archives — a
-single archive can be several megabytes.
-
-## Analysis is lazy
-
-A search costs seconds, so analysing a whole game front-to-back would leave the
-user staring at a spinner for minutes — and would compute the position they are
-looking at *last*. Instead `reviewGameLazily` expands outward from the visible ply
-(forward before backward, since grading a move needs the search after it) and
-re-renders after every search, so a graded move appears within a couple of searches
-rather than a couple of hundred seconds.
-
-Two things are deliberately withheld until analysis finishes: **Clock Tax** and the
-**Summary tab's whole-game figures**. Both describe the whole game, and a Clock Tax computed over half
-the positions is not a smaller number — it is a wrong one.
-
-## Engine settings are fixed
-
-Depth 12, multipv 20. The narrowness thresholds were measured at exactly these
-settings; changing them detaches the "narrow" badge from its evidence.
-
-## The pre-registered gate has passed
-
-A three-part gate was pre-registered on a fresh Lichess month before it ran. It was
-run on 2026-08-04 against Lichess 2025-06 — a month used nowhere in fitting — over
-4,000,032 positions, and **all three criteria passed**: calibration off-corpus
-2.06pp against its own 3pp bar; in the 18.1% disagreement region, fitted log-loss
-0.5916 against Lichess's 1.2754; and a narrowness gradient of 11.62× against a 5×
-bar.
-
-Passing it is what permits the accuracy claims to be made publicly. **The interface
-still makes none** — it shows readings and does not argue for itself.
-
-Two limits on how these numbers may be used. The margin above is
-month-dependent — the held-out-by-game split read 0.581 against 1.017 — so
-"fitted wins" is the durable claim rather than any particular gap. And the
-absolute narrow throw rates measured during the gate are **not publishable**:
-`gate_moves.parquet` oversamples scrambles by construction, so only the gradient
-is the finding.
+The original evaluation used information from the move that the model
+was supposed to predict. [ADR 022](../docs/decisions/022-eval-alignment-defect.md)
+explains the alignment issue. The [v5 experiments](../docs/v5-experiments.md)
+compare models on matched pre-move positions. The December check is pending.

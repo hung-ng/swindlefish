@@ -32,6 +32,7 @@ swindlefish/
 │   ├── package.json        owns the app; no npm workspace
 │   ├── index.html · vite.config.ts · vitest.config.ts
 │   ├── scripts/rendered-checks.sh
+│   ├── bench/              offline replays of the app's review and scoring code
 │   └── src/
 │       ├── model/          coefficients, features, winprob, material bounds, clockTax
 │       ├── components/     Board and the review panes
@@ -64,6 +65,7 @@ swindlefish/
 │   ├── scripts/            one-off analyses, not library code
 │   │   ├── extract_dataset.py      stream dump → positions.parquet
 │   │   ├── fit_winprob.py          fit + acceptance checks
+│   │   ├── opening_*.py            opening calibration and full-game comparisons
 │   │   ├── generate_winprob_goldens.py  → app/src/model/goldens.json
 │   │   ├── regional_calibration.py per-region calibration report
 │   │   ├── extract_narrowness_sample.py  nested 100k/500k FEN sample
@@ -77,6 +79,12 @@ swindlefish/
 ├── engines/                gitignored — binaries and weights
 └── data/                   gitignored — dumps, fitted models, caches
 ```
+
+The [opening study](openings.md) builds the app's v6.1 modules under
+`data/openings/`. Python sends opening moves, ratings, clocks and
+sampling flags to Node, then joins the results after scoring. Separate
+full-game replays check that the shortcut gives the same live forecasts.
+The opening fits stay out of the public app and move grading.
 
 **Why `app/` and `research/` are separate top-level trees:** they have different
 languages, different gates, and different audiences. `app/` is what a chess player
@@ -262,10 +270,12 @@ Four properties are load-bearing, and each is easy to undo by accident:
   ~0.985 and `panic` flipped sign between v1 and v2 while predictions improved
   throughout. Judge the clock effect from plotted curves, never from coefficients.
 
-`StockfishWDL` implements Stockfish's own curve from the published `uci.cpp`
-coefficients rather than by launching the engine: the WDL model is a pure function
-of score and material, so a subprocess would add a dependency and a lot of latency
-to reproduce twenty lines of arithmetic.
+`StockfishWDL` preserves the project's historical comparison with material
+fixed at 58. That calculation passes centipawns directly into a material
+curve. [Stockfish 16](https://github.com/official-stockfish/Stockfish/blob/sf_16/src/uci.cpp#L200-L224)
+uses its internal evaluation scale and the position's ply. The grading
+study reports both the historical comparator and a separate Stockfish 16
+estimate reconstructed from the reported centipawns with python-chess.
 
 ### `engines/maia.py`
 
@@ -463,13 +473,16 @@ three key components into one string.
 ```
 database  swindlefish-review   version 3
 store     searches             search key -> Candidate[] (each candidate retains its PV)
-key       "sf16-nnue/d12/schema2/mpv20/<fen without move counters>"
+key       "sf16-classical/d12/schema3/t1/mpv20/<first five FEN fields>"
 ```
 
 The key carries engine build and depth, so changing `SEARCH_DEPTH` orphans every entry
 rather than silently mixing depths — the narrowness thresholds were measured at depth
-12 / multipv 20, and an entry from another depth is not interchangeable. The FEN drops
-its halfmove clock and fullmove number so transpositions and repeated openings hit.
+12 / multipv 20, and an entry from another depth is not interchangeable. The key drops
+the fullmove number. It keeps the halfmove clock because Stockfish uses it to score
+positions even well before a fifty-move draw. Old four-field keys never match a
+search with the new five-field key. The thread count separates single-thread
+trial results from threaded searches in a cross-origin isolated browser.
 
 Version 3 retains only reusable engine evidence. Its upgrade deletes the abandoned
 `variations` object store from version 2; user-created lines are deliberately
@@ -516,8 +529,9 @@ Module boundaries:
   `winprob/fit.py:build_features` exactly; `coefficients.ts` holds the fourteen
   fitted numbers as source; `winprob.test.ts` pins the port to generated Python
   goldens. `matingMaterial.ts` proves conservative per-colour score bounds from
-  the whole FEN and `winprob.ts` applies them after the fitted sigmoid; no material
-  enters the feature vector or coefficients. `clockTax.ts` is product-specific
+  the whole FEN. The published v2 curve uses material only for those bounds.
+  V4 and later models also read the piece counts and recent changes in
+  material. `clockTax.ts` is product-specific
   counterfactual logic sitting beside them; it reads the bounded curve twice with
   only the mover's clock swapped.
 - **`app/src/components/Board.tsx`** — the controlled Chessground board wrapper.
@@ -633,7 +647,7 @@ Module boundaries:
   `material.ts` remains the source of counts and advantage.
 
 **The app never claims the viewer played the game.** Mover labels come from the
-parsed player name and the delta is a neutral `Score change`, because reviewing
+parsed player name. The detail panel labels the loss as `Move cost` because reviewing
 someone else's game is a normal use.
 
 **The evaluation bar is stated for the position the board is showing** — the state
@@ -642,8 +656,14 @@ Reading `ReviewedPosition.input` instead is what once left the bar a move behind
 board, and it is an easy mistake because that value is a perfectly valid score, just
 of the previous position.
 
-**Both ends of the game are stated, not evaluated.** The initial position reads an
-even 50/50 rather than "—": the start is not unknown. At the final ply
+For grading, checkmate settles the last move at one point for the mover.
+Stalemate, insufficient material, repetition and the fifty-move rule settle
+it at half a point. Resignations, agreements and timeouts leave the last
+board playable, so its move cost still uses a forecast.
+
+**The opening and the result.** V2 through v4 show 50/50 at the start.
+The experimental outcome models use a fitted opening score based on
+ratings and time control when it is available. At the final ply
 `buildTimeline` substitutes `decidedScore` into both readings, so the practical and
 engine figures agree — 100/0 on a checkmate or timeout, 50/50 on a stalemate or draw. **A
 resignation deliberately keeps its evaluation**, because the position it was given up

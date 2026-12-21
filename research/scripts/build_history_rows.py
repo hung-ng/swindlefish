@@ -101,9 +101,39 @@ def out_names(paths: list[str]) -> dict[str, str]:
     }
 
 
+PREGAME = Path("data/chesscom/pregame.json")
+
+
+def validate_sources(frame):
+    """A legacy month override must never turn Chess.com into Lichess data."""
+    chesscom = pl.col("site").str.contains(r"(?i)^(?:https?://)?(?:[a-z0-9-]+\.)*chess\.com(?:/|$)")
+    if frame.select((chesscom & (pl.col("month") != "chesscom").fill_null(True)).any()).item():
+        raise ValueError("Chess.com game with an incorrect source label")
+
+
+def with_pregame_ratings(games):
+    """Drop chess.com games without both players' previous ratings."""
+    validate_sources(games)
+    if "chesscom" not in games["month"]:
+        return games
+    ratings = json.loads(PREGAME.read_text())
+    white, black = [], []
+    for site, month, w, b in games.select("site", "month", "white_elo", "black_elo").iter_rows():
+        if month == "chesscom":
+            pre = ratings.get(site, {})
+            w, b = pre.get("white"), pre.get("black")
+        white.append(w)
+        black.append(b)
+    return games.with_columns(pl.Series("white_elo", white), pl.Series("black_elo", black)).filter(
+        (pl.col("white_elo") > 0) & (pl.col("black_elo") > 0)
+    )
+
+
 def build_file(path: str, per_game: int, out_path: str) -> dict:
     started = time.monotonic()
-    games = pl.read_parquet(path)
+    games = with_pregame_ratings(pl.read_parquet(path))
+    if not games.height:
+        raise ValueError(f"No games with pre-game ratings in {path}")
     columns: dict[str, list] = {}
     sites: list[str] = []
     months: list[str] = []
@@ -125,6 +155,7 @@ def build_file(path: str, per_game: int, out_path: str) -> dict:
             time_classes.extend([game["time_class"]] * len(plies))
     frame = pl.DataFrame(columns).with_columns(
         pl.Series("site", sites),
+        pl.lit(True).alias("pregame_ratings"),
         pl.Series("month", months, dtype=pl.String),
         pl.Series("phase", phases, dtype=pl.Float32),
     )

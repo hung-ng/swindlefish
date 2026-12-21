@@ -1,4 +1,4 @@
-import { positionClockTax } from "../model/clockTax";
+import { clockComparison } from "../model/clockTax";
 import type { MoveClassification, MoveLabel } from "./classification";
 import type { MoveFrame } from "./timeline";
 import type { ReviewedGame } from "./verdict";
@@ -40,7 +40,7 @@ function evidenceFor(frame: MoveFrame, clockEffect: number): string {
       ? frame.whiteClockBefore
       : frame.blackClockBefore;
     if (moverClock !== null) return `Played with ${Math.round(moverClock)}s`;
-    return `${Math.round(clockEffect * 100)} practical points lost to the clock`;
+    return `${Math.round(clockEffect * 100)} practical points of clock sensitivity`;
   }
   if (frame.classification?.label === "great" && frame.k !== null && frame.candidateCount !== null) {
     return `${frame.k} of ${frame.candidateCount} moves held the position`;
@@ -98,7 +98,7 @@ export function selectMoments({
   const clockEffects = new Map<number, number>();
   if (game.initialClock !== null) {
     for (const position of positionByPly.values()) {
-      clockEffects.set(position.ply, positionClockTax(position.input, game.initialClock));
+      clockEffects.set(position.ply, clockComparison(position.input, game.initialClock).effect);
     }
   }
   const largestClockPly = [...clockEffects]

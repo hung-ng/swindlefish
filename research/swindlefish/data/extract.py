@@ -39,6 +39,7 @@ _MOVE_RE = re.compile(r"\{([^}]*)\}")
 # the annotation block in dumps from 2026-06 on. The fast path counts one comment per
 # move, so adjacent blocks are joined first; python-chess's replay joins them too.
 _ADJACENT_COMMENTS_RE = re.compile(r"\}\s*\{")
+_MOVE_NUMBER_RE = re.compile(r"\d+\.+")
 
 _EVAL_RE = re.compile(r"\[%eval\s+(#?-?[\d.]+)\]")
 _CLK_RE = re.compile(r"\[%clk\s+(\d+):(\d{2}):(\d{2})")
@@ -125,13 +126,27 @@ def extract_positions(
         return []
 
     replay: tuple[list[str], list[str], list[str]] | None = None
-    if include_fen:
+    if not include_fen:
+        joined = _ADJACENT_COMMENTS_RE.sub(" ", movetext)
+        parts = _MOVE_RE.split(joined)
+        comments = parts[1::2]
+        # A leading comment can conceal a later missing annotation in a count.
+        # Require exactly one move before each block of adjacent comments.
+        simple = (
+            parts[-1].strip() in _RESULT_TO_WHITE_SCORE
+            and "(" not in joined
+            and all(len(_MOVE_NUMBER_RE.sub(" ", part).split()) == 1 for part in parts[:-1:2])
+        )
+        if not simple:
+            mainline = _replay_mainline(game_text)
+            if mainline is None:
+                return []
+            comments = mainline[2]
+    else:
         replay = _replay_mainline(game_text)
         if replay is None:
             return []
         comments = replay[2]
-    else:
-        comments = _MOVE_RE.findall(_ADJACENT_COMMENTS_RE.sub(" ", movetext))
 
     records: list[PositionRecord] = []
     # Clocks are reported *after* each move, so the clock relevant to a position is

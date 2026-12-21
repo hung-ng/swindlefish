@@ -130,8 +130,8 @@ export function parseArchiveGames(games: readonly ArchiveGame[], owner: string):
     const parsed = parsePgn(game.pgn!);
     const ratings = pregame[i];
     return ratings === null
-      ? parsed
-      : { ...parsed, whiteRating: ratings.white, blackRating: ratings.black };
+      ? { ...parsed, archiveRatings: "published" }
+      : { ...parsed, archiveRatings: "estimated", whiteRating: ratings.white, blackRating: ratings.black };
   });
 }
 

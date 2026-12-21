@@ -1,0 +1,104 @@
+{
+  "selected": "early_bounded",
+  "eligible": ["early_bounded","late_bounded"],
+  "inputs": {"opening-protocol.md":"bff21b3b0d87a72ff8371a06350da2b811b256981ad4fb6347933ab6a852bc62","stockfish":"7bd8ab53dcdabc0ce1f93270ed6c41920a0f2ab2b410e27825ad070998c6d347","book.json":"685824f26b6caafb09bedb4d210816cb12dda5037f43d9348355d54a3114a9f7","modelV61.json":"22e1dbde1351fc7e669bbdd2ae750a3eb891bc8c23d9c827e86a9b23681fc47a","openings.mjs":"de3fa955a0489b461bdb2ede4ebc1b534f350ea614bb2c0b846bd35328ca6908"},
+  "development": {
+    "november": {
+      "turns": 473192,
+      "later_turns": 255718,
+      "methods": {"taper":{"loss":-0.0003768328828160038,"later":-0.0006973083845699969,"new":1004},"early":{"loss":-0.0005995398531354206,"later":-0.0006973083845699969,"new":394},"early_entry":{"loss":-0.0005572388470788409,"later":-0.0006922772817996308,"new":354},"late_entry":{"loss":-0.00033776907116892207,"later":-0.0006250229640641824,"new":511},"early_bounded":{"loss":-0.0005295003966072886,"later":-0.0006409488150685644,"new":0},"late_bounded":{"loss":-0.00024583553648680184,"later":-0.0004549050484567482,"new":0}}
+    },
+    "confirm": {
+      "turns": 343979,
+      "later_turns": 185773,
+      "methods": {
+        "taper": {"loss":-0.00027474215520011976,"later":-0.0005087151082427585,"new":773},
+        "early": {"loss":-0.0004298567534804887,"later":-0.0005087151082427585,"new":280},
+        "early_entry": {"loss":-0.00040398740123740736,"later":-0.0004971930368904778,"new":218},
+        "late_entry": {"loss":-0.00024938601082651534,"later":-0.00046176543748603903,"new":328},
+        "early_bounded": {"loss":-0.0003939433027357504,"later":-0.00047859529147805806,"new":0},
+        "late_bounded": {"loss":-0.00021354463086152822,"later":-0.00039540120781339386,"new":0}
+      }
+    }
+  },
+  "holdout": {
+    "main": {
+      "games": 161956,
+      "turns": 687710,
+      "windows": 32,
+      "base_loss": 0.6791546295443275,
+      "actual": 0.5025119599831325,
+      "bias": {"p":-0.003950868532034357,"taper":-0.0029255354741280493,"early_bounded":-0.0026793109916919966,"overall":-0.002678526933517722},
+      "vs_base": {
+        "taper": {"loss":[-0.0003302600271711942,-0.0003978562754535772,-0.0002626637788888112],"by_game":[-0.00026159671810193296,-0.0003154877894977084,-0.00020770564670615754],"brier":-0.00015913134352949122,"windows":32},
+        "early_bounded": {"loss":[-0.00044969878817628883,-0.0005243285207169598,-0.0003750690556356178],"by_game":[-0.00039718169685889793,-0.0004601872473475109,-0.00033417614637028497],"brier":-0.00021888187056688392,"windows":32},
+        "overall": {"loss":[-0.00030422570800607936,-0.00037196051834902533,-0.0002364908976631334],"by_game":[-0.00027297788804667156,-0.0003308136212568839,-0.00021514215483645923],"brier":-0.00014854956263329557,"windows":29}
+      },
+      "contrasts": {"early_bounded_vs_taper":{"loss":[-0.00011943876100509464,-0.00015296241158156893,-8.591511042862034e-05],"by_game":[-0.000135584978756965,-0.00016905304773540857,-0.00010211690977852142],"brier":-5.975052703739267e-05,"windows":30},"early_bounded_vs_overall":{"loss":[-0.00014547308017020952,-0.00018559489845491788,-0.00010535126188550116],"by_game":[-0.00012420380881222643,-0.00016080534262415068,-8.760227500030217e-05],"brier":-7.033230793358833e-05,"windows":30}}
+    },
+    "later": {
+      "games": 142720,
+      "turns": 371425,
+      "windows": 32,
+      "base_loss": 0.6789674997083744,
+      "actual": 0.5043333108972201,
+      "bias": {"p":-0.003478085570793099,"taper":-0.0015796355546318086,"early_bounded":-0.0026446859208167917,"overall":-0.002782426460235743},
+      "vs_base": {
+        "taper": {"loss":[-0.0006114912116467711,-0.0007366280512034094,-0.00048635437209013283],"by_game":[-0.0004967506580816685,-0.0006048027995447293,-0.00038869851661860763],"brier":-0.0002946387999156395,"windows":32},
+        "early_bounded": {"loss":[-0.0005570822404724789,-0.0006610494598782694,-0.0004531150210666885],"by_game":[-0.00046293741412880814,-0.0005491506757217752,-0.0003767241525358411],"brier":-0.0002699783344557938,"windows":32},
+        "overall": {"loss":[-0.00033208032398981144,-0.00042494016128391776,-0.00023922048669570512],"by_game":[-0.000252039060189819,-0.00032366626564823763,-0.0001804118547314004],"brier":-0.00016121531167915466,"windows":28}
+      },
+      "contrasts": {"early_bounded_vs_taper":{"loss":[5.440897117429222e-05,3.7315636208832772e-06,0.00010508637872770117],"by_game":[3.3813243952860405e-05,-1.723084803645105e-05,8.485733594217186e-05],"brier":2.466046545984569e-05,"windows":13},"early_bounded_vs_overall":{"loss":[-0.00022500191648266746,-0.00028903550030569177,-0.00016096833265964315],"by_game":[-0.00021089835393898904,-0.0002721021908150534,-0.00014969451706292464],"brier":-0.0001087630227766392,"windows":30}}
+    },
+    "steps": {"turns":687710,"scores":{"p":{"mean_abs":1.4534569815737122,"over_five":10257,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.3833966211232112,"over_five":8371,"new":1572,"reversed":57928,"amplified":160739},"early_bounded":{"mean_abs":1.0644064164945766,"over_five":6292,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":1.114819423018195,"over_five":7696,"new":0,"reversed":0,"amplified":0}}},
+    "by_ply": {
+      "1": {
+        "eligible": 163301,
+        "accuracy": {"games":161956,"turns":161956,"windows":32,"base_loss":0.6791392209662702,"actual":0.5169212625651411,"bias":{"p":0.008082510159980516,"early_bounded":0.005675568103293727},"vs_base":{"early_bounded":{"loss":[-0.00013107695670947847,-0.00016518640448362877,-9.696750893532817e-05],"by_game":[-0.00013107695670947847,-0.00016518640448362877,-9.696750893532817e-05],"brier":-6.347557755901147e-05,"windows":30}},"contrasts":{}},
+        "steps": {"turns":161956,"scores":{"p":{"mean_abs":1.0568917241038973,"over_five":850,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.0568917241038973,"over_five":850,"new":0,"reversed":0,"amplified":0},"early_bounded":{"mean_abs":0.7843931658040686,"over_five":755,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":0.7954031836361071,"over_five":759,"new":0,"reversed":0,"amplified":0}}}
+      },
+      "2": {
+        "eligible": 163301,
+        "accuracy": {"games":154329,"turns":154329,"windows":32,"base_loss":0.6796211666889129,"actual":0.48300708227228845,"bias":{"p":-0.017716792569790862,"early_bounded":-0.011530423975365078},"vs_base":{"early_bounded":{"loss":[-0.000525626310339501,-0.000602644434695355,-0.0004486081859836471],"by_game":[-0.000525626310339501,-0.000602644434695355,-0.0004486081859836471],"brier":-0.0002589940820789433,"windows":32}},"contrasts":{}},
+        "steps": {"turns":154329,"scores":{"p":{"mean_abs":1.282820040263215,"over_five":180,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.282820040263215,"over_five":180,"new":0,"reversed":0,"amplified":0},"early_bounded":{"mean_abs":0.8935389909424836,"over_five":175,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":0.8741242357773731,"over_five":180,"new":0,"reversed":0,"amplified":0}}}
+      },
+      "3": {
+        "eligible": 163296,
+        "accuracy": {"games":142720,"turns":142720,"windows":32,"base_loss":0.6787982935054672,"actual":0.5183786434977579,"bias":{"p":0.00474310665204325,"early_bounded":0.001600332417386885},"vs_base":{"early_bounded":{"loss":[-0.00024137661440776977,-0.0003098335131330352,-0.00017291971568250434],"by_game":[-0.00024137661440776977,-0.0003098335131330352,-0.00017291971568250434],"brier":-0.00011652552421783895,"windows":28}},"contrasts":{}},
+        "steps": {"turns":142720,"scores":{"p":{"mean_abs":1.6545763381602456,"over_five":1614,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.798794792724755,"over_five":2522,"new":1158,"reversed":15585,"amplified":87700},"early_bounded":{"mean_abs":1.2239449337173607,"over_five":955,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":1.3204833360897055,"over_five":1105,"new":0,"reversed":0,"amplified":0}}}
+      },
+      "4": {
+        "eligible": 163150,
+        "accuracy": {"games":108164,"turns":108164,"windows":32,"base_loss":0.6792602130570587,"actual":0.4833817166524907,"bias":{"p":-0.018444303324144817,"early_bounded":-0.010063604489233102},"vs_base":{"early_bounded":{"loss":[-0.0007673426618671202,-0.0008988823743871298,-0.0006358029493471106],"by_game":[-0.0007673426618671202,-0.0008988823743871298,-0.0006358029493471106],"brier":-0.0003744507224379143,"windows":32}},"contrasts":{}},
+        "steps": {"turns":108164,"scores":{"p":{"mean_abs":1.6283408805776773,"over_five":1903,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.2309890563241597,"over_five":972,"new":171,"reversed":23639,"amplified":35109},"early_bounded":{"mean_abs":1.0960219442515085,"over_five":802,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":1.0654979285576778,"over_five":798,"new":0,"reversed":0,"amplified":0}}}
+      },
+      "5": {
+        "eligible": 163032,
+        "accuracy": {"games":73774,"turns":73774,"windows":32,"base_loss":0.6789704553840318,"actual":0.5188684360343753,"bias":{"p":0.011104387234097013,"early_bounded":0.0037443890109640776},"vs_base":{"early_bounded":{"loss":[-0.0006648942952626423,-0.0008248675265085283,-0.0005049210640167564],"by_game":[-0.0006648942952626423,-0.0008248675265085283,-0.0005049210640167564],"brier":-0.0003176626290206921,"windows":31}},"contrasts":{}},
+        "steps": {"turns":73774,"scores":{"p":{"mean_abs":1.7172738120124726,"over_five":2063,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.5000580746735028,"over_five":1556,"new":151,"reversed":13059,"amplified":22099},"early_bounded":{"mean_abs":1.3414588862929149,"over_five":1334,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":1.5309632164170022,"over_five":1685,"new":0,"reversed":0,"amplified":0}}}
+      },
+      "6": {
+        "eligible": 162898,
+        "accuracy": {"games":46767,"turns":46767,"windows":32,"base_loss":0.6788022124463284,"actual":0.4869993799046336,"bias":{"p":-0.01695617750907613,"early_bounded":-0.008519271060156486},"vs_base":{"early_bounded":{"loss":[-0.0008641614245581757,-0.0010787099170068261,-0.0006496129321095253],"by_game":[-0.0008641614245581757,-0.0010787099170068261,-0.0006496129321095253],"brier":-0.000421426418708195,"windows":30}},"contrasts":{}},
+        "steps": {"turns":46767,"scores":{"p":{"mean_abs":1.9554697658362283,"over_five":3647,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.7467749212693717,"over_five":2291,"new":92,"reversed":5645,"amplified":15831},"early_bounded":{"mean_abs":1.6009248358420154,"over_five":2271,"new":0,"reversed":0,"amplified":0},"overall":{"mean_abs":1.845238057014648,"over_five":3169,"new":0,"reversed":0,"amplified":0}}}
+      }
+    },
+    "splits": {
+      "review_white": {"games":81043,"turns":344113,"windows":32,"base_loss":0.678582536161543,"actual":0.5024308875282247,"bias":{"p":-0.003948473231596861,"early_bounded":-0.0026249425949737004},"vs_base":{"early_bounded":{"loss":[-0.0003786134693613274,-0.0004865024004803492,-0.00027072453824230556],"by_game":[-0.0003517503665126205,-0.0004427418978962539,-0.0002607588351289871],"brier":-0.0001833546251323305,"windows":29}},"contrasts":{}},
+      "review_black": {"games":80913,"turns":343597,"windows":32,"base_loss":0.6797275820736864,"actual":0.5025931541893556,"bias":{"p":-0.003953267429636531,"early_bounded":-0.0027337610366570675},"vs_base":{"early_bounded":{"loss":[-0.0005208908600319011,-0.0006241671239102084,-0.0004176145961535939],"by_game":[-0.0004426860200857387,-0.0005299672706829408,-0.0003554047694885366],"brier":-0.0002544624693736851,"windows":32}},"contrasts":{}},
+      "unseen_october": {"games":7431,"turns":31777,"windows":32,"base_loss":0.6798698576994742,"actual":0.5042798250306826,"bias":{"p":-0.0036377340938348324,"early_bounded":-0.0028042407733911423},"vs_base":{"early_bounded":{"loss":[-0.0006772060651348376,-0.001016991008409005,-0.0003374211218606703],"by_game":[-0.0006586122465059984,-0.0009468234697592741,-0.0003704010232527227],"brier":-0.0003209351329637622,"windows":26}},"contrasts":{}},
+      "large_changes": {"games":8507,"turns":10257,"windows":32,"base_loss":0.659542318590592,"actual":0.48293848103734033,"bias":{"p":0.010530807995046243,"early_bounded":0.012525324560785478},"vs_base":{"early_bounded":{"loss":[-0.001467739253986772,-0.0020109506236740595,-0.0009245278842994843],"by_game":[-0.0013039797596831556,-0.0018150140951274638,-0.0007929454242388475],"brier":-0.0006877413068308866,"windows":29}},"contrasts":{}},
+      "nf3": {"games":19053,"turns":19053,"windows":32,"base_loss":0.6780614840420102,"actual":0.5250879126646723,"bias":{"p":0.009243052931617979,"early_bounded":0.0044764634911369505},"vs_base":{"early_bounded":{"loss":[-0.00015085905254274943,-0.00030532494291347835,3.6068378279795123e-06],"by_game":[-0.00015085905254274943,-0.00030532494291347835,3.6068378279795123e-06],"brier":-7.337956160383167e-05,"windows":21}},"contrasts":{}},
+      "bc4": {"games":484,"turns":484,"windows":32,"base_loss":0.6880493088633451,"actual":0.47520661157024796,"bias":{"p":0.031003135110249824,"early_bounded":0.020838013229902697},"vs_base":{"early_bounded":{"loss":[-0.0009710288965498928,-0.0032201358111584553,0.0012780780180586696],"by_game":[-0.0009710288965498928,-0.0032201358111584553,0.0012780780180586696],"brier":-0.0004654804061370824,"windows":18}},"contrasts":{}}
+    },
+    "exits": {"turns":2421,"scores":{"p":{"mean_abs":1.9433714645249696,"over_five":84,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.9471608515559586,"over_five":94,"new":36,"reversed":427,"amplified":1077},"early_bounded":{"mean_abs":1.8162564418845926,"over_five":82,"new":23,"reversed":329,"amplified":1094},"overall":{"mean_abs":1.8701777886684015,"over_five":84,"new":18,"reversed":322,"amplified":1225}}},
+    "exit_ply": {
+      "2": {"turns":122,"scores":{"p":{"mean_abs":1.692014012461378,"over_five":0,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.692014012461378,"over_five":0,"new":0,"reversed":0,"amplified":0},"early_bounded":{"mean_abs":1.7586351907367113,"over_five":0,"new":0,"reversed":4,"amplified":57},"overall":{"mean_abs":1.8390292866498656,"over_five":0,"new":0,"reversed":3,"amplified":61}}},
+      "3": {"turns":181,"scores":{"p":{"mean_abs":2.791857864543247,"over_five":8,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":2.791857864543247,"over_five":8,"new":0,"reversed":0,"amplified":0},"early_bounded":{"mean_abs":2.3089644316991884,"over_five":6,"new":0,"reversed":12,"amplified":28},"overall":{"mean_abs":2.268118823409194,"over_five":6,"new":0,"reversed":10,"amplified":18}}},
+      "4": {"turns":517,"scores":{"p":{"mean_abs":1.9877999133701498,"over_five":21,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":2.150341238400055,"over_five":23,"new":6,"reversed":54,"amplified":296},"early_bounded":{"mean_abs":2.063701207073387,"over_five":21,"new":5,"reversed":30,"amplified":293},"overall":{"mean_abs":2.173810788081666,"over_five":23,"new":3,"reversed":24,"amplified":401}}},
+      "5": {"turns":538,"scores":{"p":{"mean_abs":1.8859580837323677,"over_five":19,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.707870193244275,"over_five":19,"new":9,"reversed":139,"amplified":237},"early_bounded":{"mean_abs":1.5736572724069715,"over_five":11,"new":0,"reversed":87,"amplified":208},"overall":{"mean_abs":1.4687893845836282,"over_five":9,"new":0,"reversed":107,"amplified":186}}},
+      "6": {"turns":397,"scores":{"p":{"mean_abs":1.7100510989988777,"over_five":14,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":2.0301197092829675,"over_five":25,"new":15,"reversed":80,"amplified":236},"early_bounded":{"mean_abs":1.9014616940316906,"over_five":26,"new":14,"reversed":54,"amplified":232},"overall":{"mean_abs":2.163530018023546,"over_five":23,"new":10,"reversed":52,"amplified":293}}},
+      "7": {"turns":666,"scores":{"p":{"mean_abs":1.909792855930029,"over_five":22,"new":0,"reversed":0,"amplified":0},"taper":{"mean_abs":1.750459954670831,"over_five":19,"new":6,"reversed":154,"amplified":308},"early_bounded":{"mean_abs":1.6460050469259677,"over_five":18,"new":4,"reversed":142,"amplified":276},"overall":{"mean_abs":1.6814100042917273,"over_five":23,"new":5,"reversed":126,"amplified":266}}}
+    }
+  }
+}

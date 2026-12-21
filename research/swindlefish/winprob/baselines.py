@@ -41,34 +41,21 @@ class LichessFormula:
 
 
 class StockfishWDL:
-    """Stockfish's own win/draw/loss model — the curve Plan 001 argues is wrong.
+    """Historical fixed-material comparator for reproducing earlier studies.
 
-    Implemented from the coefficients Stockfish publishes in `uci.cpp` rather than
-    by launching the engine. The WDL model is a pure function of centipawn score
-    and material count, so a subprocess would add a dependency and a great deal of
-    latency to reproduce arithmetic that fits in twenty lines. Phase 4 still needs
-    the real binary for *search*; this is only the scoring curve.
-
-    The model: `win_rate_ratio(cp, m) = 1 / (1 + exp(-(cp - a(m)) / b(m)))`, where
-    `a` and `b` are cubics in material `m` (normalised to m/58). Draws are folded
-    into an expected score to satisfy `WinProbModel`.
-
-    This is calibrated to **engine self-play at 60+0.6s**, which is exactly why it
-    is the wrong currency for human play — the point Phase 2 measured. It is here
-    as the baseline to beat, not as a model to use.
+    The original calculation passes published centipawns directly to a
+    material-based logistic curve. Stockfish 16 instead uses internal
+    evaluation units and ply. Keep this calculation stable for paired
+    comparisons and report the version-specific formula separately.
     """
 
     name = "stockfish-wdl"
 
-    # Stockfish 16 `UCI::win_rate_model` coefficients.
+    # Frozen coefficients used in the original study.
     AS = (-37.45051876, 121.19101539, -132.78783573, 420.70576692)
     BS = (90.26261072, -137.26549898, 71.10130540, 51.35259597)
 
-    # Material at the start of a game, in Stockfish's own units:
-    # 9*Q + 5*R + 3*B + 3*N + P, doubled for both sides. Positions in the fitting
-    # set have no board, so material is fixed at the opening value. That biases the
-    # curve slightly for endgames, and is noted rather than hidden: the comparison
-    # Phase 3 needs is against the curve as commonly cited.
+    # The historical comparison used 58 for every position.
     DEFAULT_MATERIAL = 58
 
     def _win_rate(self, eval_cp: int, material: int) -> float:
@@ -76,7 +63,6 @@ class StockfishWDL:
         m = max(10, min(78, material)) / 58.0
         a = (((self.AS[0] * m + self.AS[1]) * m + self.AS[2]) * m) + self.AS[3]
         b = (((self.BS[0] * m + self.BS[1]) * m + self.BS[2]) * m) + self.BS[3]
-        # Stockfish clamps the score it feeds the model to +/-4000cp.
         x = max(-4000.0, min(4000.0, float(eval_cp)))
         return 1.0 / (1.0 + math.exp((a - x) / b))
 

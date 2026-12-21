@@ -1,7 +1,7 @@
 [project]
 name = "swindlefish"
 version = "0.0.1"
-description = "A chess engine that optimises for expected result against modelled human opponents, not against perfect play."
+description = "Post-game chess analysis with expected scores calibrated to human play."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }

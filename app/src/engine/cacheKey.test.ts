@@ -4,11 +4,9 @@ import { ENGINE_ID, cacheKey, normaliseFen } from "./cacheKey";
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 describe("normaliseFen", () => {
-  it("drops the halfmove clock and fullmove number", () => {
-    // The same position reached by different move orders differs only in these
-    // two counters. Keying on them would miss every transposition.
+  it("keeps the halfmove clock and drops the fullmove number", () => {
     expect(normaliseFen(START)).toBe(
-      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -",
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0",
     );
   });
 
@@ -35,22 +33,26 @@ describe("cacheKey", () => {
   it("separates entries by multipv width", () => {
     // A multipv-1 result cannot satisfy a caller that needs 20 candidates.
     expect(cacheKey(START, 1)).not.toBe(cacheKey(START, 20));
+    expect(cacheKey(START, 1, 1)).not.toBe(cacheKey(START, 1, 2));
   });
 
   it("includes the engine identity so a settings change cannot serve stale entries", () => {
     expect(cacheKey(START, 20)).toContain(ENGINE_ID);
-    expect(cacheKey(START, 20)).toContain("/schema2/");
+    expect(cacheKey(START, 20)).toContain("/schema3/");
   });
 
-  it("matches across two fens differing only in the counters", () => {
-    const later = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 7 34";
-    expect(cacheKey(START, 20)).toBe(cacheKey(later, 20));
+  it("never reuses a rook ending with a different halfmove clock", () => {
+    const rook = "8/k7/8/8/8/4K3/8/7R w - - ";
+    for (const width of [1, 20]) {
+      const keys = [0, 8, 98].map((n) => cacheKey(rook + n + " 60", width));
+      expect(new Set(keys).size).toBe(3);
+    }
   });
 });
 
 describe("ENGINE_ID", () => {
   it("names the build and the search settings", () => {
     // Depth is part of identity: the narrowness thresholds were measured at 12.
-    expect(ENGINE_ID).toBe("sf16-nnue/d12/schema2");
+    expect(ENGINE_ID).toBe("sf16-classical/d12/schema3");
   });
 });

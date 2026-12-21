@@ -1,3 +1,5 @@
+import { networkUrl, USE_NNUE } from "./evaluator";
+import { EngineFailure } from "./failure";
 import { cacheKey } from "./cacheKey";
 import { MemoryCacheStore, type CacheStore } from "./cacheStore";
 import {
@@ -14,6 +16,7 @@ export interface Candidate {
   evalCp: number;
   /** Whether `evalCp` came from a mate score rather than a centipawn one. */
   isMate: boolean;
+  mateMoves?: number;
   /** 1 = engine's first choice. */
   rank: number;
 }
@@ -52,6 +55,8 @@ export class Engine {
   private worker: Worker;
   private queue: Promise<unknown> = Promise.resolve();
   private ready: Promise<void>;
+  private stopped: Error | null = null;
+  private cancel?: (error: Error) => void;
   /** Threads this engine was told to use; 1 for the single-threaded build. */
   readonly threads: number;
   /** MultiPV currently set on the engine, so it is only re-sent when it changes. */
@@ -63,7 +68,7 @@ export class Engine {
    *   build when that is unavailable.
    */
   constructor(threads = 1) {
-    const wantsThreads = threads > 1 && threadsAvailable();
+    const wantsThreads = !USE_NNUE && threads > 1 && threadsAvailable();
     this.threads = wantsThreads ? threads : 1;
 
     // Classic worker, not `type: "module"` — the stockfish.js builds are classic
@@ -93,23 +98,59 @@ export class Engine {
       : new URL("stockfish/src/stockfish-nnue-16-single.wasm", import.meta.url);
     engineUrl.hash = encodeURIComponent(wasmUrl.href);
     this.worker = new Worker(engineUrl);
-    this.ready = this.handshake();
+    this.worker.addEventListener("error", (event) =>
+      this.stop(new Error(event.message || "Stockfish worker failed.")),
+    );
+    // A pool may finish startup before the first request. Store a failure
+    // for that request and every queued one without an unhandled rejection.
+    this.ready = this.handshake().catch((error: Error) => this.stop(error));
   }
 
   private send(command: string): void {
     this.worker.postMessage(command);
   }
 
-  private handshake(): Promise<void> {
-    return new Promise((resolve) => {
+  private stop(error: Error): void {
+    if (this.stopped) return;
+    this.stopped = new EngineFailure(error.message, { cause: error });
+    this.worker.terminate();
+    this.cancel?.(this.stopped);
+  }
+
+  private async handshake(): Promise<void> {
+    const net = USE_NNUE ? await networkUrl() : null;
+    if (this.stopped) throw this.stopped;
+    return new Promise((resolve, reject) => {
+      let loaded = false;
+      const timeout = setTimeout(() => this.stop(new Error("Stockfish startup timed out.")), 120000);
+      const done = () => {
+        clearTimeout(timeout);
+        this.cancel = undefined;
+        this.worker.removeEventListener("message", onMessage);
+      };
+      this.cancel = (error) => {
+        done();
+        reject(error);
+      };
       const onMessage = (event: MessageEvent) => {
         const line = String(event.data);
         if (line === "uciok") {
           if (this.threads > 1) this.send(`setoption name Threads value ${this.threads}`);
+          if (net) {
+            this.send("setoption name Hash value 16");
+            this.send(`setoption name EvalFile value ${net}`);
+          }
+          this.send(`setoption name Use NNUE value ${USE_NNUE}`);
           this.send(`setoption name MultiPV value ${MULTI_PV}`);
           this.send("isready");
+        } else if (line === "Load eval file success: 1") {
+          loaded = true;
         } else if (line === "readyok") {
-          this.worker.removeEventListener("message", onMessage);
+          if (net && !loaded) {
+            this.stop(new Error("Stockfish could not load the NNUE network."));
+            return;
+          }
+          done();
           resolve();
         }
       };
@@ -131,18 +172,32 @@ export class Engine {
   ): Promise<Candidate[]> {
     const run = async (): Promise<Candidate[]> => {
       await this.ready;
+      if (this.stopped) throw this.stopped;
       if (multipv !== this.currentMultiPv) {
         this.send(`setoption name MultiPV value ${multipv}`);
         this.currentMultiPv = multipv;
       }
-      return new Promise<Candidate[]>((resolve) => {
+      return new Promise<Candidate[]>((resolve, reject) => {
+        let activated = false;
+        this.cancel = (error) => {
+          this.worker.removeEventListener("message", onMessage);
+          this.cancel = undefined;
+          reject(error);
+        };
         const best = new Map<
           number,
-          { evalCp: number; isMate: boolean; uci: string; pv: string[]; depth: number }
+          { evalCp: number; isMate: boolean; mateMoves?: number; uci: string; pv: string[]; depth: number }
         >();
 
         const onMessage = (event: MessageEvent) => {
           const line = String(event.data);
+          if (USE_NNUE) {
+            if (line === "info string NNUE evaluation enabled.") activated = true;
+            if (line.includes("classical evaluation enabled") || line.includes("not loaded successfully")) {
+              this.stop(new Error("Stockfish did not activate NNUE."));
+              return;
+            }
+          }
           const info = parseInfoLine(line);
           if (info) {
             const existing = best.get(info.multipv);
@@ -150,6 +205,7 @@ export class Engine {
               best.set(info.multipv, {
                 evalCp: info.evalCp,
                 isMate: info.isMate,
+                mateMoves: info.mateMoves,
                 uci: info.uci,
                 pv: info.pv,
                 depth: info.depth,
@@ -158,6 +214,11 @@ export class Engine {
             return;
           }
           if (line.startsWith("bestmove")) {
+            if (USE_NNUE && !activated) {
+              this.stop(new Error("Missing Stockfish NNUE confirmation."));
+              return;
+            }
+            this.cancel = undefined;
             this.worker.removeEventListener("message", onMessage);
             const candidates = [...best.entries()]
               .sort((a, b) => a[0] - b[0])
@@ -166,6 +227,7 @@ export class Engine {
                 pv: entry.pv,
                 evalCp: entry.evalCp,
                 isMate: entry.isMate,
+                mateMoves: entry.mateMoves,
                 rank,
               }));
             resolve(candidates);
@@ -198,7 +260,7 @@ export class Engine {
   }
 
   dispose(): void {
-    this.worker.terminate();
+    this.stop(new Error("Stockfish worker was disposed."));
   }
 }
 
@@ -251,7 +313,10 @@ export function defaultPoolSize(): number {
  */
 export function defaultPoolPlan(): { engines: number; threadsEach: number } {
   const cores = Math.max(1, globalThis.navigator?.hardwareConcurrency ?? 4);
-  if (!threadsAvailable()) return { engines: defaultPoolSize(), threadsEach: 1 };
+  if (USE_NNUE) return { engines: Math.min(2, cores), threadsEach: 1 };
+  if (import.meta.env.MODE === "trial" || !threadsAvailable()) {
+    return { engines: defaultPoolSize(), threadsEach: 1 };
+  }
 
   const threadsEach = cores >= 4 ? 2 : 1;
   const engines = Math.max(1, Math.min(12, Math.floor(cores / threadsEach)));
@@ -280,8 +345,9 @@ export async function readThrough(
   fen: string,
   multipv: number,
   search: () => Promise<Candidate[]>,
+  threads = 1,
 ): Promise<Candidate[]> {
-  const key = cacheKey(fen, multipv);
+  const key = cacheKey(fen, multipv, threads);
 
   try {
     const hit = await store.get(key);
@@ -337,7 +403,13 @@ export class EnginePool {
     const plan = defaultPoolPlan();
     const count = Math.max(1, options.size ?? plan.engines);
     const threads = options.threadsEach ?? plan.threadsEach;
-    this.engines = Array.from({ length: count }, () => new Engine(threads));
+    this.engines = [];
+    try {
+      for (let i = 0; i < count; i++) this.engines.push(new Engine(threads));
+    } catch (cause) {
+      this.dispose();
+      throw cause;
+    }
     this.leases = new PriorityLeasePool(this.engines);
     // Defaults to a process-lifetime store, which is exactly the behaviour this
     // class had before persistence. A persistent store is injected by the
@@ -392,7 +464,7 @@ export class EnginePool {
     // caller that needs the full candidate list, though the reverse would be
     // safe. Keeping them separate is the simpler correctness story, and the
     // narrow entries are the cheap ones anyway.
-    const key = cacheKey(fen, multipv);
+    const key = cacheKey(fen, multipv, this.threadsEach);
     const pending = this.inFlight.get(key);
     if (pending) return pending;
 
@@ -408,7 +480,7 @@ export class EnginePool {
       } finally {
         this.leases.release(engine);
       }
-    }).then((value) => {
+    }, this.threadsEach).then((value) => {
       this.inFlight.delete(key);
       if (this.misses === missesBefore) this.hits += 1;
       return value;

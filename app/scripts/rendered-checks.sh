@@ -8,7 +8,7 @@
 set -euo pipefail
 
 URL="${1:-http://127.0.0.1:5173}"
-STATES=(incomplete unlock moments scratch promotion failed game-long game-empty)
+STATES=(incomplete unlock moments detail scratch promotion failed game-long game-empty)
 
 SURFACE=$(cmux --json browser open "$URL" | sed -n 's/.*"surface_ref" : "\([^"]*\)".*/\1/p')
 printf 'surface: %s\n' "$SURFACE"
@@ -100,6 +100,15 @@ check_state() {
           clickTab('Moves');
           await playMove('d2', 'd4');
           await waitFor(() => d.querySelector('.scratch-move-cell .move-cell-button'));
+        } else if ('${state}' === 'detail') {
+          const banner = d.createElement('div');
+          banner.textContent = 'Private review';
+          banner.style.padding = '4px';
+          d.body.prepend(banner);
+          clickTab('Moves');
+          (await waitFor(() => d.querySelector('[data-game-ply=\"3\"]')))?.click();
+          (await waitFor(() => d.querySelector('.insight-why')))?.click();
+          await waitFor(() => d.querySelector('.insight-popover'));
         } else if ('${state}' === 'scratch') {
           clickTab('Moves');
           for (const [from, to] of [
@@ -175,7 +184,17 @@ check_state() {
             )
           );
 
+          const detail = q('.insight-popover');
+          const detailRect = detail?.getBoundingClientRect();
           const stateChecks = {
+            detail:
+              detail?.tabIndex === 0 &&
+              detailRect.height > 0 &&
+              detailRect.bottom <= panel.getBoundingClientRect().bottom + 1 &&
+              detailRect.top >= q('.insight-why').getBoundingClientRect().bottom &&
+              detail.scrollHeight > detail.clientHeight &&
+              w.getComputedStyle(detail).overflowY === 'auto' &&
+              (w.innerWidth < 800 || root.scrollHeight <= w.innerHeight + 1),
             incomplete:
               q('.toolbar-progress') !== null &&
               d.querySelectorAll('.move-table-scroll .move-table tbody tr').length === 10 &&

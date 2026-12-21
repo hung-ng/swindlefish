@@ -1,12 +1,14 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { parsePgn } from "../lichess/pgn";
-import { stateEval } from "../review/pipeline";
+import { assembleReview, stateEval } from "../review/pipeline";
 import { baseSecondsFrom } from "../review/modelInput";
 import goldens from "./goldensV4.json";
 import modelV4 from "./modelV4.json";
 import { historyFeatures } from "./featuresV4";
 import { treesLogit, type TreeModel } from "./trees";
 import { featuresV4, loadModelV4, practicalScore, withStmClock } from "./winprob";
+
+vi.mock("./curve", () => ({ ACTIVE_CURVE: "v4" }));
 
 beforeAll(async () => {
   await loadModelV4();
@@ -42,8 +44,29 @@ function inputsFor(c: GoldenCase) {
 }
 
 describe("v4 model artifact", () => {
+  it("rebuilds the next position even before the following move is graded", () => {
+    const game = parsePgn(cases[0].pgn);
+    const full = assembleReview(game, true, []);
+    const row = full.find((p, i) => full[i + 1]?.ply === p.ply + 1)!;
+    const early = assembleReview({
+      ...game,
+      positions: game.positions.map((p) =>
+        p.ply <= row.ply ? p : { ...p, lichessEvalCp: null },
+      ),
+    }, true, []);
+    const last = early.at(-1)!;
+    expect(last.ply).toBe(row.ply);
+    const next = full.find((p) => p.ply === row.ply + 1)!;
+    expect(last.afterForecast!.score).toBeCloseTo(practicalScore(next.input, "v4"), 10);
+    expect(last.graded.cost).toBe(row.graded.cost);
+  });
+
   it("has the features the goldens were generated with", () => {
     expect(modelV4.features).toEqual(goldens.model_features);
+    const { history } = inputsFor(cases[0]);
+    const h = historyFeatures(history, cases[0].plies[0]);
+    const known = new Set([...Object.keys(h), "ev_cp", "mate_sign", "mate_moves", "v34_logit"]);
+    expect(modelV4.features.filter((name) => !known.has(name))).toEqual([]);
     expect(cases.length).toBeGreaterThanOrEqual(20);
   });
 });
@@ -159,6 +182,22 @@ describe("v4 falls back to v3.4 without history", () => {
 });
 
 describe("v4 clock counterfactuals", () => {
+  it("uses Black's actual starting clock for the first decision and time spent", () => {
+    const game = parsePgn(`[Event "Berserk"]
+[Result "*"]
+[TimeControl "180+0"]
+[BlackBerserk "true"]
+
+1. e4 { [%clk 0:03:00] } e5 { [%clk 0:01:26] } 2. Nf3 { [%clk 0:02:50] } *`);
+    const history = {
+      positions: game.positions, whiteRating: 1500, blackRating: 1500,
+      baseSeconds: 180, increment: 0, evalAt: () => 0,
+    };
+    expect(historyFeatures(history, 1).stm_clock).toBe(90);
+    expect(historyFeatures(history, 2).opp_last_spent).toBe(4);
+    expect(historyFeatures(history, 3).stm_mean_spent).toBe(4);
+  });
+
   it("moves the history's clock with the input's, so the clock tax is not zero", () => {
     const c = cases[0];
     const { history } = inputsFor(c);

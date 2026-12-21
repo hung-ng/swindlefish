@@ -428,7 +428,9 @@ def run_selection(data_dir: Path) -> dict:
 
 def run_fresh(data_dir: Path, chosen: str) -> dict:
     """Fit on all twelve training months; score the baseline and `chosen` on fresh games."""
-    return judge(data_dir, chosen, TRAINING_MONTHS, FRESH_PREFIX)
+    report = judge(data_dir, chosen, TRAINING_MONTHS, FRESH_PREFIX)
+    report["baseline_eligible"] = True
+    return report
 
 
 def run_v32(data_dir: Path) -> dict:
@@ -617,11 +619,12 @@ G5A_MAX_SHARE = 0.0001  # the guarantee may be active on at most 0.01% of gate r
 V34_CANDIDATE = "v3_flag_inc_r"
 
 
-def guard_share(features: np.ndarray, coefficients: np.ndarray, feature_set: str) -> float:
-    """Share of rows where the eval slope is negative, so the guarantee changes the score."""
+def guard_share(frame: pl.DataFrame, coefficients: np.ndarray, feature_set: str) -> float:
+    """Measure the slope at +100 cp so a zero evaluation cannot mask a negative slope."""
+    features = design(frame.with_columns(eval_cp=pl.lit(100)), feature_set)
     mask = eval_columns(feature_set)
     eval_part = features[:, mask] @ np.asarray(coefficients)[mask]
-    return float(np.mean(eval_part * features[:, 0] < 0.0))
+    return float(np.mean(eval_part < 0.0))
 
 
 def run_v34(data_dir: Path) -> dict:
@@ -649,9 +652,9 @@ def run_v34(data_dir: Path) -> dict:
     for name, feature_set in models.items():
         x = design(frame, feature_set)
         p[name] = predict_guarded(x, *fits[name], feature_set)
-        share[name] = guard_share(x, fits[name][0], feature_set)
-        negative[name] = int(round(share[name] * frame.height))
         del x
+        share[name] = guard_share(frame, fits[name][0], feature_set)
+        negative[name] = int(round(share[name] * frame.height))
         gc.collect()
     blocks = {name: calibration_block(frame, y, p[name]) for name in models}
     point, low, high = cluster_bootstrap_delta(
@@ -790,6 +793,39 @@ def disagreement_check(
     }
 
 
+def require_december_rescore(path: Path) -> None:
+    """The v3.2 and later gates require the complete re-scored December draw."""
+    from extract_dataset import MONTH_GAME_ID_STRIDE, month_game_id_offset
+    from rescore_sf16 import DEPTH, MULTIPV, NETWORK_SHA, SAMPLE_ROWS
+
+    required = [
+        "game_id",
+        "key",
+        "fen",
+        "lichess_eval_cp",
+        "lichess_is_mate",
+        "sf16_sample",
+        "sf16_network",
+        "sf16_depth",
+        "sf16_multipv",
+    ]
+    if not set(required) <= set(pl.read_parquet_schema(path)):
+        raise ValueError("Expected a Stockfish 16 re-score from rescore_sf16.py")
+    data = pl.read_parquet(path, columns=required)
+    start = month_game_id_offset("2026-12")
+    if (
+        data.height != SAMPLE_ROWS
+        or data["key"].n_unique() != SAMPLE_ROWS
+        or data.null_count().to_numpy().any()
+        or data["sf16_sample"].n_unique() != 1
+        or not (data["sf16_network"] == NETWORK_SHA).all()
+        or not (data["sf16_depth"] == DEPTH).all()
+        or not (data["sf16_multipv"] == MULTIPV).all()
+        or not data["game_id"].is_between(start, start + MONTH_GAME_ID_STRIDE, closed="none").all()
+    ):
+        raise ValueError("Expected the complete December 2026 Stockfish 16 sample")
+
+
 def run_offcorpus(data_dir: Path, fits_path: Path, name: str | None = None) -> dict:
     """G8 and G9 on an off-corpus file for C2 and the aligned baseline, with no refit."""
     started = time.monotonic()
@@ -798,7 +834,13 @@ def run_offcorpus(data_dir: Path, fits_path: Path, name: str | None = None) -> d
         "candidate": (fits["chosen"], fits["candidate"]),
         "baseline": ("v2", fits["baseline"]),
     }
-    frame = load_off_corpus(data_dir, name)
+    prior = fits.get("judge_prefix")
+    if prior in {P75_PREFIX, P875_PREFIX, P375_PREFIX} or fits.get("guarded"):
+        if not name:
+            raise ValueError("Specify the December re-score with --offcorpus-file")
+        require_december_rescore(data_dir / name)
+    filename = name or f"positions_v3_{OFF_CORPUS_MONTH}.parquet"
+    frame = load_off_corpus(data_dir, filename)
     y = frame["result"].to_numpy().astype(np.float64)
     game_id = frame["game_id"].to_numpy()
     refs = reference_predictions(frame["eval_cp"].to_numpy())
@@ -833,13 +875,14 @@ def run_offcorpus(data_dir: Path, fits_path: Path, name: str | None = None) -> d
         del p
         gc.collect()
         check_memory()
+    eligible = fits.get("baseline_eligible", prior == FRESH_PREFIX)
     ships = (
-        "candidate" if out["candidate"]["passes"]
-        else "baseline" if out["baseline"]["passes"]
+        "candidate" if fits["candidate_ships"] and out["candidate"]["passes"]
+        else "baseline" if eligible and out["baseline"]["passes"]
         else None
     )  # fmt: skip
     return {
-        "file": name or f"positions_v3_{OFF_CORPUS_MONTH}.parquet",
+        "file": filename,
         "rows": frame.height,
         "games": int(np.unique(game_id).size),
         "reference_log_loss": {ref: log_loss(y, q) for ref, q in refs.items()},

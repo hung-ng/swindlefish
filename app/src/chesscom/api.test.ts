@@ -123,6 +123,7 @@ describe("pre-game ratings from the owner's archive", () => {
       archiveGame(["carol", 1592], ["alice", 1508]),
     ];
     const parsed = parseArchiveGames(games, "alice");
+    expect(parsed.map((g) => g.archiveRatings)).toEqual(["published", "estimated"]);
     expect([parsed[0].whiteRating, parsed[0].blackRating]).toEqual([1500, 1490]);
     expect([parsed[1].whiteRating, parsed[1].blackRating]).toEqual([1600, 1500]);
   });

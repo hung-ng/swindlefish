@@ -1,3 +1,5 @@
+import type { HumanPrediction } from "../model/human";
+import type { Outcome } from "../model/forecastV5";
 import { practicalScore, type PracticalInput } from "../model/winprob";
 import type { GradedMove } from "./grade";
 import type { MoveClassification } from "./classification";
@@ -16,6 +18,12 @@ export interface ReviewedPosition {
    * actually looking at rather than the previous one.
    */
   afterEvalCp: number;
+  /** Estimated before observing the move, for its mover. */
+  mistakeRisk?: number;
+  likelyMoves?: HumanPrediction["moves"];
+  /** Board readings and outcomes belong to the side about to move in each state. */
+  beforeForecast?: { score: number; outcome?: Outcome };
+  afterForecast?: { score: number; outcome?: Outcome };
   /** Which colour played this move. */
   moverIsWhite: boolean;
   /**

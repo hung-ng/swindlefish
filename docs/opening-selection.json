@@ -1,0 +1,18 @@
+{
+  "baseline": "v6.1",
+  "time_control": "180+0",
+  "selection_month": "2026-11",
+  "candidates": {
+    "early_bounded": {
+      "source": "candidate.json",
+      "parameters": "model",
+      "sha256": "b6db3f5dc1d6e41a11f342b099479015132625edbf9351ca99ac42d50fb9e435"
+    },
+    "equal": {
+      "source": "defense.json",
+      "parameters": "fits.equal",
+      "uses": "early_bounded",
+      "sha256": "5d430423ef686810abad244bcbe05ec5496dc335a46262379df36c4f25243236"
+    }
+  }
+}

@@ -1,5 +1,4 @@
-import { positionClockTax } from "../model/clockTax";
-import { practicalScore, withStmClock } from "../model/winprob";
+import { clockComparison } from "../model/clockTax";
 import type { MoveLabel } from "./classification";
 import {
   momentMoveName,
@@ -20,7 +19,6 @@ export interface GameArcPoint {
 
 export interface GameClockSummary {
   averageEffect: number;
-  cumulative: number;
   largestCost: {
     ply: number;
     san: string;
@@ -29,6 +27,7 @@ export interface GameClockSummary {
     actualScore: number;
     referenceScore: number;
     actualClock: number;
+    referenceClock: number;
   } | null;
 }
 
@@ -129,7 +128,7 @@ function story(args: {
     return {
       headline: "The position stayed close, but time pressure changed its practical value.",
       detail:
-        `${move} had the largest clock effect: ` +
+        `At ${move}, the clock comparison raised the estimate by ` +
         `${Math.round(largest.effect * 100)} practical points with ${Math.round(largest.actualClock)}s remaining.`,
     };
   }
@@ -164,7 +163,7 @@ export function completedGameSummary({
     const moverClock = frame.moverIsWhite
       ? frame.whiteClockBefore
       : frame.blackClockBefore;
-    const clockRatio = game.initialClock === null || moverClock === null
+    const clockRatio = game.initialClock === null || game.initialClock === 0 || moverClock === null
       ? null
       : Math.max(0, Math.min(1, moverClock / game.initialClock));
     return [{
@@ -182,18 +181,9 @@ export function completedGameSummary({
   const clock: GameClockSummary | null = game.initialClock === null
     ? null
     : (() => {
-        const effects = playerPositions.map((position) => {
-          const actualScore = practicalScore(position.input);
-          const referenceScore = practicalScore(
-            withStmClock(position.input, game.initialClock!),
-          );
-          return {
-            position,
-            effect: positionClockTax(position.input, game.initialClock!),
-            actualScore,
-            referenceScore,
-          };
-        });
+        const effects = playerPositions.map(position => ({
+          position, ...clockComparison(position.input, game.initialClock!),
+        }));
         const averageEffect = effects.length === 0
           ? 0
           : effects.reduce((sum, row) => sum + row.effect, 0) / effects.length;
@@ -202,7 +192,6 @@ export function completedGameSummary({
           .sort((a, b) => b.effect - a.effect || a.position.ply - b.position.ply)[0] ?? null;
         return {
           averageEffect,
-          cumulative: effects.reduce((sum, row) => sum + row.effect, 0),
           largestCost: largest
             ? {
                 ply: largest.position.ply,
@@ -212,6 +201,7 @@ export function completedGameSummary({
                 actualScore: largest.actualScore,
                 referenceScore: largest.referenceScore,
                 actualClock: largest.position.input.stmClock,
+                referenceClock: largest.referenceClock,
               }
             : null,
         };

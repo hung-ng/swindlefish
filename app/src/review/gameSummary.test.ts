@@ -171,7 +171,13 @@ describe("completedGameSummary", () => {
     expect(summary.arc[0].moment?.classification.label).toBe("great");
   });
 
-  it("reports average, cumulative, and largest positive clock effects without clamping", () => {
+  it("omits an undefined ratio for a game starting on increment alone", () => {
+    const frames = [frame(1, "e4", "good", 0, { whiteClockBefore: 0 })];
+    const summary = completedGameSummary({ game: game(frames, "win", 0), frames });
+    expect(summary.arc[0].clockRatio).toBeNull();
+  });
+
+  it("reports average and largest local clock effects without clamping", () => {
     const frames = [
       frame(1, "e4", "good", 0),
       frame(3, "Nf3", "good", 0),
@@ -179,15 +185,15 @@ describe("completedGameSummary", () => {
     ];
     const clocks = [170, 40, 4];
     const reviewed = game(frames, "loss", 180, clocks);
-    const expected = reviewed.positions.map((row) => positionClockTax(row.input, 180));
+    const expected = reviewed.positions.map((row) => positionClockTax(row.input, row.input.stmClock + 10));
     const clock = completedGameSummary({ game: reviewed, frames }).clock!;
     expect(clock.averageEffect).toBeCloseTo(expected.reduce((a, b) => a + b, 0) / 3);
-    expect(clock.cumulative).toBeCloseTo(expected.reduce((a, b) => a + b, 0));
+    expect(clock.largestCost?.referenceClock).toBe(14);
     expect(clock.largestCost?.effect).toBeCloseTo(Math.max(...expected));
     expect(clock.largestCost?.actualClock).toBe(4);
   });
 
-  it("keeps cumulative clock evidence above one instead of clamping it", () => {
+  it("does not count the same pressure twenty times", () => {
     const frames = Array.from({ length: 20 }, (_, index) =>
       frame(index * 2 + 1, `M${index + 1}`, "good", 0),
     );
@@ -196,7 +202,7 @@ describe("completedGameSummary", () => {
       row.input.evalCp = 300;
       row.input.oppClock = 120;
     }
-    expect(completedGameSummary({ game: reviewed, frames }).clock!.cumulative).toBeGreaterThan(1);
+    expect(completedGameSummary({ game: reviewed, frames }).clock!.averageEffect).toBeCloseTo(positionClockTax(reviewed.positions[0].input, 18));
   });
 
   it("keeps an exact decided final point in the game arc", () => {

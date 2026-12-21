@@ -72,14 +72,43 @@ def white_pov(score: chess.engine.PovScore) -> tuple[int | None, int | None]:
     return white.score(), None
 
 
+def analyse_position(engine: chess.engine.SimpleEngine, board: chess.Board):
+    """A fresh search of the FEN without moves from this or earlier games."""
+    lines = engine.analyse(
+        board.copy(stack=False), chess.engine.Limit(depth=DEPTH), multipv=MULTIPV, game=object()
+    )
+    return white_pov(lines[0]["score"])
+
+
+def rescore_moves(engine: chess.engine.SimpleEngine, moves: list[str]) -> tuple[list, list]:
+    """White-POV eval and mate after every move, as Lichess annotates them."""
+    board = chess.Board()
+    evals: list[int | None] = []
+    mates: list[int | None] = []
+    for uci in moves:
+        board.push_uci(uci)
+        if board.is_checkmate():
+            evals.append(None)
+            mates.append(-1 if board.turn == chess.WHITE else 1)
+            continue
+        if board.is_game_over():
+            evals.append(0)
+            mates.append(None)
+            continue
+        cp, mate = analyse_position(engine, board)
+        evals.append(cp)
+        mates.append(mate)
+    return evals, mates
+
+
 def score_shard(lines: list[str], engine_path: str, out: str, month: str) -> dict:
     started = time.monotonic()
     engine = chess.engine.SimpleEngine.popen_uci(engine_path)
     name = engine.id.get("name", "")
-    if not name.startswith(EXPECTED_ENGINE):
+    if name != EXPECTED_ENGINE:
         engine.quit()
         raise SystemExit(f"expected {EXPECTED_ENGINE}, got {name!r}")
-    engine.configure({"Hash": HASH_MB, "Threads": 1})
+    engine.configure({"Hash": HASH_MB, "Threads": 1, "Use NNUE": False})
     rows, dropped, positions = [], 0, 0
     for line in lines:
         item = json.loads(line)
@@ -107,33 +136,14 @@ def score_shard(lines: list[str], engine_path: str, out: str, month: str) -> dic
         "dropped": dropped,
         "positions": positions,
         "engine": name,
+        "search": "classical-fresh-fen-d12",
         "seconds": round(time.monotonic() - started, 1),
     }
 
 
 def _score_record(engine, record, month: str, time_class: str) -> dict:
     """Search every post-move position of one game; returns its games_v4 row."""
-    board = chess.Board()
-    evals, mates = [], []
-    for uci in record.moves:
-        board.push_uci(uci)
-        if board.is_checkmate():
-            # The side to move is mated. Only the sign is ever read: White POV,
-            # negative when White is the side mated.
-            evals.append(None)
-            mates.append(-1 if board.turn == chess.WHITE else 1)
-            continue
-        if board.is_game_over():
-            evals.append(0)
-            mates.append(None)
-            continue
-        info = engine.analyse(board, chess.engine.Limit(depth=DEPTH), multipv=MULTIPV)
-        top = info[0] if isinstance(info, list) else info
-        cp, mate = white_pov(top["score"])
-        evals.append(cp)
-        mates.append(mate)
-    record.eval_cp = evals
-    record.mate_in = mates
+    record.eval_cp, record.mate_in = rescore_moves(engine, record.moves)
     row = to_row(record, month, 0.0)
     row["time_class"] = time_class
     return row
@@ -145,7 +155,7 @@ def main() -> int:
     parser.add_argument("--engine", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--shards", type=int, default=6)
-    parser.add_argument("--month", default="chesscom")
+    parser.add_argument("--month", choices=["chesscom"], default="chesscom")
     parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
     lines = args.games.read_text().splitlines()[: args.limit]

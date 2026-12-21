@@ -44,8 +44,8 @@ from swindlefish.winprob.fit import build_features, fit, log_loss, predict, spli
 PREREG = Path("data/lookahead_prereg.json")
 AMENDMENT = Path("data/lookahead_prereg_amendment.json")
 INPUT = Path("data/narrowness_sample.parquet")
-CHECKPOINT = Path("data/lookahead_search.jsonl")
-REPORT = Path("data/lookahead_report.json")
+CHECKPOINT = Path("data/lookahead_search_reset.jsonl")
+REPORT = Path("data/lookahead_report_reset.json")
 
 STOCKFISH = "/opt/homebrew/bin/stockfish"
 EXPECTED_ENGINE = "Stockfish 19"
@@ -209,6 +209,8 @@ def maia_policy(pool: MaiaPool, fen: str, rating: int) -> tuple[list[list], floa
     """Full legal-move Maia policy, renormalised, plus the raw mass before it."""
     board = chess.Board(fen)
     engine = pool.engine(rating)
+    engine.send("ucinewgame")
+    engine.ready()
     engine.send(f"position fen {fen}")
     engine.send("go nodes 1")
     raw: dict[str, float] = {}

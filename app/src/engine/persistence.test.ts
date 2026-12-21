@@ -108,7 +108,7 @@ describe("readThrough", () => {
     const search = countingSearch();
     await readThrough(store, FEN, 20, search.run);
 
-    const transposed = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 9 41";
+    const transposed = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 41";
     await readThrough(store, transposed, 20, search.run);
 
     expect(search.calls()).toBe(1);

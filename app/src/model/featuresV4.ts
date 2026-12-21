@@ -7,7 +7,7 @@
  * headers. Nothing from move `i` onward.
  *
  * Clocks follow the Python extractor, not `GamePosition.whiteClock`: the mover's
- * clock at ply `i` is their own reading after move `i-2` (the TimeControl base
+ * clock at ply `i` is their own reading after move `i-2` (their starting clock
  * before their first move), and the opponent's is their reading after move `i-1`.
  * The two agree on every ply that has its tags, and this way the features cannot
  * drift from the data they were fitted on.
@@ -95,14 +95,17 @@ function std(values: number[]): number {
   return Math.sqrt(values.reduce((a, v) => a + (v - m) * (v - m), 0) / values.length);
 }
 
-/** History features at ply `i` (`1 <= i < positions.length`). */
+/** History features at ply `i` (`1 <= i <= positions.length`). */
 export function historyFeatures(game: HistoryGame, i: number): HistoryFeatures {
   const { positions, baseSeconds: base, increment } = game;
-  const white = positions[i].stmIsWhite;
+  const white = !positions[i - 1].stmIsWhite;
+  const fen = positions[i - 1].fenAfter;
   const nan = Number.NaN;
 
   const reading = (j: number): number => clockAfter(positions, j) ?? nan;
-  const ownClockBefore = (j: number): number => (j >= 2 ? reading(j - 2) : base);
+  const start = (j: number) =>
+    (j % 2 === 0 ? positions[0].whiteClock : positions[0].blackClock) ?? base;
+  const ownClockBefore = (j: number): number => (j >= 2 ? reading(j - 2) : start(j));
   const spent = (j: number): number => Math.max(0, ownClockBefore(j) - reading(j) + increment);
 
   const stmClock = ownClockBefore(i);
@@ -126,7 +129,7 @@ export function historyFeatures(game: HistoryGame, i: number): HistoryFeatures {
     stm_last_spent: ownSpent.length ? ownSpent[0] : nan,
     stm_recent_spent: ownSpent.length ? mean(ownSpent) : nan,
     stm_mean_spent: own.length
-      ? Math.max(0, base + increment * own.length - stmClock) / own.length
+      ? Math.max(0, start(i) + increment * own.length - stmClock) / own.length
       : nan,
     opp_last_spent: oppSpent[0],
     opp_recent_spent: mean(oppSpent),
@@ -161,13 +164,13 @@ export function historyFeatures(game: HistoryGame, i: number): HistoryFeatures {
   }
   f.ev_max_drop10 = maxDrop;
 
-  const { white: wc, black: bc } = materialCounts(positions[i].fen);
+  const { white: wc, black: bc } = materialCounts(fen);
   const [stmCounts, oppCounts] = white ? [wc, bc] : [bc, wc];
   ["pawns", "knights", "bishops", "rooks", "queens"].forEach((name, k) => {
     f[`stm_${name}`] = stmCounts[k];
     f[`opp_${name}`] = oppCounts[k];
   });
-  const here = boardFacts(positions[i].fen);
+  const here = boardFacts(fen);
   f.stm_legal_moves = here.legal;
   f.in_check = here.check;
   f.opp_legal_moves = boardFacts(positions[i - 1].fen).legal;

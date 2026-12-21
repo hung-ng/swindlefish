@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { completedGameSummary } from "../review/gameSummary";
 import { selectMoments } from "../review/moments";
+import type { ParsedGame } from "../lichess/pgn";
 import type { MoveFrame } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import type { Playback } from "../useReviewPlayback";
@@ -28,6 +29,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
  */
 export function ReviewRail({
   frames,
+  archiveRatings,
+  incompleteClocks,
   playback,
   game,
   whiteName,
@@ -40,6 +43,8 @@ export function ReviewRail({
   onReturnToGame,
 }: {
   frames: MoveFrame[];
+  archiveRatings?: ParsedGame["archiveRatings"];
+  incompleteClocks?: boolean;
   playback: Playback;
   game: ReviewedGame | null;
   whiteName: string;
@@ -146,7 +151,7 @@ export function ReviewRail({
         id={`${baseId}-panel-${tab}`}
         role="tabpanel"
         aria-labelledby={`${baseId}-tab-${tab}`}
-        className="rail-panel"
+        className={tab === "moves" ? "rail-panel moves-panel" : "rail-panel"}
       >
         {tab === "moments" ? (
           <MomentsPanel
@@ -173,7 +178,7 @@ export function ReviewRail({
                 </span>
               </div>
             ) : (
-              <MoveInsight data={currentInsight} />
+              <MoveInsight data={currentInsight} archiveRatings={archiveRatings} />
             )}
             <MoveTable
               frames={frames}
@@ -212,6 +217,7 @@ export function ReviewRail({
         {tab === "game" ? (
           <GamePanel
             summary={summary}
+            incompleteClocks={incompleteClocks}
             isComplete={wholeGameReady}
             progress={progress}
             onSelectMoment={(ply) => {

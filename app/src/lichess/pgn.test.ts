@@ -91,6 +91,31 @@ describe("parsePgn", () => {
     expect(parsePgn(losing).positions[0].lichessEvalCp).toBe(-10000);
   });
 
+  it("keeps draw offers, evaluations and clocks on the same move", () => {
+    const offered = PGN.replace(
+      "{ [%clk 0:02:58] }",
+      "{ Black offers draw }\r\n{ [%eval -0.13] } { [%clk 0:02:58] }",
+    );
+    const game = parsePgn(offered);
+    expect(game.clockTagged).toBe(true);
+    expect(game.positions[1].lichessEvalCp).toBe(-13);
+    expect(game.positions[1].blackClockAfter).toBe(178);
+    expect(game.positions[2].blackClock).toBe(178);
+    expect(game.positions[2].whiteClockAfter).toBe(177);
+  });
+
+  it("never shifts a later reading onto a move without a comment", () => {
+    const missing = PGN.replace(" { [%clk 0:02:58] }", "").replace(
+      "{ [%clk 0:02:57] }", "{ [%eval 0.52] [%clk 0:02:57] }",
+    );
+    const { clockTagged, positions } = parsePgn(missing);
+    expect(clockTagged).toBe(false);
+    expect(positions[1].blackClockAfter).toBe(180);
+    expect(positions[1].lichessEvalCp).toBeNull();
+    expect(positions[2].lichessEvalCp).toBe(52);
+    expect(positions[2].whiteClockAfter).toBe(177);
+  });
+
   it("handles CRLF line endings, which Lichess actually serves", () => {
     const crlf = PGN.replace(/\n/g, "\r\n");
     // The tag's own reading is the post-move one (018 §7.1).
@@ -330,6 +355,17 @@ describe("increment", () => {
 
   it("reads the increment from the TimeControl header", () => {
     expect(parsePgn(withTc("180+2")).increment).toBe(2);
+  });
+
+  it("preserves the declared zero base when the clock starts on increment alone", () => {
+    const game = parsePgn(withTc("0+1"));
+    expect(game.initialClock).toBe(0);
+    expect(game.positions[0].whiteClock).toBe(0);
+    expect(game.positions[0].blackClock).toBe(0);
+    expect(game.increment).toBe(1);
+    for (const time of ["0", "0+0", "+1", "0+bad"]) {
+      expect(parsePgn(withTc(time)).initialClock).toBeNull();
+    }
   });
 
   it("reads a zero increment as zero, not null", () => {

@@ -31,6 +31,16 @@ def fake_engine_path(tmp_path):
     return path
 
 
+def test_timed_out_handshake_closes_the_process(tmp_path):
+    marker = tmp_path / "stopped"
+    script = FAKE_ENGINE.replace('print("uciok")', "pass").replace(
+        "break", "open(sys.argv[1], 'w').close(); break"
+    )
+    with pytest.raises(TimeoutError):
+        UCIEngine([sys.executable, "-c", script, str(marker)], timeout=0.25)
+    assert marker.exists()
+
+
 def test_handshake_completes(fake_engine_path):
     with UCIEngine([sys.executable, str(fake_engine_path)]) as engine:
         assert engine.is_alive

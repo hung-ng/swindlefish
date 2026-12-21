@@ -251,13 +251,19 @@ class TestFastPathCheck:
         )
         assert stats["fast_path"] == {"games_checked": 1, "mismatches": {}, "examples": []}
 
-    def test_a_disagreement_is_counted_with_its_site(self, tmp_path):
-        # A side variation's comment is picked up by the regex fast path but not by
-        # the mainline replay. Lichess dumps carry no variations; this only proves
-        # the check can see a difference.
+    def test_variations_use_the_mainline_in_both_modes(self):
         variation = GAME.replace("1... d5 {", "( 1. e4 { [%eval 9.99] [%clk 0:01:00] } ) 1... d5 {")
+        assert extract_positions(variation) == extract_positions(GAME)
+
+    def test_a_disagreement_is_counted_with_its_site(self, tmp_path, monkeypatch):
+        # Force a disagreement without relying on the extractor losing a real move.
+        def dropped_turn(text, *, include_fen=False):
+            rows = extract_positions(text, include_fen=include_fen)
+            return rows if include_fen else rows[1:]
+
+        monkeypatch.setattr("extract_dataset.extract_positions", dropped_turn)
         stats = build(
-            _write(tmp_path, "g.pgn.zst", [variation]),
+            _write(tmp_path, "g.pgn.zst", [GAME]),
             None,
             tmp_path / "p.parquet",
             flush_every=2,

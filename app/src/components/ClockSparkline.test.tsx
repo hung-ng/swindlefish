@@ -12,6 +12,14 @@ function points(container: HTMLElement): Array<[number, number]> {
 }
 
 describe("ClockSparkline", () => {
+  it("uses the observed range for increment-only games", () => {
+    const trace = { readings: [3, 1, 2], low: 1, initialClock: 0 };
+    const { container } = render(<ClockSparkline trace={trace} />);
+    const [high, low, middle] = points(container);
+    expect(high[1]).toBeLessThan(middle[1]);
+    expect(middle[1]).toBeLessThan(low[1]);
+  });
+
   it("draws one point per reading, left to right", () => {
     const trace: ClockTrace = {
       readings: [180, 120, 60, 5],

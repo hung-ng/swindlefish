@@ -1,0 +1,45 @@
+{
+  "games": 256,
+  "turns": 16097,
+  "reviewed": 8042,
+  "checkmates": 71,
+  "changes": {
+    "classical": {
+      "labels": 45,
+      "costs": 78,
+      "mistakesRemoved": 6,
+      "reviewedLabels": 23,
+      "reviewedCosts": 38
+    },
+    "nnue": {
+      "labels": 44,
+      "costs": 77,
+      "mistakesRemoved": 6,
+      "reviewedLabels": 22,
+      "reviewedCosts": 37
+    },
+    "fast": {
+      "labels": 44,
+      "costs": 78,
+      "mistakesRemoved": 7,
+      "reviewedLabels": 22,
+      "reviewedCosts": 38
+    }
+  },
+  "versusDepth11": {
+    "nnue": {
+      "labels": 1344,
+      "mistakes": 118,
+      "bestGood": 903,
+      "over5": 81,
+      "meanCostShift": 0.007095504804773983
+    },
+    "classical": {
+      "labels": 2701,
+      "mistakes": 360,
+      "bestGood": 1459,
+      "over5": 682,
+      "meanCostShift": 0.01645708057168252
+    }
+  }
+}

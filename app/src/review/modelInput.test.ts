@@ -132,6 +132,9 @@ describe("time control for the v3.4 curve", () => {
     expect(baseSecondsFrom("180")).toBe(180);
     expect(baseSecondsFrom("0+1")).toBe(0);
     expect(baseSecondsFrom("0")).toBeNull();
+    expect(baseSecondsFrom("0+0")).toBeNull();
+    expect(baseSecondsFrom("0+bad")).toBeNull();
+    expect(baseSecondsFrom("+1")).toBeNull();
     expect(baseSecondsFrom("-")).toBeNull();
     expect(baseSecondsFrom("1/259200")).toBeNull();
     expect(baseSecondsFrom(null)).toBeNull();
