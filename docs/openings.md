@@ -11,6 +11,9 @@ unchanged. See the [protocol](opening-protocol.md) for the order of the
 experiments and the [aggregate results](opening-results.json) for the
 estimates, intervals and checks.
 
+The [follow-up study](opening-continuity.md) tests an earlier start and
+a gradual return to v6.1 on two further samples.
+
 ## What happens after 1.e4 e5 2.Nf3?
 
 White is rated 1812, Black 1789. Both clocks start at three minutes

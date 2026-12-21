@@ -10,7 +10,9 @@ import pytest
 from scipy.special import logit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import opening_continuity as continuity
 import opening_fit as model
+import opening_followup as followup
 import opening_replay as replay
 import opening_sample as archive
 import opening_score as score
@@ -172,6 +174,101 @@ def test_swings_flip_perspective_and_cannot_cross_game_boundaries():
     assert all(s["turns"] == 2 and s["swings"]["p"]["mean_abs"] == 0 for s in out.values())
     with pytest.raises(ValueError, match="Missing intermediate"):
         score.transitions(raw, f.slice(1))
+
+
+def test_updates_are_bounded_in_white_and_black_perspective_and_reset_each_game():
+    rng = np.random.default_rng(42)
+    n = np.tile(np.arange(7), 50)
+    p = rng.uniform(0.15, 0.85, size=len(n))
+    target = p + rng.uniform(-0.02, 0.02, size=len(n))
+    out = continuity.limit_updates(p, target, n, 1, 6)
+    assert np.all(out[n == 0] == p[n == 0])
+    assert np.max(abs(out - p)) <= 0.02 + 1e-12
+
+    def changes(scores):
+        white = np.where(n % 2 == 0, 1 - scores, scores)
+        return np.diff(white.reshape(-1, 7), axis=1)
+
+    ratio = changes(out) / changes(p)
+    assert ratio.min() >= 0.5 - 1e-10
+    assert ratio.max() <= 1 + 1e-10
+    for stop in range(1, 8):
+        short = continuity.limit_updates(p[:stop], target[:stop], n[:stop], 1, 6)
+        np.testing.assert_array_equal(out[:stop], short)
+
+
+def test_flat_positions_cannot_move_and_delayed_start_leaves_earlier_scores_alone():
+    p = np.array([0.5, 0.5, 0.5, 0.56])
+    target = np.array([0.5, 0.51, 0.48, 0.54])
+    for start in (1, 3):
+        out = continuity.limit_updates(p, target, np.arange(4), start, 6)
+        np.testing.assert_allclose(out, [0.5, 0.5, 0.5, 0.54])
+
+
+def test_exit_compares_with_the_previous_corrected_side_and_counts_new_crossings():
+    keys = {"id": ["1"], "white": ["a"], "black": ["b"]}
+    before = pl.DataFrame({**keys, "n": [1], "p": [0.54], "adjusted": [0.56]})
+    after = pl.DataFrame({**keys, "n": [2], "p": [0.5]})
+    names = ["p", "adjusted"]
+    exit_turn = continuity.exit_steps(before, after, names)
+    assert exit_turn["n"][0] == 2
+    stats = continuity.swings(exit_turn, names)["scores"]
+    assert stats["p"]["over_five"] == 0
+    assert stats["adjusted"]["mean_abs"] == pytest.approx(6)
+    assert stats["adjusted"]["new"] == 1
+    with pytest.raises(ValueError, match="Missing final"):
+        continuity.exit_steps(before, after.with_columns(n=pl.lit(4)), names)
+
+
+def test_return_cannot_grow_or_restart_a_correction():
+    rng = np.random.default_rng(84)
+    previous, p = rng.uniform(0.05, 0.95, (2, 500))
+    delta = rng.uniform(-0.02, 0.02, len(p))
+    out = continuity.bounded_step(previous, p, previous + delta, p)
+    gap = out - p
+    assert np.all(abs(gap) <= abs(delta) + 1e-12)
+    # The sign flips with the side to move until the difference vanishes.
+    assert np.all(gap * delta <= 1e-12)
+    np.testing.assert_allclose(continuity.bounded_step(previous, p, previous, p), p)
+    original = p - (1 - previous)
+    corrected = out - (1 - (previous + delta))
+    assert np.all(abs(corrected) <= abs(original) + 1e-12)
+    assert np.all(corrected * original >= -1e-12)
+
+
+def test_selection_disqualifies_one_new_swing_or_a_loss_in_either_panel():
+    def panel():
+        names = continuity.METHODS
+        return {
+            "main": {"turns": 12, "vs_base": {k: {"loss": [-1]} for k in names}},
+            "later": {"vs_base": {k: {"loss": [-1]} for k in names}},
+            "steps": {"scores": {k: {"new": 0} for k in names}},
+        }
+
+    a, b = panel(), panel()
+    a["main"]["vs_base"]["early"]["loss"] = [-100]
+    b["steps"]["scores"]["early"]["new"] = 1
+    a["later"]["vs_base"]["late_entry"]["loss"] = [0]
+    b["main"]["vs_base"]["early_entry"]["loss"] = [1]
+    a["main"]["vs_base"]["late_bounded"]["loss"] = [-2]
+    choice, eligible = continuity.choose({"a": a, "b": b})
+    assert choice == "late_bounded"
+    assert eligible == ["early_bounded", "late_bounded"]
+
+
+def test_weighted_loss_includes_games_with_no_match_and_counts_the_exit_once():
+    source = pl.DataFrame(
+        dict(
+            id=["a", "b", "c"], white=["w1", "w2", "w3"], black=["b1", "b2", "b3"], window=[0, 1, 2]
+        )
+    )
+    active = source[:2].with_columns(p=pl.lit(0.5), new=pl.lit(0.6), y=pl.lit(1))
+    after = source[:1].with_columns(p=pl.lit(0.5), gradual=pl.lit(0.49), y=pl.lit(1))
+    result = followup.totals(source, active, "new", after)
+    assert result["games"] == 3
+    assert result["opening"][0] == pytest.approx(2 * np.log(0.5 / 0.6) / 3)
+    assert result["after"][0] == pytest.approx(64 * np.log(0.5 / 0.49) / 3)
+    assert result["total"][0] == pytest.approx(result["opening"][0] + result["after"][0])
 
 
 def test_search_cache_fills_only_the_missing_review_width(tmp_path, monkeypatch):

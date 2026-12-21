@@ -127,3 +127,40 @@ slower Nf3 turns separately.
 
 To isolate the effect of the opening itself, repeat the capped correction
 using only the half-move and search width. This comparison is exploratory.
+
+## Independent check of jumps at the start of the game
+
+Use the same 3+0 filter, search list, October training windows and v6.1
+forecast. Keep the app's pregame score unchanged. Fit the first two
+half-moves like the shared adjustment, using half the fitted log-odds
+shift and the two-point cap. Reuse the existing capped correction at
+half-moves 3 through 6. Stop at the first missing prefix. Never change a
+grade or use a later turn in an earlier forecast.
+
+Compare the earlier start alone with a limit on each live update. From
+White's perspective, constrain the corrected change to lie between half
+and all of the original signed change. Choose the closest feasible score
+to the calibrated target. Compare applying this limit for the first three
+or all six half-moves, starting the correction at half-move 1 or 3. Keep
+the original capped method as a reference. At the first departure use
+v6.1 unchanged, including when the list ends at half-move 6.
+
+Use both earlier November samples for development. Require lower average
+log loss than v6.1 on each sample, both overall and on half-moves 3 to 6.
+Require zero new absolute swings above five points on all supported moves.
+Select the qualifying method with the lowest combined loss per turn. If
+none qualify, report the most accurate version limited on all six moves
+as a diagnostic only. Save the choice and parameters before scoring fresh
+games. Compare the selected method to the same rule without line effects.
+
+Use 32 new two-frame windows of November 2026 at phase 0.10. Check for
+overlap against every earlier opening sample. Report paired loss and
+intervals as above, equal game weights, Brier scores, bias, coverage, both
+review colors, players absent throughout October, and each half-move. For
+an accuracy gain require the upper 95% bound below zero versus v6.1 both
+overall and on half-moves 3 to 6. Compare directly against the previous
+capped method. Count new crossings, changes in direction and mean absolute
+changes per half-move. To test the return to v6.1, replay the first exit
+in one game in 64 using the previous hash rule, now including departures
+at half-moves 2 and 3. Check both total swings and new crossings at exits.
+Report any remaining discontinuity. No change to the frozen December study.

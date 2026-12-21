@@ -24,6 +24,8 @@ SAMPLES = {
     "october": ("2026-10", ROOT / "october-windows", 48, 0.40937, 4, 6),
     "november": ("2026-11", ROOT / "windows", 24, 0.69513, 2, 7),
     "confirm": ("2026-11", ROOT / "confirm-windows", 16, 0.31751, 2, 7),
+    "holdout": ("2026-11", ROOT / "holdout-windows", 32, 0.10, 2, 7),
+    "return": ("2026-11", ROOT / "return-windows", 32, 0.43, 1, 24),
 }
 CONTROLS = {"60+0", "180+0", "180+2", "300+0", "600+0"}
 

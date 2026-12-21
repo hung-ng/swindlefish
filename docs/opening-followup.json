@@ -1,0 +1,8 @@
+{
+  "main": {"games":81778,"turns":347619,"windows":32,"base_loss":0.6772077840232235,"actual":0.5019921235605649,"bias":{"p":-0.003248530604652522,"early_bounded":-0.0019934028252742153},"vs_base":{"early_bounded":{"loss":[-0.0004500461492524297,-0.0005617914083252957,-0.00033830089017956367],"by_game":[-0.0003947461246643572,-0.0004888518759767046,-0.00030064037335200987],"brier":-0.00022034794508562797,"windows":28}},"contrasts":{}},
+  "per_game_sum": {"games":82463,"opening":[-0.0018971489317267183,-0.002368411256096875,-0.0014258866073565617],"after":[0.0006376935780269684,-0.001280691225470444,0.002556078381524381],"total":[-0.00125945535369975,-0.0032669758699348165,0.0007480651625353164]},
+  "active": {"turns":347619,"scores":{"p":{"mean_abs":1.4547566827009641,"over_five":5295,"new":0,"reversed":0,"amplified":0},"early_bounded":{"mean_abs":1.0685477008730544,"over_five":3246,"new":0,"reversed":0,"amplified":0}}},
+  "first_exit": {"turns":1284,"scores":{"p":{"mean_abs":1.8262650318104166,"over_five":40,"new":0,"reversed":0,"amplified":0},"abrupt":{"mean_abs":1.7132593992798786,"over_five":34,"new":12,"reversed":159,"amplified":568},"gradual":{"mean_abs":1.4811575084285755,"over_five":22,"new":0,"reversed":0,"amplified":0}}},
+  "departures": {"turns":3324,"scores":{"p":{"mean_abs":1.866107120130671,"over_five":130,"new":0,"reversed":0,"amplified":0},"gradual":{"mean_abs":1.5787416309490492,"over_five":96,"new":0,"reversed":0,"amplified":0}}},
+  "duration": {"games":1284,"median":1.0,"p95":5.0,"longest":12,"remaining":9,"at_limit":0}
+}
