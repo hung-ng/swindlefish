@@ -32,6 +32,7 @@ swindlefish/
 │   ├── package.json        owns the app; no npm workspace
 │   ├── index.html · vite.config.ts · vitest.config.ts
 │   ├── scripts/rendered-checks.sh
+│   ├── bench/              offline replays of the app's review and scoring code
 │   └── src/
 │       ├── model/          coefficients, features, winprob, material bounds, clockTax
 │       ├── components/     Board and the review panes
@@ -64,6 +65,7 @@ swindlefish/
 │   ├── scripts/            one-off analyses, not library code
 │   │   ├── extract_dataset.py      stream dump → positions.parquet
 │   │   ├── fit_winprob.py          fit + acceptance checks
+│   │   ├── opening_*.py            opening calibration and full-game comparisons
 │   │   ├── generate_winprob_goldens.py  → app/src/model/goldens.json
 │   │   ├── regional_calibration.py per-region calibration report
 │   │   ├── extract_narrowness_sample.py  nested 100k/500k FEN sample
@@ -77,6 +79,12 @@ swindlefish/
 ├── engines/                gitignored — binaries and weights
 └── data/                   gitignored — dumps, fitted models, caches
 ```
+
+The [opening study](openings.md) builds the app's v6.1 modules under
+`data/openings/`. Python sends opening moves, ratings, clocks and
+sampling flags to Node, then joins the results after scoring. Separate
+full-game replays check that the shortcut gives the same live forecasts.
+The opening fits stay out of the public app and move grading.
 
 **Why `app/` and `research/` are separate top-level trees:** they have different
 languages, different gates, and different audiences. `app/` is what a chess player

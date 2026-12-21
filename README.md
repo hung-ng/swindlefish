@@ -58,6 +58,9 @@ largest calibration gap across ten score groups was 1.84 percentage
 points. The [December check](docs/grading-december.md) will test the
 same model on an independent month before a release decision.
 
+The [opening study](docs/openings.md) tests whether the first few moves,
+past experience and time spent on a move can improve v6.1's live score.
+
 The [v5 comparison](docs/v5-experiments.md) shows where these models
 disagree on games sampled before checking for analysis. V5 has yet to
 establish an advantage over v4. The original v2 benchmark used

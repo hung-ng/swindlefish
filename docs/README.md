@@ -4,6 +4,7 @@ Start with the [app guide](../app/README.md) for build settings and an explanati
 
 ## What the models predict
 
+- [Opening forecasts](openings.md) test how opening choice, familiarity and time spent affect predictions.
 - [October checks for the private build](october-check.md) compare warning calibration and clock adjustments on another 16,000 games with verified starting clocks.
 - [December arenas and smaller Maia-3 builds](extension.md) test move predictions on later games, compare clock rules and measure browser memory and speed.
 - [Private Maia-3 candidate](candidate.md) tests move predictions, mistake warnings and clock adjustments on 12,000 separate November games.
