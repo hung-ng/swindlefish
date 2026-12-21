@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { completedGameSummary } from "../review/gameSummary";
 import { selectMoments } from "../review/moments";
+import type { ParsedGame } from "../lichess/pgn";
 import type { MoveFrame } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import type { Playback } from "../useReviewPlayback";
@@ -28,6 +29,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
  */
 export function ReviewRail({
   frames,
+  archiveRatings,
   playback,
   game,
   whiteName,
@@ -40,6 +42,7 @@ export function ReviewRail({
   onReturnToGame,
 }: {
   frames: MoveFrame[];
+  archiveRatings?: ParsedGame["archiveRatings"];
   playback: Playback;
   game: ReviewedGame | null;
   whiteName: string;
@@ -173,7 +176,7 @@ export function ReviewRail({
                 </span>
               </div>
             ) : (
-              <MoveInsight data={currentInsight} />
+              <MoveInsight data={currentInsight} archiveRatings={archiveRatings} />
             )}
             <MoveTable
               frames={frames}

@@ -1,7 +1,8 @@
+import type { Outcome } from "../model/forecastV5";
 import { decidedScore, engineBarScore } from "../components/DivergenceBar";
 import type { ParsedGame } from "../lichess/pgn";
 import type { MoveClassification } from "./classification";
-import type { ReviewedGame } from "./verdict";
+import type { ReviewedGame, ReviewedPosition } from "./verdict";
 
 /**
  * Why a frame carries no `k`.
@@ -39,6 +40,10 @@ export interface MoveFrame {
    */
   scoreBefore: number | null;
   scoreAfter: number | null;
+  /** Reviewed player's chances after the move. The flag risk belongs to the next mover. */
+  outcome?: Outcome;
+  mistakeRisk?: number;
+  likelyMoves?: ReviewedPosition["likelyMoves"];
   /**
    * Engine expected score, same before/after pair and the same reviewed-player
    * perspective as `scoreBefore`/`scoreAfter`, so the two methods can be read
@@ -108,13 +113,17 @@ export function buildTimeline(args: {
     const asReviewed = (score: number): number =>
       isReviewedPlayer ? score : 1 - score;
 
-    // Both readings come from `gradeMove`, which evaluated the curve on each side
-    // of the move. Re-deriving the after-score as `before - cost` would drop the
-    // post-move board: `cost` is floored at zero, so a capture that removes the
-    // opponent's last mating material (ADR 021) reconstructs back to the unbounded
-    // pre-move score and can read as an advantage for the side that cannot win.
-    const scoreBefore = graded ? asReviewed(graded.graded.scoreBefore) : null;
-    const scoreAfter = graded ? asReviewed(graded.graded.scoreAfter) : null;
+    const scoreBefore = graded
+      ? asReviewed(graded.beforeForecast?.score ?? graded.graded.scoreBefore)
+      : null;
+    const after = graded?.afterForecast;
+    const scoreAfter = graded
+      ? asReviewed(after ? 1 - after.score : graded.graded.scoreAfter)
+      : null;
+    const next = after?.outcome;
+    const outcome = next && isReviewedPlayer
+      ? { ...next, win: next.loss, loss: next.win }
+      : next;
 
     // `afterEvalCp` is the search of the position the move produced, so it is
     // stated from the *opponent's* side; negating brings it back to the mover's,
@@ -166,9 +175,12 @@ export function buildTimeline(args: {
       secondsSpent,
       scoreBefore,
       scoreAfter: finalScoreAfter,
+      ...(outcome && !(isFinalPly && decided !== null) ? { outcome } : {}),
       engineBefore,
       engineAfter: finalEngineAfter,
       cost: graded?.graded.cost ?? null,
+      ...(graded?.mistakeRisk !== undefined ? { mistakeRisk: graded.mistakeRisk } : {}),
+      ...(graded?.likelyMoves && { likelyMoves: graded.likelyMoves }),
       classification: graded?.classification ?? null,
       k: graded?.graded.k ?? null,
       candidateCount: graded?.graded.candidateCount ?? null,

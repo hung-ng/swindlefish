@@ -19,10 +19,6 @@ function signedPoints(value: number): string {
   return `${points > 0 ? "+" : ""}${points} pts`;
 }
 
-function clockCost(value: number): string {
-  return `−${Math.round(value * 100)} pts`;
-}
-
 function practicalPoints(value: number): string {
   return `${Math.round(value * 100)} pts`;
 }
@@ -105,19 +101,19 @@ export function GamePanel({
         ) : (
           <>
             <p>
-              Average effect per decision: <strong className="num">{signedPoints(summary.clock.averageEffect)}</strong>
+              Average change per decision <strong className="num">{signedPoints(summary.clock.averageEffect)}</strong>
             </p>
             {largestClockCost ? (
               <p>
-                The largest clock cost was <strong className="num">{clockCost(largestClockCost.effect)}</strong> at{" "}
+                The largest increase was <strong className="num">{signedPoints(largestClockCost.effect)}</strong> at{" "}
                 <button type="button" onClick={() => onSelectMoment(largestClockCost.ply)}>
                   {momentMoveName(largestClockCost)}
                 </button>
-                : {practicalPoints(largestClockCost.actualScore)} with {Math.round(largestClockCost.actualClock)}s,
-                versus {practicalPoints(largestClockCost.referenceScore)} at the starting time.
+                . The estimate rose from {practicalPoints(largestClockCost.actualScore)} with {Math.round(largestClockCost.actualClock)}s,
+                to {practicalPoints(largestClockCost.referenceScore)} with {Math.round(largestClockCost.referenceClock)}s.
               </p>
             ) : (
-              <p>No reviewed decision had a positive clock cost.</p>
+              <p>No reviewed decision had a higher score with the comparison clock.</p>
             )}
 
             <button
@@ -131,14 +127,10 @@ export function GamePanel({
             {showMethod ? (
               <div className="disclosure-body">
                 <p className="method-note">
-                  Cumulative Clock Tax: <span className="num">{signedPoints(summary.clock.cumulative)}</span>.
-                  It sums separate per-position counterfactuals, so it can exceed one game point;
-                  it is diagnostic evidence, not literal games lost.
-                </p>
-                <p className="method-note">
-                  Each comparison reads the fitted curve at the actual clock and at the starting
-                  clock while holding the position, ratings, and opponent clock fixed. This figure
-                  inherits the curve's calibration rather than having been tested directly.
+                  Each comparison moves the player's clock up to ten seconds toward its starting time.
+                  The position, ratings, history and opponent clock stay fixed.
+                  We average these differences because several moves can reflect the same time pressure.
+                  This estimate cannot tell us how the player would have played with more time.
                 </p>
               </div>
             ) : null}

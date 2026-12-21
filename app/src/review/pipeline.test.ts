@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Candidate } from "../engine/stockfish";
 import { parsePgn } from "../lichess/pgn";
 import { assembleReview, reviewGame, stateEval, type Analyser } from "./pipeline";
@@ -74,6 +74,38 @@ describe("grading both sides", () => {
 });
 
 describe("the final move", () => {
+  it.each(["v2", "v3.4", "v4", "v5", "v6", "v6.1"])(
+    "gives the mating player a full point under %s, even in time trouble",
+    async (curve) => {
+      vi.resetModules();
+      vi.stubEnv("VITE_SWINDLEFISH_CURVE", curve);
+      try {
+        const { prepareCurve } = await import("../model/winprob");
+        const { assembleReview } = await import("./pipeline");
+        await prepareCurve();
+        const game = parsePgn(`[WhiteElo "1200"]
+[BlackElo "1200"]
+[Result "0-1"]
+[TimeControl "60+0"]
+
+1. f3 { [%clk 0:01:00] } e5 { [%clk 0:00:02] }
+2. g4 { [%clk 0:00:59] } Qh4# { [%clk 0:00:01] } 0-1`);
+        const lines = [15, 60, -70, 10000].map((evalCp, i) => {
+          const uci = game.positions[i].uci;
+          return [{ uci, pv: [uci], evalCp, isMate: i === 3, mateMoves: i === 3 ? 1 : undefined, rank: 1 }];
+        });
+        const last = assembleReview(game, false, [...lines, []]).at(-1)!;
+        expect(last.graded.scoreAfter).toBe(1);
+        expect(last.graded.cost).toBe(0);
+        expect(last.afterForecast?.score).toBe(0);
+        expect(last.classification?.pointsLost).toBe(0);
+      } finally {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+      }
+    },
+  );
+
   it("never grades a checkmating move as a throw when the terminal search has no legal moves", () => {
     const checkmate = parsePgn(`[Event "Checkmate"]
 [Site "https://lichess.org/mate1234"]
@@ -213,6 +245,14 @@ describe("reviewGame", () => {
     const reviewed = await reviewGame(game, true, fakeAnalyser([50]));
     // At white's ply 3, black had 2:55 left.
     expect(reviewed.positions[reviewed.positions.length - 1].input.oppClock).toBe(175);
+  });
+
+  it("excludes a partial clock trace from the account clock average", async () => {
+    const game = parsePgn(PGN.replace("{ [%clk 0:02:55] }", ""));
+    expect(game.clockTagged).toBe(false);
+    const reviewed = await reviewGame(game, true, fakeAnalyser([50]));
+    expect(reviewed.initialClock).toBeNull();
+    expect(reviewed.positions).toHaveLength(3);
   });
 
   it("carries the initial clock as the tax reference", async () => {

@@ -1,3 +1,5 @@
+import { prepareMovePrediction } from "./movePrediction";
+import { forecastOutcome, hasMistakeRisk, hasOutcomes, loadModelV5, loadModelV6, loadModelV61 } from "./forecastV5";
 import { COEFFICIENTS, INTERCEPT } from "./coefficients";
 import { COEFFICIENTS_V34, INTERCEPT_V34 } from "./coefficientsV34";
 import { ACTIVE_CURVE, type CurveVersion } from "./curve";
@@ -17,15 +19,17 @@ export interface PracticalInput {
   oppClock: number;
   /** Set when the evaluation is a forced mate rather than a centipawn score. */
   isMate?: boolean;
+  mateMoves?: number;
+  site?: "lichess" | "chesscom";
   /** Board state and colour whose expected score these mover-relative inputs describe. */
   fen?: string;
   side?: Side;
-  /** TimeControl base and increment, in seconds. Read only by the v3.4 curve. */
+  /** TimeControl base and increment, in seconds. */
   baseSeconds?: number;
   increment?: number;
   /**
-   * The position's history features (`featuresV4.ts`), read only by the v4 curve.
-   * Absent for positions with no game behind them, which v4 scores with v3.4.
+   * History inputs for the tree models.
+   * They use v3.4 when history is unavailable.
    */
   history?: HistoryFeatures;
 }
@@ -74,8 +78,7 @@ function logitV34(input: PracticalInput): number {
 
 /**
  * The v4 trees, loaded on demand into their own chunk so builds on another curve
- * never download them. Until they arrive, v4 scores with v3.4; the review pipeline
- * reassembles after every search, so later passes pick them up.
+ * never download them. Await prepareCurve before assembling a review.
  */
 let MODEL_V4: TreeModel | null = null;
 
@@ -86,11 +89,21 @@ export async function loadModelV4(): Promise<TreeModel> {
   return MODEL_V4;
 }
 
-if (ACTIVE_CURVE === "v4") {
-  loadModelV4().catch((error: unknown) => {
-    console.warn("The v4 curve failed to load; scoring with v3.4.", error);
-  });
+export async function prepareCurve(): Promise<void> {
+  try {
+    if (hasMistakeRisk(ACTIVE_CURVE)) {
+      await Promise.all([
+        ACTIVE_CURVE === "v6.1" ? loadModelV61() : loadModelV6(),
+        prepareMovePrediction().catch((error) => console.warn("Move risk is unavailable.", error)),
+      ]);
+    }
+    if (ACTIVE_CURVE === "v5") await loadModelV5();
+    if (ACTIVE_CURVE === "v4") await loadModelV4();
+  } catch (error) {
+    console.warn("Scoring with v3.4 because the tree model failed to load.", error);
+  }
 }
+
 
 /**
  * The v4 inputs in model order, or null when v4 cannot score this input.
@@ -118,7 +131,7 @@ export function featuresV4(input: PracticalInput): number[] | null {
   const evalDependent: Record<string, number> = {
     ev_cp: Math.min(EVAL_CLAMP_CP, Math.max(-EVAL_CLAMP_CP, input.evalCp)),
     mate_sign: isMate ? Math.sign(input.evalCp) : 0,
-    // The engine and PGN paths collapse a mate to +/-10000, so its distance is unknown.
+    // The frozen v4 training contract omits mate distance. V5 uses it.
     mate_moves: Number.NaN,
     v34_logit: v34,
   };
@@ -195,6 +208,9 @@ export function withStmClock(input: PracticalInput, clock: number): PracticalInp
  * curve was fitted.
  */
 export function practicalScore(input: PracticalInput, curve: CurveVersion = ACTIVE_CURVE): number {
+  if (hasOutcomes(curve)) {
+    return forecastOutcome(input, false, curve)?.score ?? practicalScore(input, "v3.4");
+  }
   const logit =
     curve === "v4" ? logitV4(input) : curve === "v3.4" ? logitV34(input) : logitV2(input);
   const fitted = sigmoid(logit);

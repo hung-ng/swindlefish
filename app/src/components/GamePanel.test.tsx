@@ -49,7 +49,6 @@ const SUMMARY: CompletedGameSummary = {
   ],
   clock: {
     averageEffect: 0.03,
-    cumulative: 1.42,
     largestCost: {
       ply: 61,
       san: "Qf6",
@@ -58,6 +57,7 @@ const SUMMARY: CompletedGameSummary = {
       actualScore: 0.28,
       referenceScore: 0.42,
       actualClock: 8,
+      referenceClock: 18,
     },
   },
 };
@@ -86,12 +86,12 @@ describe("GamePanel", () => {
     expect(screen.queryByText(/^Accuracy$/i)).not.toBeInTheDocument();
   });
 
-  it("keeps cumulative tax and its caveat inside the measurement disclosure", async () => {
+  it("explains the local comparison and its limits", async () => {
     render(<GamePanel summary={SUMMARY} isComplete progress={null} onSelectMoment={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "How the clock comparison is measured" }));
-    expect(screen.getByText(/Cumulative Clock Tax/)).toBeInTheDocument();
-    expect(screen.getByText(/can exceed one game point/)).toBeInTheDocument();
-    expect(screen.getByText(/inherits the curve's calibration/)).toBeInTheDocument();
+    expect(screen.getByText(/up to ten seconds/)).toBeInTheDocument();
+    expect(screen.getByText("+14 pts")).toBeInTheDocument();
+    expect(screen.getByText(/cannot tell us/)).toBeInTheDocument();
   });
 
   it("offers the top three moments and the largest clock event as navigation", async () => {
@@ -126,13 +126,13 @@ describe("GamePanel", () => {
   it("does not invent a clock cost when every effect is non-positive", () => {
     render(
       <GamePanel
-        summary={{ ...SUMMARY, clock: { averageEffect: -0.02, cumulative: -0.2, largestCost: null } }}
+        summary={{ ...SUMMARY, clock: { averageEffect: -0.02, largestCost: null } }}
         isComplete
         progress={null}
         onSelectMoment={() => {}}
       />,
     );
-    expect(screen.getByText("No reviewed decision had a positive clock cost.")).toBeInTheDocument();
+    expect(screen.getByText("No reviewed decision had a higher score with the comparison clock.")).toBeInTheDocument();
   });
 
   it("uses black-move notation for a black clock event", () => {

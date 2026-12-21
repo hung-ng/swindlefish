@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:trial": "vite --mode trial",
+    "build:trial": "tsc -b && vite build --mode trial",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run"

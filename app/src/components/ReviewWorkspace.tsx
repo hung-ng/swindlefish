@@ -1,3 +1,5 @@
+import { hasOutcomes } from "../model/forecastV5";
+import { ACTIVE_CURVE } from "../model/curve";
 import { useEffect, useMemo, useState } from "react";
 import { playMoveSound, soundKindFor } from "../audio/moveSound";
 import { useMoveSound } from "../audio/useMoveSound";
@@ -127,9 +129,7 @@ export function ReviewWorkspace({
     ? scratch.origin?.blackClock ?? initialBlackClock
     : selected?.blackClockAfter ?? initialBlackClock;
 
-  // The starting position is even, not unknown — a bar that begins blank reads
-  // as broken. Everything after it, including the decided outcome of a
-  // finished game, is already stated on the frame (see `buildTimeline`).
+  const pregame = hasOutcomes(ACTIVE_CURVE) ? frames[0]?.scoreBefore ?? EVEN : EVEN;
   const scratchReady =
     scratch.currentMove?.evaluation.status === "ready"
       ? scratch.currentMove.evaluation.evaluation
@@ -144,7 +144,7 @@ export function ReviewWorkspace({
   const scoreAfter = scratch.currentMove
     ? scratchAsReviewed(scratchReady?.scoreAfter ?? null)
     : playback.selectedPly === null
-      ? EVEN
+      ? pregame
       : (selected?.scoreAfter ?? null);
   const scratchEngine = scratchReady
     ? scratchReady.terminal
@@ -340,6 +340,7 @@ export function ReviewWorkspace({
       </div>
 
       <ReviewRail
+        archiveRatings={game.archiveRatings}
         frames={frames}
         playback={playback}
         game={reviewed}

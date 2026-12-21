@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LABEL_COPY, type MoveLabel } from "../review/classification";
 import type { ScratchMove } from "../review/scratchLine";
 import type { MoveFrame } from "../review/timeline";
@@ -52,6 +52,74 @@ function insight(overrides: Partial<MoveFrame> = {}, moverName = "respects_55") 
 }
 
 describe("MoveInsight", () => {
+  it("identifies full Maia and the experimental search depth in private reviews", async () => {
+    const user = userEvent.setup();
+    vi.stubEnv("VITE_SWINDLEFISH_EVAL", "nnue11");
+    vi.stubEnv("VITE_SWINDLEFISH_POLICY", "maia");
+    vi.stubEnv("VITE_SWINDLEFISH_CURVE", "v6.1");
+    vi.resetModules();
+    try {
+      const { MoveInsight: Trial } = await import("./MoveInsight");
+      const data = insightFromFrame(frame({
+        likelyMoves: [
+          { san: "e5", uci: "e7e5", probability: 0.75 },
+          { san: "c5", uci: "c7c5", probability: 0.25 },
+        ],
+      }), "player");
+      render(<Trial data={data} />);
+      await user.click(screen.getByRole("button", { name: "Why?" }));
+      expect(screen.getByText(/v6.1 and NNUE at depth 11/)).toBeVisible();
+      expect(screen.getByText(/v3.4 when game history is unavailable/)).toBeVisible();
+      expect(screen.getByText(/Maia estimates among the 2 moves/)).toBeVisible();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it.each(["estimated", "published"] as const)("explains %s Chess.com ratings", async (source) => {
+    const user = userEvent.setup();
+    render(<MoveInsight archiveRatings={source} data={insightFromFrame(frame(), "Bob")} />);
+    await user.click(screen.getByRole("button", { name: "Why?" }));
+    expect(screen.getByText(source === "estimated" ? /estimated from Chess.com/ : /reflect the result/)).toBeVisible();
+  });
+
+  it("shows three likely moves and explains which moves the probabilities cover", async () => {
+    const user = userEvent.setup();
+    const likelyMoves = [
+      { san: "Nf6", uci: "g8f6", probability: 0.72 },
+      { san: "e5", uci: "e7e5", probability: 0.275 },
+      { san: "c5", uci: "c7c5", probability: 0.004 },
+      { san: "b5", uci: "b7b5", probability: 0.001 },
+    ];
+    const { rerender } = render(insight({ likelyMoves }));
+    await user.click(screen.getByRole("button", { name: "Why?" }));
+    expect(screen.getByRole("region", { name: "Likely moves before play" })).toBeVisible();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual(["Nf672%", "e528%", "c5<1%"]);
+    expect(screen.getByText("Estimates among the 4 moves searched.")).toBeVisible();
+    expect(screen.queryByText(/Experimental review/)).toBeNull();
+    rerender(insight());
+    expect(screen.queryByText("Likely moves before play")).toBeNull();
+  });
+
+  it("separates pre-move mistake risk from the grade", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(insight({ mistakeRisk: 0.274 }));
+    await user.click(screen.getByRole("button", { name: "Why?" }));
+    expect(screen.getByText(/27% chance of a mistake/)).toBeVisible();
+    rerender(insight());
+    expect(screen.queryByText(/chance of a mistake/)).toBeNull();
+  });
+
+  it("gives the reviewed player's outcomes and identifies whose flag is at risk", async () => {
+    const user = userEvent.setup();
+    render(insight({ outcome: { win: 0.27, draw: 0.2, loss: 0.53, flag: 0.06 } }));
+    await user.click(screen.getByRole("button", { name: "Why?" }));
+    expect(screen.getByText(/27% chance to win, 20% to draw and 53% to lose/)).toBeVisible();
+    expect(screen.getByText(/next player has a 6% chance of flagging/)).toBeVisible();
+  });
+
   it("adapts ready and pending scratch moves without awarding an achievement", () => {
     const input = {
       evalCp: 0,
@@ -104,7 +172,7 @@ describe("MoveInsight", () => {
     expect(screen.queryByText(/\byou\b/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
-    expect(screen.getByText("Score change")).toBeInTheDocument();
+    expect(screen.getByText("Move cost")).toBeInTheDocument();
     expect(screen.queryByText(/cost to/i)).not.toBeInTheDocument();
   });
 

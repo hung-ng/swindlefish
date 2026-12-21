@@ -1,4 +1,6 @@
+import { prefetchMovePolicy } from "../model/movePrediction";
 import { EngineFailure } from "../engine/failure";
+import { prepareCurve } from "../model/winprob";
 import { MULTI_PV } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
 import { initialClockForSide, type ParsedGame } from "../lichess/pgn";
@@ -116,6 +118,7 @@ export interface LazyReviewOptions {
  * is "between searches".
  */
 export async function reviewGameLazily(options: LazyReviewOptions): Promise<ReviewedGame> {
+  await prepareCurve();
   const {
     game,
     playerIsWhite,
@@ -199,11 +202,15 @@ export async function reviewGameLazily(options: LazyReviewOptions): Promise<Revi
         // (018 §8). The entry stays null, which `assembleReview` already treats as
         // "not known yet", so no move is graded across the gap.
         try {
+          const policy = needsCandidates && game.clockTagged && index > 0
+            ? prefetchMovePolicy(stateFens[index], playerIsWhite ? game.whiteRating : game.blackRating)
+            : undefined;
           analyses[index] = await analyser.analyse(
             stateFens[index],
             needsCandidates ? MULTI_PV : 1,
             "background",
           );
+          if (policy) await policy;
         } catch (cause) {
           if (cause instanceof EngineFailure) {
             failed = true;

@@ -1,3 +1,6 @@
+import { movePrediction, prefetchMovePolicy } from "../model/movePrediction";
+import { forecastOutcome, hasOutcomes, hasMistakeRisk, geometry, startingScore, type Outcome } from "../model/forecastV5";
+import { practicalScore, prepareCurve, type PracticalInput } from "../model/winprob";
 import { isNarrow, WIN_THRESHOLD_CP } from "../engine/narrowness";
 import { MATE_CP } from "../engine/uci";
 import type { Candidate } from "../engine/stockfish";
@@ -112,6 +115,11 @@ export function assembleReview(
   analyses: Analyses,
 ): ReviewedPosition[] {
   const positions: ReviewedPosition[] = [];
+  // Only board endings settle the value of the last move. Resigning or
+  // running out of time can end a game while the position is still playable.
+  const terminalScore = game.ending === "checkmate" ? 1
+    : ["stalemate", "insufficient-material", "repetition", "fifty-move"].includes(game.ending)
+      ? 0.5 : undefined;
 
   /**
    * Evaluation at state `index`, mover's point of view, preferring our own search
@@ -127,8 +135,8 @@ export function assembleReview(
     // missing analysis, but it would turn the mating move into a fake score
     // loss. At the terminal state the game result is authoritative: the side
     // to move is mated, hence -MATE_CP in this side-to-move convention.
-    if (index === game.positions.length && game.ending === "checkmate") {
-      return -MATE_CP;
+    if (index === game.positions.length && terminalScore !== undefined) {
+      return terminalScore === 1 ? -MATE_CP : 0;
     }
     const searched = analyses[index];
     if (searched) return bestEval(searched);
@@ -139,15 +147,13 @@ export function assembleReview(
     return stateEval(game, index);
   };
 
-  // The v4 curve reads each position's history. Built only when v4 is active, so
-  // the other curves pay nothing for it, and only for games like the ones it was
-  // fitted on: a `%clk` tag on every move and a parseable TimeControl. The
-  // increment is the header's, as in the fit, even for a berserked side. Ply 0
-  // and every other game are scored with v3.4.
+  const outcomes = hasOutcomes(ACTIVE_CURVE) ? ACTIVE_CURVE : null;
+  // Tree models need all clock tags and a parseable time control.
+  // Use the header increment to match the training data, even in berserk games.
   const headerBase = baseSecondsFrom(game.timeControl);
   const headerIncrement = incrementFrom(game.timeControl ?? "");
   const historyGame: HistoryGame | null =
-    ACTIVE_CURVE === "v4" &&
+    (ACTIVE_CURVE === "v4" || outcomes) &&
     game.clockTagged === true &&
     headerBase !== null &&
     headerIncrement !== null
@@ -161,49 +167,79 @@ export function assembleReview(
         }
       : null;
 
+  // Compute each known state once. A move can have a complete after-forecast
+  // even when no search has reached the following move's successor yet.
+  const states = Array.from({ length: game.positions.length + 1 }, (_, i) => {
+    const evalCp = evalAt(i);
+    if (evalCp === null || !game.positions.length) return null;
+    const previous = game.positions[i - 1];
+    const first = game.positions[0];
+    const white = previous ? !previous.stmIsWhite : first.stmIsWhite;
+    const fen = previous ? previous.fenAfter : first.fen;
+    const wc = previous ? previous.whiteClockAfter : first.whiteClock;
+    const bc = previous ? previous.blackClockAfter : first.blackClock;
+    const input: PracticalInput = toModelInput({
+      evalCp,
+      stmRating: white ? game.whiteRating : game.blackRating,
+      oppRating: white ? game.blackRating : game.whiteRating,
+      stmClock: white ? wc : bc,
+      oppClock: white ? bc : wc,
+      initialClock: game.initialClock,
+      fen,
+      side: white ? "w" : "b",
+      timeControl: game.timeControl,
+      increment: game.increment,
+    });
+    input.site = game.sourceSite ?? "lichess";
+    if (input.isMate) {
+      input.mateMoves = analyses[i]
+        ? analyses[i]?.find(c => c.evalCp === evalCp)?.mateMoves
+        : previous?.mateMoves;
+    }
+    if (historyGame && i > 0) {
+      input.history = historyFeatures(historyGame, i);
+      if (outcomes) Object.assign(input.history, geometry(fen));
+    }
+    if (i === game.positions.length && terminalScore !== undefined) {
+      return { input, forecast: { score: 1 - terminalScore } };
+    }
+    let forecast: { score: number; outcome?: Outcome } | null = null;
+    if (outcomes) {
+      forecast = forecastOutcome(input, true, outcomes);
+      if (i === 0 && white && fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ")) {
+        forecast = {
+          score: startingScore(
+            input.stmRating, input.oppRating, input.baseSeconds ?? 180, input.increment ?? 0, outcomes,
+          ),
+        };
+      }
+    }
+    return { input, forecast: forecast ?? { score: practicalScore(input) } };
+  });
+
   for (let i = 0; i < game.positions.length; i += 1) {
     const position = game.positions[i];
     const moverIsWhite = position.stmIsWhite;
     const isReviewedPlayer = moverIsWhite === playerIsWhite;
-
-    const evalCp = evalAt(i);
-    if (evalCp === null) continue;
-
-    // The state this move produced. For the last ply of the game that is the real
-    // final state — it is searched like any other, and graded against. The old
-    // `-input.evalCp` fallback made every final move cost exactly zero (018 §7.1).
-    const afterEval = evalAt(i + 1);
-    if (afterEval === null) continue;
-
-    // Mover-relative, so an opponent row reports what *they* had and gave up.
-    const stmClock = moverIsWhite ? position.whiteClock : position.blackClock;
-    const oppClock = moverIsWhite ? position.blackClock : position.whiteClock;
-
-    // The adapter owns the fallbacks that `pgn.ts` used to bake in (018 §7.1),
-    // including the existing `?? game.initialClock` precedence for a ply whose
-    // clock the source never published.
-    const input = toModelInput({
-      evalCp,
-      stmRating: moverIsWhite ? game.whiteRating : game.blackRating,
-      oppRating: moverIsWhite ? game.blackRating : game.whiteRating,
-      stmClock,
-      oppClock,
-      initialClock: game.initialClock,
-      fen: position.fen,
-      side: moverIsWhite ? "w" : "b",
-      timeControl: game.timeControl,
-      increment: game.increment,
-    });
-    if (historyGame !== null && i >= 1) input.history = historyFeatures(historyGame, i);
+    const before = states[i], after = states[i + 1];
+    if (!before || !after) continue;
+    const input = before.input;
+    const afterEval = after.input.evalCp;
 
     // Only the reviewed player's plies are searched at MULTI_PV, so only they
     // have a candidate list — and so only they can carry k (018 §5.4). A seeded
     // position is graded but carries no k either.
     const candidates = isReviewedPlayer ? (analyses[i] ?? []) : [];
+    const prediction =
+      hasMistakeRisk(ACTIVE_CURVE) && isReviewedPlayer && game.whiteRating != null && game.blackRating != null
+        ? movePrediction(input, candidates)
+        : undefined;
     const graded = gradeMove({
       before: input,
       afterEvalCp: afterEval,
       afterIsMate: isMateEval(afterEval),
+      afterMateMoves: after.input.mateMoves,
+      terminalScore: i + 1 === game.positions.length ? terminalScore : undefined,
       afterFen: position.fenAfter,
       candidates,
     });
@@ -233,6 +269,10 @@ export function assembleReview(
     positions.push({
       ply: position.ply,
       input,
+      ...(prediction && { mistakeRisk: prediction.risk }),
+      ...(prediction?.moves && { likelyMoves: prediction.moves }),
+      beforeForecast: before.forecast,
+      afterForecast: after.forecast,
       graded,
       classification,
       afterEvalCp: afterEval,
@@ -264,6 +304,7 @@ export async function reviewGame(
    */
   onProgress?: (done: number, total: number) => void,
 ): Promise<ReviewedGame> {
+  await prepareCurve();
   // States, not moves: the extra final entry is the position the last move
   // produced, which grading that move needs (018 §7).
   const stateFens = [
@@ -273,7 +314,11 @@ export async function reviewGame(
 
   const analyses: Array<Candidate[] | null> = stateFens.map(() => null);
   for (let i = 0; i < stateFens.length; i += 1) {
+    const policy = game.clockTagged && i > 0 && game.positions[i]?.stmIsWhite === playerIsWhite
+      ? prefetchMovePolicy(stateFens[i], playerIsWhite ? game.whiteRating : game.blackRating)
+      : undefined;
     analyses[i] = await analyser.analyse(stateFens[i]);
+    if (policy) await policy;
     onProgress?.(i + 1, stateFens.length);
   }
 
@@ -282,7 +327,7 @@ export async function reviewGame(
 
   return {
     id: game.id,
-    initialClock: initialClockForSide(game, playerIsWhite),
+    initialClock: game.clockTagged === false ? null : initialClockForSide(game, playerIsWhite),
     result,
     positions,
   };

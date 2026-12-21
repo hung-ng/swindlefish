@@ -1,5 +1,15 @@
+import { maiaAssets } from "./maia/assets.mjs";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+
+// Keep a quick review from replacing the depth-12 build or its assets.
+function outputDirectory(mode: string) {
+  const env = loadEnv(mode, import.meta.dirname);
+  if (mode !== "trial" && env.VITE_SWINDLEFISH_POLICY !== "maia") return "dist";
+  const evaluator = env.VITE_SWINDLEFISH_EVAL;
+  if (evaluator === "nnue" || evaluator === "nnue11") return `../data/trial-${evaluator}`;
+  return "../data/trial";
+}
 
 /**
  * Cross-origin isolation, which is what `SharedArrayBuffer` — and so the
@@ -34,8 +44,10 @@ const crossOriginIsolation = {
   },
 };
 
-export default defineConfig({
-  plugins: [react(), crossOriginIsolation],
-  // The app is fully static: no proxy, no backend.
-  build: { target: "es2022" },
-});
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), crossOriginIsolation, maiaAssets()],
+  build: {
+    target: "es2022",
+    outDir: outputDirectory(mode),
+  },
+}));

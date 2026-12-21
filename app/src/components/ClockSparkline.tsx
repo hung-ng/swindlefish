@@ -18,17 +18,14 @@ const INSET = 1;
  * shape is the point — a steady bleed and a single long think look completely
  * different, and that difference is what the picker is offering the reader.
  *
- * Scaled against the game's own starting clock, so a bullet game is not drawn as
- * a cliff beside a classical one. Without a known starting clock the trace is
- * scaled to its own maximum instead, which still states the shape honestly; only
- * the comparison between rows is lost, and that is stated by the missing figure
- * beside it rather than by a fabricated baseline.
+ * Use the largest reading for increment-only games and missing clock headers.
+ * Otherwise the trace shows the fraction of starting time remaining.
  *
  * `aria-hidden`, because the low-water reading beside it carries the meaning to
  * a screen reader and a line of 40 clock values does not.
  */
 export function ClockSparkline({ trace }: { trace: ClockTrace }) {
-  const ceiling = trace.initialClock ?? Math.max(...trace.readings);
+  const ceiling = trace.initialClock || Math.max(...trace.readings);
   // A dead-flat trace (a correspondence game read at one value, or a ceiling of
   // zero) would divide by zero; drawing it along the top is the honest picture.
   const span = ceiling > 0 ? ceiling : 1;
