@@ -60,6 +60,8 @@ same model on an independent month before a release decision.
 
 The [opening study](docs/openings.md) tests whether the first few moves,
 past experience and time spent on a move can improve v6.1's live score.
+The [latest comparison](docs/opening-tactics.md) identifies two opening
+corrections to test on another month of 3+0 games.
 
 The [v5 comparison](docs/v5-experiments.md) shows where these models
 disagree on games sampled before checking for analysis. V5 has yet to

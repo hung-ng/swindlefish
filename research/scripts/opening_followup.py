@@ -29,12 +29,13 @@ def extend(source, active, name):
     return follow_exits(players, active, name)
 
 
-def follow_exits(players, active, name, *, workers=3):
-    """Search a continuation once until the forecast agrees with v6.1."""
+def follow_exits(players, active, name, *, workers=3, track=()):
+    """Search a continuation once until every tracked forecast agrees with v6.1."""
     book = json.loads(BOOK.read_text())
     complete = "clocks" in players.columns
+    previous = {f"previous_{k}": C(k) for k in track}
     last = active.filter(C("n") == C("n").max().over("game")).select(
-        *GAME, C("n").cast(pl.Int32), previous=C("p"), adjusted=C(name)
+        *GAME, C("n").cast(pl.Int32), previous=C("p"), adjusted=C(name), **previous
     )
     pending = players.join(last, on=GAME, validate="1:1")
     rows = []
@@ -55,7 +56,7 @@ def follow_exits(players, active, name, *, workers=3):
             )
         print("half-move", n, "searches for", len(batch), "games", flush=True)
         current = continuations(book, batch, workers=workers).join(
-            batch.select(*GAME, "previous", "adjusted", "result"),
+            batch.select(*GAME, "previous", "adjusted", "result", *previous),
             on=GAME,
             validate="1:1",
         )
@@ -74,15 +75,23 @@ def follow_exits(players, active, name, *, workers=3):
             raise ValueError("Invalid return to baseline")
         current = current.with_columns(
             gradual=pl.Series(out),
+            **{
+                k: pl.Series(
+                    bounded_step(
+                        current["previous"].to_numpy(), p, current[f"previous_{k}"].to_numpy(), p
+                    )
+                )
+                for k in track
+            },
             y=(1 + C("result") * (1 if n % 2 else -1)) / 2,
         ).with_columns(
             p_step=C("p") - (1 - C("previous")),
             gradual_step=C("gradual") - (1 - C("adjusted")),
-            different=(C("gradual") - C("p")).abs() > 1e-12,
+            different=pl.any_horizontal((C(k) - C("p")).abs() > 1e-12 for k in ("gradual", *track)),
         )
         rows.append(current)
         remaining = current.filter(C("different")).select(
-            *GAME, "n", previous=C("p"), adjusted=C("gradual")
+            *GAME, "n", previous=C("p"), adjusted=C("gradual"), **previous
         )
         pending = pl.concat(
             [

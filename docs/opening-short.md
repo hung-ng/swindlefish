@@ -137,6 +137,10 @@ available for a separate review. Switching off the adjustment after
 2.Bc4 or whenever a quick finish seems likely would discard useful
 predictions in this sample.
 
+The [next study](opening-tactics.md) tests whether we can anticipate
+missed defenses, adapt the correction to the players or remove it as
+soon as a player can give mate.
+
 ## Sample and scoring
 
 The [protocol](opening-short-protocol.md) specifies the main comparison.

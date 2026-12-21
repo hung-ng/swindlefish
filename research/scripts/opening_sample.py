@@ -29,9 +29,10 @@ SAMPLES = {
     "return": ("2026-11", ROOT / "return-windows", 32, 0.43, 1, 24),
     "complete": ("2026-11", ROOT / "complete-windows", 32, 0.78, 1, 6),
     "short": ("2026-11", ROOT / "short-windows", 32, 0.18, 2, 6),
+    "tactics": ("2026-11", ROOT / "tactics-windows", 32, 0.51, 2, 6),
 }
 CONTROLS = {"60+0", "180+0", "180+2", "300+0", "600+0"}
-FULL_GAMES = {"complete", "short"}
+FULL_GAMES = {"complete", "short", "tactics"}
 
 
 def identity(text):
@@ -65,9 +66,15 @@ def extract(text, month, limit, *, sample=None):
         clock = game["clock"]
         if clock[:2] != [180, 180] or any(t > clock[i] for i, t in enumerate(clock[2:])):
             return None
-        keep = len(clock) <= 40 if sample == "short" else site[3] in "01"
+        keep = (
+            sample == "tactics"
+            or (sample == "short" and len(clock) <= 40)
+            or (sample == "complete" and site[3] in "01")
+        )
         pgn = strip_names(text, int(site[:6], 16)) if keep else None
         extra = (len(clock) - 1, pgn)
+        if sample == "tactics":
+            extra += (" ".join(game["moves"][:7]),)
     end = min(limit, len(game["moves"]) - int(sample == "return" or complete))
     clocks = game["clock"][:end]
     return (
@@ -145,6 +152,8 @@ def collect(sample):
         columns.extend(f"c{n + 1}" for n in range(limit))
         if sample in FULL_GAMES:
             columns.extend(["live", "pgn"])
+        if sample == "tactics":
+            columns.append("played")
         table = pl.DataFrame(rows, schema=columns, orient="row", infer_schema_length=None)
         path = files[i]
         tmp = path.with_suffix(".partial")

@@ -11,3 +11,4 @@
 /docs/extension-*.json linguist-generated=true
 /docs/october-check.json linguist-generated=true
 /docs/opening-*.json linguist-generated=true
+/docs/opening-selection.json -linguist-generated
