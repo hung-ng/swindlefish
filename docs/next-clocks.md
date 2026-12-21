@@ -30,7 +30,7 @@ The primary games involved 4,602 accounts. Only 259 appeared more than once, wit
 
 We then [checked other turns affected by the same rule](next-clock-scope.json), sampling one played turn per eligible game in each group. When the mover had at least three seconds and the opponent had less, loss fell by 0.00195 across 3,270 games, with an interval for the change of −0.00250 to −0.00140. With both clocks at three or more and at least one under ten, loss fell by 0.00144 across 4,353 games, with an interval of −0.00192 to −0.00096. These groups reuse games from the follow-up.
 
-The sampler excluded reduced starts marked in the PGN headers. That missed some tournament games. In 237 games without increment, at least one of the first two clock readings was half the base time rounded up despite the absence of a Berserk flag. Removing those games left 9,156 primary turns. The change in log loss was −0.00164 [−0.00281, −0.00047] with the same coefficients. This check cannot identify every reduced start.
+The sampler excluded reduced starts marked in the PGN headers. That missed some tournament games. The [stricter check](october-check.md#checking-the-november-starts) required both initial clock readings to match a positive base time. It left 9,153 primary turns. The change in log loss was −0.00163 [−0.00281, −0.00046] without refitting.
 
 ## Why timeout weights matter
 
