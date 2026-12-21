@@ -1,0 +1,83 @@
+{
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "isolated": true,
+  "timings": [
+    {
+      "workers": "maia",
+      "first": 250.84,
+      "bytes": 20185088,
+      "warm": 100,
+      "p50": 2.835,
+      "p95": 3.575
+    },
+    {
+      "workers": "maia3",
+      "first": 672.825,
+      "bytes": 73334784,
+      "warm": 100,
+      "p50": 15.8,
+      "p95": 16.49
+    },
+    {
+      "workers": "maia+maia3",
+      "first": 688.38,
+      "bytes": 93519872,
+      "warm": 100,
+      "p50": 16.105,
+      "p95": 16.965
+    },
+    {
+      "workers": "maia3",
+      "first": 701.785,
+      "bytes": 73334784,
+      "warm": 100,
+      "p50": 15.765,
+      "p95": 16.525
+    },
+    {
+      "workers": "maia+maia3",
+      "first": 705.92,
+      "bytes": 93519872,
+      "warm": 100,
+      "p50": 16.085,
+      "p95": 16.945
+    },
+    {
+      "workers": "maia",
+      "first": 203.225,
+      "bytes": 20185088,
+      "warm": 100,
+      "p50": 2.85,
+      "p95": 3.55
+    },
+    {
+      "workers": "maia+maia3",
+      "first": 677.765,
+      "bytes": 93519872,
+      "warm": 100,
+      "p50": 16.23,
+      "p95": 17.01
+    },
+    {
+      "workers": "maia",
+      "first": 202.15,
+      "bytes": 20185088,
+      "warm": 100,
+      "p50": 2.825,
+      "p95": 3.52
+    },
+    {
+      "workers": "maia3",
+      "first": 670.8,
+      "bytes": 73334784,
+      "warm": 100,
+      "p50": 15.815,
+      "p95": 16.655
+    }
+  ],
+  "review": {
+    "plies": 8,
+    "searches": 9,
+    "warnings": 4
+  }
+}
