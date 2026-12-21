@@ -250,15 +250,122 @@ class TestV34:
         assert gates.G5A_MAX_SHARE == 0.0001
 
     def test_guard_share_counts_rows_with_a_negative_eval_slope(self):
-        from swindlefish.winprob.fit import build_features, feature_names
+        import polars as pl
 
-        x = build_features(
-            np.array([-300.0, 0.0, 300.0, 500.0]), np.full(4, 1500.0), np.full(4, 1500.0),
-            np.full(4, 30.0), np.full(4, 30.0), np.zeros(4, dtype=bool),
-            feature_set="v3_flag_inc_r", base_seconds=np.full(4, 180.0), increment=np.zeros(4),
-        )  # fmt: skip
+        from swindlefish.winprob.fit import feature_names
+
+        x = pl.DataFrame(
+            {
+                "eval_cp": [-300.0, 0.0, 300.0, 500.0],
+                "stm_rating": [1500] * 4,
+                "opp_rating": [1500] * 4,
+                "stm_clock": [30] * 4,
+                "opp_clock": [30] * 4,
+                "is_mate": [False] * 4,
+                "base_seconds": [180] * 4,
+                "increment": [0] * 4,
+            }
+        )
         w = np.zeros(len(feature_names("v3_flag_inc_r")))
-        w[0] = -0.2  # negative slope everywhere: active wherever ev != 0
-        assert gates.guard_share(x, w, "v3_flag_inc_r") == pytest.approx(0.75)
+        w[0] = -0.2
+        assert gates.guard_share(x, w, "v3_flag_inc_r") == 1.0
         w[0] = 0.2
         assert gates.guard_share(x, w, "v3_flag_inc_r") == 0.0
+
+
+@pytest.mark.parametrize(
+    "candidate,baseline,expected",
+    [(False, False, None), (True, False, "candidate"), (False, True, "baseline")],
+)
+def test_final_decision_requires_earlier_eligibility(
+    tmp_path, monkeypatch, candidate, baseline, expected
+):
+    import json
+
+    import polars as pl
+
+    model = {"coefficients": [], "intercept": 0}
+    fits = tmp_path / "fit.json"
+    fits.write_text(
+        json.dumps(
+            dict(
+                candidate=model,
+                baseline=model,
+                chosen="v2",
+                candidate_ships=candidate,
+                baseline_eligible=baseline,
+            )
+        )
+    )
+    filename = "synthetic.parquet"
+    pl.DataFrame(
+        {c: [1, 2] for c in gates.COLUMNS}
+        | {
+            "result": [0, 1],
+            "schema_version": [2, 2],
+        }
+    ).write_parquet(tmp_path / filename)
+    monkeypatch.setattr(gates, "predict", lambda *a: np.array([0.1, 0.9]))
+    monkeypatch.setattr(
+        gates,
+        "calibration_block",
+        lambda *a: dict(
+            log_loss=0.1, deciles=[], regions={}, worst_decile_pp=0, worst_decile_pass=True
+        ),
+    )
+    got = gates.run_offcorpus(tmp_path, fits, filename)
+    assert got["file"] == filename
+    assert got["ships"] == expected
+    if not candidate:
+        old = json.loads(fits.read_text())
+        old.pop("baseline_eligible")
+        fits.write_text(json.dumps(old | {"judge_prefix": gates.FRESH_PREFIX}))
+        assert gates.run_offcorpus(tmp_path, fits, filename)["ships"] == "baseline"
+    fits.write_text(
+        json.dumps(
+            {
+                "candidate": model,
+                "baseline": model,
+                "chosen": "v2",
+                "judge_prefix": gates.P375_PREFIX,
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="December re-score"):
+        gates.run_offcorpus(tmp_path, fits)
+    with pytest.raises(ValueError, match="Stockfish 16 re-score"):
+        gates.run_offcorpus(tmp_path, fits, filename)
+
+
+def test_december_gate_rejects_a_wrong_month_or_incomplete_sample(tmp_path, monkeypatch):
+    import polars as pl
+    import rescore_sf16 as sf
+    from extract_dataset import month_game_id_offset
+
+    monkeypatch.setattr(sf, "SAMPLE_ROWS", 2)
+    path = tmp_path / "gate.parquet"
+    ids = month_game_id_offset("2026-12")
+    f = pl.DataFrame(
+        dict(
+            key=["a", "b"],
+            fen=["a", "b"],
+            game_id=[ids + 1, ids + 2],
+            lichess_eval_cp=[10, 11],
+            lichess_is_mate=[False, False],
+            sf16_sample=["a" * 64] * 2,
+            sf16_network=[sf.NETWORK_SHA] * 2,
+            sf16_depth=[12, 12],
+            sf16_multipv=[20, 20],
+        )
+    )
+    f.write_parquet(path)
+    gates.require_december_rescore(path)
+    for bad in [
+        f.head(1),
+        f.with_columns(game_id=month_game_id_offset("2026-11") + 1),
+        f.with_columns(sf16_depth=11),
+        f.with_columns(key=pl.lit("a")),
+    ]:
+        bad.write_parquet(path)
+        with pytest.raises(ValueError, match="complete December"):
+            gates.require_december_rescore(path)

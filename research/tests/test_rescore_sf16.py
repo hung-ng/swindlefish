@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -58,3 +59,36 @@ class TestApply:
         frame = pl.DataFrame({"key": ["a"], "eval_cp": [1], "is_mate": [False]})
         with pytest.raises(KeyError):
             rescore.apply_rescore(frame, {})
+
+
+def test_reject_stale_duplicate_incomplete_and_mixed_shards(tmp_path):
+    sample = tmp_path / "sample.parquet"
+    out = tmp_path / "applied.parquet"
+    shard = tmp_path / "scores.jsonl"
+    other = tmp_path / "other.jsonl"
+    pattern = str(tmp_path / "*.jsonl")
+    frame = pl.DataFrame(dict(key=["a", "b"], fen=["x", "y"], eval_cp=[1, 2], is_mate=[False] * 2))
+    frame.write_parquet(sample)
+    settings = rescore._settings(sample, "a" * 64)
+    a = dict(settings=settings, key="a", fen="x", depth=12, eval_cp=78, is_mate=False)
+    b = a | dict(key="b", fen="y")
+    shard.write_text(json.dumps(a))
+    with pytest.raises(ValueError, match="Missing"):
+        rescore._apply(sample, pattern, out)
+    for change in [
+        dict(depth=11),
+        dict(fen="z"),
+        dict(key="a"),
+        dict(settings={}),
+        dict(settings=settings | dict(binary="b" * 64)),
+        dict(settings=settings | dict(multipv=1)),
+        dict(settings=settings | dict(sample="old")),
+    ]:
+        other.write_text(json.dumps(b | change))
+        with pytest.raises(ValueError):
+            rescore._apply(sample, pattern, out)
+    other.write_text(json.dumps(b))
+    rescore._apply(sample, pattern, out)
+    assert pl.read_parquet(out)["eval_cp"].to_list() == [78, 78]
+    with pytest.raises(ValueError):
+        rescore._read([shard], sample, [("a", "x")], "b" * 64)

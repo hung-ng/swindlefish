@@ -1,4 +1,4 @@
-"""Re-score off-corpus positions with the app's engine for Plan 001 v3.2 G8 and G9.
+"""Re-score off-corpus positions with Stockfish 16 NNUE for Plan 001 v3.2 G8 and G9.
 
 Lichess evals from autumn 2026 are on Stockfish 19's scale, about 1.25 times the
 Stockfish 16 scale the app searches with and v3.2 is fitted on (Plan 001, eval-scale
@@ -14,13 +14,15 @@ Steps (from research/):
     uv run python scripts/rescore_sf16.py apply --sample ../data/v32dec_sample.parquet \\
         --evals '../data/v32dec_evals_*.jsonl' --out ../data/positions_v32dec_2026-12.parquet
 
-`run` is resumable: keys already in its output file are skipped.
+Place nn-5af11540bbfe.nnue beside the executable. A resume requires the same sample,
+engine binary, network, FEN and search settings. Use new paths for legacy shards.
 """
 
 from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,6 +39,8 @@ MULTIPV = 20
 HASH_MB = 16
 MATE_CP = 10_000
 EXPECTED_ENGINE = "Stockfish 16"
+NETWORK = "nn-5af11540bbfe.nnue"
+NETWORK_SHA = "5af11540bbfefcb54e38c5dd000cab4b469dfa7599a1d55be5d2722c20a8929b"
 
 
 def score_to_row(score: chess.engine.Score) -> tuple[int, bool]:
@@ -75,44 +79,101 @@ def _sample(month_file: Path, out: Path) -> None:
     print(f"wrote {drawn.height} rows to {out}")
 
 
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _settings(sample: Path, binary: str) -> dict:
+    return dict(
+        sample=_digest(sample),
+        engine=EXPECTED_ENGINE,
+        binary=binary,
+        network=NETWORK_SHA,
+        threads=1,
+        hash_mb=HASH_MB,
+        depth=DEPTH,
+        multipv=MULTIPV,
+    )
+
+
+def _read(paths, sample, rows, binary=None):
+    expected = dict(rows)
+    if len(expected) != len(rows):
+        raise ValueError("Duplicate sample key")
+    scores = {}
+    settings = None
+    for path in paths:
+        with path.open() as source:
+            for line in source:
+                e = json.loads(line)
+                if settings is None:
+                    binary = binary or e.get("settings", {}).get("binary")
+                    if not binary or len(binary) != 64:
+                        raise ValueError("Unversioned shard")
+                    settings = _settings(sample, binary)
+                key = e.get("key")
+                if (
+                    key in scores
+                    or key not in expected
+                    or e.get("fen") != expected[key]
+                    or e.get("settings") != settings
+                    or e.get("depth") != DEPTH
+                    or type(e.get("eval_cp")) is not int
+                    or type(e.get("is_mate")) is not bool
+                ):
+                    raise ValueError(f"Duplicate or mismatched evaluation for {key}")
+                scores[key] = (e["eval_cp"], e["is_mate"])
+    return scores
+
+
 def _run(sample: Path, engine_path: str, out: Path) -> None:
     rows = pl.read_parquet(sample, columns=["key", "fen"]).rows()
     shard = os.environ.get("SHARD")
     if shard:
         i, n = (int(x) for x in shard.split("/"))
+        if not 0 <= i < n:
+            raise ValueError("Invalid shard")
         rows = rows[i::n]
-    done = set()
-    if out.exists():
-        done = {json.loads(line)["key"] for line in out.read_text().splitlines() if line}
-    engine = chess.engine.SimpleEngine.popen_uci([engine_path])
-    name = engine.id.get("name", "")
-    if not name.startswith(EXPECTED_ENGINE):
-        engine.quit()
-        raise SystemExit(f"engine reports {name!r}, expected {EXPECTED_ENGINE}")
-    engine.configure({"Threads": 1, "Hash": HASH_MB})
-    with out.open("a") as fh:
-        for key, fen in rows:
-            if key in done:
-                continue
-            engine.protocol.send_line("ucinewgame")
-            info = engine.analyse(
-                chess.Board(fen), chess.engine.Limit(depth=DEPTH), multipv=MULTIPV
-            )
-            eval_cp, is_mate = score_to_row(info[0]["score"].relative)
-            fh.write(json.dumps({"key": key, "eval_cp": eval_cp, "is_mate": is_mate,
-                                 "depth": info[0].get("depth")}) + "\n")  # fmt: skip
-            fh.flush()
-    engine.quit()
+    path = Path(engine_path).resolve()
+    net = path.with_name(NETWORK)
+    if _digest(net) != NETWORK_SHA:
+        raise ValueError("Wrong Stockfish 16 network")
+    settings = _settings(sample, _digest(path))
+    done = _read([out] if out.exists() else [], sample, rows, settings["binary"])
+    with chess.engine.SimpleEngine.popen_uci([str(path)]) as engine:
+        if engine.id.get("name") != EXPECTED_ENGINE:
+            raise ValueError(f"Expected {EXPECTED_ENGINE}, got {engine.id}")
+        engine.configure({"Threads": 1, "Hash": HASH_MB, "Use NNUE": True, "EvalFile": str(net)})
+        with out.open("a") as fh:
+            for key, fen in rows:
+                if key in done:
+                    continue
+                board = chess.Board(fen)
+                info = engine.analyse(
+                    board, chess.engine.Limit(depth=DEPTH), multipv=MULTIPV, game=object()
+                )
+                count = min(MULTIPV, board.legal_moves.count())
+                if not count or len(info) != count or any(x.get("depth") != DEPTH for x in info):
+                    raise ValueError(f"Incomplete search for {key}")
+                cp, mate = score_to_row(info[0]["score"].relative)
+                record = dict(
+                    key=key, fen=fen, settings=settings, depth=DEPTH, eval_cp=cp, is_mate=mate
+                )
+                print(json.dumps(record), file=fh, flush=True)
 
 
 def _apply(sample: Path, evals_glob: str, out: Path) -> None:
-    evals = {}
-    for path in sorted(glob.glob(evals_glob)):
-        for line in Path(path).read_text().splitlines():
-            if line:
-                e = json.loads(line)
-                evals[e["key"]] = (e["eval_cp"], e["is_mate"])
-    frame = apply_rescore(pl.read_parquet(sample), evals)
+    frame = pl.read_parquet(sample)
+    paths = [Path(p) for p in sorted(glob.glob(evals_glob))]
+    scores = _read(paths, sample, frame.select("key", "fen").rows())
+    if len(scores) != frame.height:
+        raise ValueError("Missing evaluations")
+    frame = apply_rescore(frame, scores).with_columns(
+        pl.lit(_digest(sample)).alias("sf16_sample"),
+        pl.lit(NETWORK_SHA).alias("sf16_network"),
+        pl.lit(DEPTH).alias("sf16_depth"),
+        pl.lit(MULTIPV).alias("sf16_multipv"),
+    )
     frame.write_parquet(out)
     print(f"wrote {frame.height} re-scored rows to {out}")
 
