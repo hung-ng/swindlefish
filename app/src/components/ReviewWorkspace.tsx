@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { playMoveSound, soundKindFor } from "../audio/moveSound";
 import { useMoveSound } from "../audio/useMoveSound";
 import { useSoundPreference } from "../audio/useSoundPreference";
+import { withDisplayClocks } from "../displayClocks";
 import type { ParsedGame } from "../lichess/pgn";
 import { annotationFor } from "../review/classification";
 import { pickerOutcome, type PickerOutcome } from "../review/gameMeta";
@@ -67,9 +68,10 @@ export function ReviewWorkspace({
   const [flipped, setFlipped] = useState(false);
   const playerIsWhite = orientation === "white";
 
+  const displayGame = useMemo(() => withDisplayClocks(game), [game]);
   const frames = useMemo(
-    () => buildTimeline({ game, playerIsWhite, reviewed }),
-    [game, playerIsWhite, reviewed],
+    () => buildTimeline({ game: displayGame, playerIsWhite, reviewed }),
+    [displayGame, playerIsWhite, reviewed],
   );
 
   // Progress remains non-null for the complete engine run. That is the honest
@@ -120,14 +122,16 @@ export function ReviewWorkspace({
   const displayedFen = inScratch
     ? scratch.currentFen
     : selected?.fenAfter ?? game.positions[0]?.fen ?? "";
-  const initialWhiteClock = game.positions[0]?.whiteClock ?? game.initialClock;
-  const initialBlackClock = game.positions[0]?.blackClock ?? game.initialClock;
-  const whiteClock = inScratch
-    ? scratch.origin?.whiteClock ?? initialWhiteClock
-    : selected?.whiteClockAfter ?? initialWhiteClock;
-  const blackClock = inScratch
-    ? scratch.origin?.blackClock ?? initialBlackClock
-    : selected?.blackClockAfter ?? initialBlackClock;
+  const scratchOriginFrame = scratch.origin?.anchorPly == null
+    ? null
+    : frames.find((frame) => frame.ply === scratch.origin?.anchorPly) ?? null;
+  const clockFrame = inScratch ? scratchOriginFrame : selected;
+  const whiteClock = clockFrame
+    ? clockFrame.whiteClockAfter
+    : game.positions[0]?.whiteClock ?? game.initialClock;
+  const blackClock = clockFrame
+    ? clockFrame.blackClockAfter
+    : game.positions[0]?.blackClock ?? game.initialClock;
 
   const pregame = hasOutcomes(ACTIVE_CURVE) ? frames[0]?.scoreBefore ?? EVEN : EVEN;
   const scratchReady =
@@ -223,9 +227,6 @@ export function ReviewWorkspace({
   const boardAnnotation = displayedUci && visibleAnnotation
     ? { square: displayedUci.slice(2, 4), ...visibleAnnotation }
     : undefined;
-  const scratchOriginFrame = scratch.origin?.anchorPly === null
-    ? null
-    : frames.find((frame) => frame.ply === scratch.origin?.anchorPly) ?? null;
   const scratchOriginLabel = scratch.origin?.anchorPly === null
     ? "game start"
     : scratchOriginFrame
@@ -341,6 +342,7 @@ export function ReviewWorkspace({
 
       <ReviewRail
         archiveRatings={game.archiveRatings}
+        incompleteClocks={game.clockTagged === false && game.initialClock !== null}
         frames={frames}
         playback={playback}
         game={reviewed}

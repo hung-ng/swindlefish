@@ -81,9 +81,19 @@ describe("GamePanel", () => {
     render(<GamePanel summary={SUMMARY} isComplete progress={null} onSelectMoment={() => {}} />);
     const headings = screen.getAllByRole("heading").map((node) => node.textContent);
     expect(headings[0]).toBe("How the game turned");
-    expect(screen.getByText(SUMMARY.headline)).toBeInTheDocument();
+    expect(screen.getByText("The reviewed player fought back, then one move decided it.")).toBeVisible();
     expect(screen.queryByText(/Cumulative Clock Tax/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Accuracy$/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["You recovered and found your way back.", "The reviewed player recovered after a setback."],
+    ["You found the key moment and converted it.", "The reviewed player found the key moment and converted it."],
+    ["You found the game's strongest positive turn.", "The reviewed player found the game's strongest positive turn."],
+    ["The game stayed within a narrow practical range.", "The game stayed within a narrow practical range."],
+  ])("keeps the viewer out of the headline %s", (headline, expected) => {
+    render(<GamePanel summary={{ ...SUMMARY, headline }} isComplete progress={null} onSelectMoment={() => {}} />);
+    expect(screen.getByText(expected)).toBeVisible();
   });
 
   it("explains the local comparison and its limits", async () => {

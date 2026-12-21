@@ -23,14 +23,23 @@ function practicalPoints(value: number): string {
   return `${Math.round(value * 100)} pts`;
 }
 
+// The frozen replay summaries address the player. A spectator can open any game.
+function reviewHeadline(headline: string): string {
+  return headline
+    .replace(/^You /, "The reviewed player ")
+    .replace("recovered and found your way back", "recovered after a setback");
+}
+
 /** Completed-game evidence, with every aggregate withheld until completion. */
 export function GamePanel({
   summary,
+  incompleteClocks,
   isComplete,
   progress,
   onSelectMoment,
 }: {
   summary: CompletedGameSummary | null;
+  incompleteClocks?: boolean;
   isComplete: boolean;
   progress: { done: number; total: number } | null;
   onSelectMoment(ply: number): void;
@@ -54,7 +63,7 @@ export function GamePanel({
     <div className="game-panel">
       <section className="game-story" aria-labelledby="game-story-heading">
         <h2 id="game-story-heading">How the game turned</h2>
-        <p className="game-story-headline">{summary.headline}</p>
+        <p className="game-story-headline">{reviewHeadline(summary.headline)}</p>
         <p className="game-story-detail">{summary.detail}</p>
       </section>
 
@@ -97,7 +106,11 @@ export function GamePanel({
       <section className="game-clock" aria-labelledby="game-clock-heading">
         <h3 id="game-clock-heading">What the clock changed</h3>
         {summary.clock === null ? (
-          <p>The clock comparison is unavailable because the game's starting time was not published.</p>
+          <p>
+            {incompleteClocks
+              ? "The clock comparison is unavailable because some moves have no recorded time."
+              : "The clock comparison is unavailable because the game's starting time was not published."}
+          </p>
         ) : (
           <>
             <p>
@@ -128,7 +141,7 @@ export function GamePanel({
               <div className="disclosure-body">
                 <p className="method-note">
                   Each comparison moves the player's clock up to ten seconds toward its starting time.
-                  The position, ratings, history and opponent clock stay fixed.
+                  The position, ratings and opponent clock stay fixed.
                   We average these differences because several moves can reflect the same time pressure.
                   This estimate cannot tell us how the player would have played with more time.
                 </p>

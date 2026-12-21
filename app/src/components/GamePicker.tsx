@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { withDisplayClocks } from "../displayClocks";
 import type { ParsedGame } from "../lichess/pgn";
 import { clockTrace, formatLowClock } from "../review/clockTrace";
 import { formatPlayedAt, formatTimeControl, pickerOutcome } from "../review/gameMeta";
@@ -115,7 +116,7 @@ export function GamePicker({
           <div className="account-switcher-heading">
             <div>
               <h2 id="account-switcher-title">Look up another player</h2>
-              <p>Your current games stay here unless the new account loads.</p>
+              <p>This list stays here until the new account loads.</p>
             </div>
             <button
               type="button"
@@ -149,7 +150,7 @@ export function GamePicker({
 
       <div className="picker-intro">
         <h1 id="game-picker-title">Pick a game</h1>
-        <p>Your {games.length} most recent games are ready.</p>
+        <p>{games.length === 1 ? "1 recent game is ready." : `${games.length} recent games are ready.`}</p>
       </div>
 
       <ul className="game-picker">
@@ -164,7 +165,7 @@ export function GamePicker({
 
           const opponent = playerIsWhite ? game.black : game.white;
           const opponentRating = playerIsWhite ? game.blackRating : game.whiteRating;
-          const trace = clockTrace(game, playerIsWhite);
+          const trace = clockTrace(withDisplayClocks(game), playerIsWhite);
           const played = formatPlayedAt(game.playedAt, now);
 
           return (
@@ -200,7 +201,7 @@ export function GamePicker({
                       <ClockSparkline trace={trace} />
                       <span
                         className="game-clock-low num"
-                        aria-label={`Lowest clock reached: ${formatLowClock(trace.low)}`}
+                        aria-label={`Lowest recorded clock time: ${formatLowClock(trace.low)}`}
                       >
                         low {formatLowClock(trace.low)}
                       </span>

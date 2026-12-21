@@ -19,12 +19,10 @@ k appears as a compact `▲` on narrow moves and in full in the selected move's
 detail. A decisive practical loss uses `▼`; other cost wording stays out of the
 score. A mating move can still carry `▲` when the win was narrow, but never `▼`:
 the no-legal-moves terminal state is graded as checkmate rather than as an empty,
-neutral engine result. **Why?** opens the full figures over the move list rather
-than resizing it, and there is no separate Position tab. Narrowness deliberately
-does **not** appear
-beside the two readings: a sentence about how few moves held the win, set next to
-a percentage, reads as a hedge on that percentage. It is a property of a move, so
-it lives with the moves.
+neutral engine result. **Why?** opens the full figures over the move list.
+Press Tab to focus the details, then use the arrow keys to scroll.
+Escape closes the panel and returns focus to the button. Narrowness
+describes the move, so it appears in the move list and detail panel.
 
 The picker uses familiar chess notation (`180+1` becomes `3+1`, a draw becomes
 `0.5-0.5`) and compact Won/Lost/Draw rows with a quiet Checkmate, Time, or
@@ -42,15 +40,23 @@ never blocks navigation.
 
 The board score estimates expected points for the reviewed player. After
 each move it uses the new position, updated clocks and the next player's
-perspective. Move cost holds the mover's clocks and history fixed. A
-change in the bar can therefore differ from the cost of the move.
+perspective. Move cost holds the clocks fixed. Models that use game
+history also keep that history fixed when grading the move. The change
+in the bar can therefore differ from the cost of the move.
 
-Chess.com publishes post-game ratings. When the archive contains an
+Chess.com publishes post-game ratings. For a rated game with an
 earlier rated game in the same time class, the review uses the owner's
 previous rating and estimates the opponent's starting rating from the
 published changes. Otherwise it uses the published ratings. **Why?**
 identifies which source the review used. Either can reflect the result.
 Research fits require prior ratings for both players.
+
+When an export lacks clock readings, the review hides uncertain move
+times and skips the whole-game clock comparison. In an incomplete game,
+the parser can carry a previous reading forward. The display treats a
+repeated value as unknown until that player's clock changes. It needs
+two known readings to show the time spent on a move. Fully recorded
+games keep repeated values, including moves that took zero seconds.
 
 The clock comparison moves the reviewed player's clock up to ten seconds
 toward its starting value. The summary averages the effect across decisions

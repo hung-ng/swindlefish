@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ParsedGame } from "../lichess/pgn";
+import { parsePgn, type ParsedGame } from "../lichess/pgn";
 import { GamePicker } from "./GamePicker";
 
 const GAME: ParsedGame = {
@@ -46,6 +46,31 @@ function renderPicker(overrides = {}) {
 }
 
 describe("GamePicker", () => {
+  it("omits the trace when only the opponent has clock readings", () => {
+    const game = parsePgn(`[White "alice"]
+[Black "bob"]
+[TimeControl "180+2"]
+
+1. e4 e5 { [%clk 0:02:53] } 2. Nf3 *`);
+    const { container } = renderPicker({ games: [game], pageGames: [game] });
+    expect(container.querySelector(".clock-spark")).toBeNull();
+    expect(screen.queryByText(/^low /)).toBeNull();
+  });
+
+  it("keeps confirmed readings in the picker and passes the original clocks to analysis", async () => {
+    const game = parsePgn(`[White "alice"]
+[Black "bob"]
+[TimeControl "60+2"]
+
+1. e4 e5 { [%clk 0:00:59] } 2. Nf3 { [%clk 0:01:02] } *`);
+    const { props } = renderPicker({ games: [game], pageGames: [game] });
+    expect(screen.getByText("1 recent game is ready.")).toBeVisible();
+    expect(screen.getByLabelText("Lowest recorded clock time: 1:02")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /vs bob/ }));
+    expect(props.onReview).toHaveBeenCalledWith(game);
+    expect(game.positions[0].whiteClockAfter).toBe(60);
+  });
+
   it("makes the landing page available from the returning screen", async () => {
     const user = userEvent.setup();
     const { props } = renderPicker();

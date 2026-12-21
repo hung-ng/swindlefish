@@ -30,6 +30,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function ReviewRail({
   frames,
   archiveRatings,
+  incompleteClocks,
   playback,
   game,
   whiteName,
@@ -43,6 +44,7 @@ export function ReviewRail({
 }: {
   frames: MoveFrame[];
   archiveRatings?: ParsedGame["archiveRatings"];
+  incompleteClocks?: boolean;
   playback: Playback;
   game: ReviewedGame | null;
   whiteName: string;
@@ -149,7 +151,7 @@ export function ReviewRail({
         id={`${baseId}-panel-${tab}`}
         role="tabpanel"
         aria-labelledby={`${baseId}-tab-${tab}`}
-        className="rail-panel"
+        className={tab === "moves" ? "rail-panel moves-panel" : "rail-panel"}
       >
         {tab === "moments" ? (
           <MomentsPanel
@@ -215,6 +217,7 @@ export function ReviewRail({
         {tab === "game" ? (
           <GamePanel
             summary={summary}
+            incompleteClocks={incompleteClocks}
             isComplete={wholeGameReady}
             progress={progress}
             onSelectMoment={(ply) => {

@@ -10,6 +10,7 @@ export type RenderedFixture =
   | "incomplete"
   | "unlock"
   | "moments"
+  | "detail"
   | "scratch"
   | "promotion"
   | "failed"
@@ -20,6 +21,7 @@ const FIXTURES = new Set<RenderedFixture>([
   "incomplete",
   "unlock",
   "moments",
+  "detail",
   "scratch",
   "promotion",
   "failed",
@@ -44,7 +46,7 @@ const OPENING_MOVES = `
 9. h3 { [%clk 0:01:05] } Nb8 { [%clk 0:01:22] }
 10. d4 { [%clk 0:00:41] } Nbd7 { [%clk 0:01:10] } 1-0`;
 
-function openingPgn(args: { names?: "long"; clock?: boolean } = {}): string {
+function openingPgn(args: { names?: "long"; clock?: boolean; short?: boolean } = {}): string {
   const white = args.names === "long"
     ? "Alexandria-Cassandra Verylongsurname"
     : "Alexandra";
@@ -52,9 +54,8 @@ function openingPgn(args: { names?: "long"; clock?: boolean } = {}): string {
     ? "Bartholomew-Maximilian Longsurname"
     : "Basil";
   const clock = args.clock === false ? "" : '[TimeControl "180+0"]\n';
-  const moves = args.clock === false
-    ? OPENING_MOVES.replaceAll(/\s*\{ \[%clk [^}]+\] \}/g, "")
-    : OPENING_MOVES;
+  const score = args.short ? OPENING_MOVES.split("\n5.")[0] + " 1-0" : OPENING_MOVES;
+  const moves = args.clock === false ? score.replaceAll(/\s*\{ \[%clk [^}]+\] \}/g, "") : score;
   return `[Event "Rendered fixture"]
 [Site "https://lichess.org/rendered-fixture"]
 [White "${white}"]
@@ -187,6 +188,7 @@ export function RenderedFixtureApp({ fixture }: { fixture: RenderedFixture }) {
       ? PROMOTION_PGN
       : openingPgn({
           names: fixture === "game-long" ? "long" : undefined,
+          short: fixture === "detail",
           clock: !missing,
         }),
   );
@@ -194,6 +196,19 @@ export function RenderedFixtureApp({ fixture }: { fixture: RenderedFixture }) {
   const reviewed = promotion
     ? null
     : reviewedGame(game, missing ? "quiet" : "moments", incomplete ? 4 : undefined);
+  if (fixture === "detail" && reviewed) {
+    const move = reviewed.positions[2];
+    move.mistakeRisk = 0.23;
+    move.likelyMoves = [
+      { san: "Nf3", uci: "g1f3", probability: 0.52 },
+      { san: "Nc3", uci: "b1c3", probability: 0.31 },
+      { san: "Bc4", uci: "f1c4", probability: 0.17 },
+    ];
+    move.afterForecast = {
+      score: 0.71,
+      outcome: { win: 0.67, draw: 0.08, loss: 0.25, flag: 0.02 },
+    };
+  }
 
   return (
     <div data-render-fixture={fixture}>

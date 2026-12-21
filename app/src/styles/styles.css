@@ -1415,6 +1415,13 @@
   overflow: hidden;
 }
 
+.moves-panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
 .moments-empty {
   margin: 0;
   padding: var(--space-4);
@@ -1909,13 +1916,30 @@
  * routine scrolling region.
  */
 @media (min-width: 800px), (orientation: landscape) and (min-width: 640px) {
+  /* Private builds put a label above the app. Let it take as many lines as it needs. */
+  body:has(.review-workspace) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  #root:has(.review-workspace) {
+    flex: 1;
+    min-height: 0;
+  }
+
+  [data-render-fixture] {
+    height: 100%;
+  }
+
   .review-workspace {
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
     grid-template-areas:
       "toolbar toolbar"
       "board rail";
-    height: 100dvh;
+    height: 100%;
     min-height: 0;
     overflow: hidden;
   }
@@ -1923,7 +1947,7 @@
 
 /* Below that the board is width-bound rather than height-bound, so it stays
    legible on a narrow screen instead of collapsing to the leftover height. */
-@media (max-width: 799px) {
+@media (max-width: 639px), (max-width: 799px) and (orientation: portrait) {
   /*
    * The stack is content-sized here, so it has no definite height to be a size
    * container against — `100cqh` would resolve to zero and take the board with
@@ -1942,6 +1966,24 @@
        the square stops short of them or they push the page sideways. The overhang
        is one-sided, hence the full amount here rather than half. */
     --board-side: calc(100cqw - var(--gutter) - 24px);
+  }
+}
+
+/* A landscape phone needs room for all five controls beside the move list. */
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 500px) {
+  .review-workspace {
+    grid-template-columns: minmax(0, 1fr) min(47vw, 24rem);
+    gap: var(--space-1);
+  }
+
+  .workspace-board,
+  .board-footer {
+    gap: var(--space-1);
+  }
+
+  .board-stack > .player-strip {
+    width: 100%;
+    padding-left: var(--space-1);
   }
 }
 
@@ -2563,12 +2605,14 @@
 }
 
 .insight-popover {
+  /* Span the table and navigation rows, even when the game has just one move. */
   position: absolute;
-  top: calc(100% - 1px);
+  grid-row: 2 / -1;
+  top: 0;
   left: var(--space-3);
   right: var(--space-3);
   z-index: 4;
-  max-height: min(24rem, calc(100dvh - 13rem));
+  max-height: min(100%, 24rem, calc(100dvh - 13rem));
   overflow-y: auto;
   /* Scrolling to this overlay's end must not start scrolling the rail behind it. */
   overscroll-behavior: contain;
@@ -2577,6 +2621,10 @@
   border-radius: var(--radius);
   background: var(--surface-raised);
   box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+
+.insight-popover:focus-visible {
+  outline-offset: -3px;
 }
 
 .insight-popover .insight-figures {

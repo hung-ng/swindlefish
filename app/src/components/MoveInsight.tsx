@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { SEARCH_DEPTH, USE_NNUE } from "../engine/evaluator";
 import type { ParsedGame } from "../lichess/pgn";
 import { ACTIVE_CURVE } from "../model/curve";
@@ -102,15 +102,19 @@ export function MoveInsight({ data, archiveRatings }: {
   archiveRatings?: ParsedGame["archiveRatings"];
 }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const detailId = useId();
 
-  useEffect(() => {
-    if (!expanded) return undefined;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false);
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [expanded]);
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    // Let the browser scroll the detail and activate the button with Space.
+    // Neither action should trigger the review's playback shortcuts.
+    if (event.currentTarget === detail.current || event.key === " ") event.stopPropagation();
+    if (expanded && event.key === "Escape") {
+      setExpanded(false);
+      toggle.current?.focus();
+    }
+  }
 
   if (data === null) {
     return (
@@ -127,43 +131,65 @@ export function MoveInsight({ data, archiveRatings }: {
   const narrow = data.narrowness.state === "narrow" ? data.narrowness : null;
 
   return (
-    <section className="move-insight" aria-label="Current move">
-      <p className="insight-line">
-        <span className="insight-san">{data.san}</span>
-        {data.classification === null ? (
-          <span className="move-cost-phrase is-pending">Evaluation pending</span>
-        ) : null}
-        {narrow ? (
-          <span className="move-narrow-phrase">
-            narrow {narrow.k}/{narrow.candidateCount}
+    <>
+      <section className="move-insight" aria-label="Current move">
+        <p className="insight-line">
+          <span className="insight-san">{data.san}</span>
+          {data.classification === null ? (
+            <span className="move-cost-phrase is-pending">Evaluation pending</span>
+          ) : null}
+          {narrow ? (
+            <span className="move-narrow-phrase">
+              narrow {narrow.k}/{narrow.candidateCount}
+            </span>
+          ) : null}
+          {phrase !== null ? (
+            <span className={`move-cost-phrase ${data.classification!.label}`}>
+              {phrase}
+            </span>
+          ) : null}
+          <span className="insight-mover">
+            {data.moverName ?? (data.moverIsWhite ? "White" : "Black")}
+            {data.secondsSpent !== null
+              ? ` · ${formatSpent(data.secondsSpent)} spent`
+              : ""}
           </span>
-        ) : null}
-        {phrase !== null ? (
-          <span className={`move-cost-phrase ${data.classification!.label}`}>
-            {phrase}
-          </span>
-        ) : null}
-        <span className="insight-mover">
-          {data.moverName ?? (data.moverIsWhite ? "White" : "Black")}
-          {data.secondsSpent !== null
-            ? ` · ${formatSpent(data.secondsSpent)} spent`
-            : ""}
-        </span>
-      </p>
+        </p>
 
-      <button
-        type="button"
-        className="insight-why"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-      >
-        {expanded ? "Hide detail" : "Why?"}
-      </button>
+        <button
+          ref={toggle}
+          type="button"
+          className="insight-why"
+          aria-expanded={expanded}
+          aria-controls={expanded ? detailId : undefined}
+          onBlur={(event) => {
+            if (event.relatedTarget !== detail.current) setExpanded(false);
+          }}
+          onMouseDown={(event) => {
+            // WebKit otherwise blurs the detail before the toggle receives its click.
+            if (expanded) event.preventDefault();
+          }}
+          onKeyDown={onKeyDown}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setExpanded((value) => !value);
+          }}
+        >
+          {expanded ? "Hide detail" : "Why?"}
+        </button>
+      </section>
 
       {expanded ? (
         <div
+          ref={detail}
+          id={detailId}
           className="insight-popover"
           role="region"
+          tabIndex={0}
+          onBlur={(event) => {
+            if (event.relatedTarget !== toggle.current) setExpanded(false);
+          }}
+          onKeyDown={onKeyDown}
           aria-label={`Why ${data.san} changed the practical score`}
         >
           {!data.scratch && (import.meta.env.MODE === "trial" || SEARCH_DEPTH === 11) && (
@@ -178,7 +204,7 @@ export function MoveInsight({ data, archiveRatings }: {
             <p className="method-note">
               {archiveRatings === "estimated"
                 ? "The opponent’s starting rating is estimated from Chess.com’s post-game ratings."
-                : "Earlier ratings were unavailable. This review uses Chess.com’s published ratings, which can reflect the result."}
+                : "This review uses Chess.com's published ratings, which can reflect the result."}
             </p>
           )}
           <dl className="insight-figures">
@@ -239,7 +265,7 @@ export function MoveInsight({ data, archiveRatings }: {
           <p className="method-note">
             {data.scratch
               ? "This variation keeps the clocks at the starting position of the line. The score uses no game history."
-              : "Move cost holds the clocks and history fixed. The board score updates both."}
+              : "Move cost holds the clocks fixed. The board score reflects the position after the move."}
           </p>
           {data.narrowness.state === "inapplicable" ? (
             <p className="method-note">
@@ -249,6 +275,6 @@ export function MoveInsight({ data, archiveRatings }: {
           ) : null}
         </div>
       ) : null}
-    </section>
+    </>
   );
 }

@@ -87,7 +87,7 @@ describe("the game picker row", () => {
     seed([parsePgn(TIMED)]);
     render(<App />);
     // "low 4s" on its own is too terse to be read out of context.
-    expect(screen.getByLabelText("Lowest clock reached: 4s")).toBeInTheDocument();
+    expect(screen.getByLabelText("Lowest recorded clock time: 4s")).toBeInTheDocument();
   });
 
   it("shows the opponent's rating, not the account's own", () => {

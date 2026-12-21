@@ -82,6 +82,7 @@ describe("MoveInsight", () => {
     render(<MoveInsight archiveRatings={source} data={insightFromFrame(frame(), "Bob")} />);
     await user.click(screen.getByRole("button", { name: "Why?" }));
     expect(screen.getByText(source === "estimated" ? /estimated from Chess.com/ : /reflect the result/)).toBeVisible();
+    expect(screen.queryByText(/earlier ratings were unavailable/i)).toBeNull();
   });
 
   it("shows three likely moves and explains which moves the probabilities cover", async () => {
@@ -173,6 +174,8 @@ describe("MoveInsight", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
     expect(screen.getByText("Move cost")).toBeInTheDocument();
+    expect(screen.getByText(/Move cost holds the clocks fixed/)).toBeVisible();
+    expect(screen.queryByText(/history/i)).toBeNull();
     expect(screen.queryByText(/cost to/i)).not.toBeInTheDocument();
   });
 
@@ -215,10 +218,16 @@ describe("MoveInsight", () => {
 
   it("closes the detail overlay with Escape", async () => {
     render(insight());
-    await userEvent.click(screen.getByRole("button", { name: "Why?" }));
-    expect(screen.getByRole("region", { name: /why f6 changed/i })).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Why?" });
+    await userEvent.click(toggle);
+    const detail = screen.getByRole("region", { name: /why f6 changed/i });
+    expect(toggle).toHaveAttribute("aria-controls", detail.id);
+    await userEvent.tab();
+    expect(detail).toHaveFocus();
 
     await userEvent.keyboard("{Escape}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(
       screen.queryByRole("region", { name: /why f6 changed/i }),
     ).not.toBeInTheDocument();

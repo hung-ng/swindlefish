@@ -161,6 +161,79 @@ describe("ReviewWorkspace", () => {
     expect(container.querySelector(".player-spent")).toBeNull();
   });
 
+  it.each([0, 2])("leaves both elapsed times around a missing tag blank in 3+%i", async (increment) => {
+    const game = parsePgn(`[White "Alice"]
+[Black "bob"]
+[TimeControl "180+${increment}"]
+
+1. e4 { [%clk 0:02:55] } e5 2. Nf3 { [%clk 0:02:51] } Nc6 { [%clk 0:02:50] }
+3. Bb5 { [%clk 0:02:48] } a6 { [%clk 0:02:45] } *`);
+    renderWorkspace({ game });
+    const move = (san: string) => screen.getByRole("button", { name: new RegExp("^" + san) });
+    expect(move("e5")).not.toHaveTextContent(/\d+\.\ds/);
+    expect(move("Nc6")).not.toHaveTextContent(/\d+\.\ds/);
+    expect(move("Nf3")).toHaveTextContent(`${4 + increment}.0s`);
+    expect(move("a6")).toHaveTextContent(`${5 + increment}.0s`);
+
+    await userEvent.click(move("e5"));
+    expect(screen.getByLabelText("Clock for bob")).toHaveTextContent("Unknown");
+    expect(screen.queryByText(/spent/)).toBeNull();
+    await userEvent.click(move("Nf3"));
+    expect(screen.getByLabelText("Clock for bob")).toHaveTextContent("Unknown");
+    expect(screen.getByLabelText("Clock for Alice")).toHaveTextContent("2:51");
+    await userEvent.click(move("Nc6"));
+    expect(screen.getByLabelText("Clock for bob")).toHaveTextContent("2:50");
+    expect(screen.queryByText(/spent/)).toBeNull();
+  });
+
+  it("keeps equal readings and true zero times in a fully tagged game", () => {
+    renderWorkspace({ game: parsePgn(PGN.replace("0:02:55", "0:03:00")) });
+    expect(screen.getByRole("button", { name: /^e4/ })).toHaveTextContent("0.0s");
+  });
+
+  it("keeps an unknown clock unknown in a variation and after returning to the game", async () => {
+    const game = parsePgn(PGN.replace(" { [%clk 0:02:55] }", ""));
+    renderWorkspace({ game, analysisServices: { analyse: async (fen: string) => candidates(fen) } });
+    await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
+    act(() => ground.latest.movable.events.after("c7", "c5"));
+    const back = await screen.findByRole("button", { name: "Return to game" });
+    expect(screen.getByLabelText("Clock for Alice")).toHaveTextContent("Unknown");
+    expect(screen.getByLabelText("Clock for bob")).toHaveTextContent("3:00");
+    await userEvent.click(back);
+    expect(screen.getByLabelText("Clock for Alice")).toHaveTextContent("Unknown");
+  });
+
+  it("explains missing readings when the starting time is known", async () => {
+    const game = parsePgn(`[White "Alice"]
+[Black "bob"]
+[TimeControl "180+0"]
+
+1. e4 *`);
+    renderWorkspace({ game, reviewed: { ...reviewedAtFirstMove(game, "good"), initialClock: null } });
+    await userEvent.click(screen.getByRole("tab", { name: "Game" }));
+    expect(screen.getByText(/some moves have no recorded time/)).toBeVisible();
+    expect(screen.queryByText(/starting time was not published/)).toBeNull();
+  });
+
+  it("lets the keyboard scroll the move explanation and reach the unobscured score", async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    const first = screen.getByRole("button", { name: /^e4/ });
+    await user.click(first);
+    const toggle = screen.getByRole("button", { name: "Why?" });
+    toggle.focus();
+    await user.keyboard(" ");
+    await user.tab();
+    const detail = screen.getByRole("region", { name: /why e4 changed/i });
+    expect(detail).toHaveFocus();
+    await user.keyboard("{End}{Home} ");
+    expect(first).toHaveAttribute("aria-current", "true");
+    expect(detail).toHaveFocus();
+    await user.tab();
+    expect(first).toHaveFocus();
+    expect(detail).not.toBeInTheDocument();
+  });
+
   it("renders the complete score before any grade exists", () => {
     // Plan 018 §7: all SAN rows exist as soon as the PGN parses.
     renderWorkspace();
