@@ -55,6 +55,13 @@ class UCIEngine:
         self._reader = threading.Thread(target=self._pump, daemon=True)
         self._reader.start()
 
+        try:
+            self._handshake()
+        except BaseException:
+            self.close()
+            raise
+
+    def _handshake(self) -> None:
         self.send("uci")
         handshake = self.read_until("uciok")
         identity = next(
@@ -67,7 +74,6 @@ class UCIEngine:
         )
         if not identity:
             command = self.command[0]
-            self.close()
             raise RuntimeError(f"engine {command} did not report a UCI identity")
         self.identity = identity
         for name, value in self._options.items():
@@ -160,13 +166,19 @@ class EnginePool(Generic[K]):
     def __init__(self, factory: Callable[[K], UCIEngine]) -> None:
         self._factory = factory
         self._engines: dict[K, UCIEngine] = {}
+        self._identities: set[str] = set()
 
     def get(self, key: K) -> UCIEngine:
         engine = self._engines.get(key)
         if engine is None or not engine.is_alive:
             engine = self._factory(key)
             self._engines[key] = engine
+        self._identities.add(engine.identity)
         return engine
+
+    @property
+    def identities(self) -> set[str]:
+        return self._identities | {engine.identity for engine in self._engines.values()}
 
     def close(self) -> None:
         for engine in self._engines.values():

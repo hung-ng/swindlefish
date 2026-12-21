@@ -114,7 +114,6 @@ class MaiaPool:
         self.weights_dir = Path(weights_dir)
         self.backend = backend
         self._pool: EnginePool[int] = EnginePool(self._make)
-        self._identities: set[str] = set()
 
     def _make(self, rating: int) -> MaiaEngine:
         return MaiaEngine(self.weights_dir / f"maia-{rating}.pb.gz", backend=self.backend)
@@ -124,7 +123,6 @@ class MaiaPool:
             raise ValueError(f"no Maia network for rating {rating}; have {MAIA_RATINGS}")
         engine = self._pool.get(rating)
         assert isinstance(engine, MaiaEngine)
-        self._identities.add(engine.identity)
         return engine
 
     @property
@@ -137,8 +135,7 @@ class MaiaPool:
         write their output once the pool is closed. Two builds in one run are
         joined rather than hidden.
         """
-        live = {engine.identity for engine in self._pool._engines.values()}
-        seen = sorted(self._identities | live)
+        seen = sorted(self._pool.identities)
         return "; ".join(seen) if seen else None
 
     def policy(self, board: chess.Board, rating: int) -> dict[chess.Move, float]:
