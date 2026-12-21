@@ -25,6 +25,18 @@ The [v6.1 instructions](v61-reproduction.md) describe the Lichess windows, Stock
 
 The `worst_decile` fields measure absolute error on the 0 to 1 scale in ten equal-count groups sorted by forecast, with the comparison's weights within each group. The separate `worst_pp` follows the [grading convention](../research/scripts/grading_calibration.py). It uses every turn equally and groups tied forecasts together at quantile boundaries, in percentage points. These quantities can differ when forecasts tie. Where present, player intervals sum centered loss contributions over each account in either color and subtract the contribution of each unordered pair to avoid counting rematches twice.
 
+## Scores and clocks
+
+The [initial plan](next-protocol.md) and [follow-up choices](next-followup.md) identify the samples. The fetch command uses eight byte ranges of the [November 2026 Lichess archive](https://database.lichess.org/). The narrower rule reads its two coefficients from the first run.
+
+```sh
+python research/scripts/next_time.py
+python research/scripts/next_fresh_sample.py fetch
+python research/scripts/next_fresh_sample.py search
+python research/scripts/next_fresh.py
+python research/scripts/next_clock_scope.py
+```
+
 ## Chess.com
 
 An exact rerun needs the original [ADR 026](decisions/026-curve-v4-gradient-boosted-trees-on-game-history.md) archives, including usernames and historical API responses. The public repository excludes those records. Recollecting the same number of games today cannot reproduce the same sample. See the [v5 setup](v5-reproduction.md) for earlier artifacts.

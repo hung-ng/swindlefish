@@ -41,7 +41,7 @@ To approximate the app, we used one exact rating per game, choosing the owner by
 
 ## Refitting on fresh evaluations
 
-After seeing the Lichess settings beat the original Chess.com settings, we specified a refit and repeated the six-coefficient calibration on the corrected fit games. We kept the trees fixed. The calibration adjusts the engine forecast and rating gap by phase, with a short-game rating term and a term for color. A separate variant also fits the constrained clock and evaluation correction.
+After seeing the Lichess settings beat the original Chess.com settings, we [specified a refit](next-followup.md) and repeated the six-coefficient calibration on the corrected fit games. We kept the trees fixed. The calibration adjusts the engine forecast and rating gap by phase, with a short-game rating term and a term for color. A separate variant also fits the constrained clock and evaluation correction.
 
 The new six coefficients lowered log loss by 0.00229 versus the old Chess.com settings. The paired interval for the change was −0.00359 to −0.00100. The maximum calibration error across turn-level quantile bins fell from 4.36 to 1.84 percentage points. Against the full Lichess settings the change was −0.00065, with an interval of −0.00202 to +0.00071. Several settings were close. The smallest loss alone does not establish which will perform best on new players.
 
