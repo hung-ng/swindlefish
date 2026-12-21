@@ -1,0 +1,8 @@
+# Collapse exported data on GitHub. Git keeps ordinary text diffs.
+/app/src/model/*.json linguist-generated=true
+/app/src/model/fixtures/*.json linguist-generated=true
+/research/swindlefish/winprob/policy_v61.json linguist-generated=true
+/docs/*-results.json linguist-generated=true
+/docs/v62-clock.json linguist-generated=true
+/docs/v62-replay.json linguist-generated=true
+/docs/grading-november.json linguist-generated=true

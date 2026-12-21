@@ -28,7 +28,7 @@ from swindlefish.winprob.fit import (
 from swindlefish.winprob.model import DEFAULT_COEFFICIENTS_PATH
 
 OUT_PATH = Path("app/src/model/goldens.json")
-V34_OUT_PATH = Path("app/src/model/goldensV34.json")
+V34_OUT_PATH = Path("app/src/model/fixtures/goldensV34.json")
 V34_FEATURE_SET = "v3_flag_inc_r"
 
 EVALS = [-10000, -1000, -450, -120, 0, 35, 120, 450, 1000, 10000]
@@ -132,20 +132,19 @@ def main_v34(report_path: Path) -> None:
         feature_set=V34_FEATURE_SET, base_seconds=arr[:, 6], increment=arr[:, 7],
     )  # fmt: skip
     scores = predict_guarded(features, coefficients, intercept, V34_FEATURE_SET)
-    cases = [
-        {
-            "evalCp": int(row[0]),
-            "stmRating": int(row[1]),
-            "oppRating": int(row[2]),
-            "stmClock": float(row[3]),
-            "oppClock": float(row[4]),
-            "isMate": bool(row[5]),
-            "baseSeconds": int(row[6]),
-            "increment": int(row[7]),
-            "expected": float(score),
-        }
-        for row, score in zip(rows, scores, strict=True)
-    ]
+    # Store each field name once for the entire grid. Keep Python's original numeric types.
+    cases = {
+        "evalCp": arr[:, 0].astype(int).tolist(),
+        "stmRating": arr[:, 1].astype(int).tolist(),
+        "oppRating": arr[:, 2].astype(int).tolist(),
+        "stmClock": arr[:, 3].tolist(),
+        "oppClock": arr[:, 4].tolist(),
+        "isMate": arr[:, 5].astype(bool).tolist(),
+        "baseSeconds": arr[:, 6].astype(int).tolist(),
+        "increment": arr[:, 7].astype(int).tolist(),
+        "expected": scores.tolist(),
+    }
+    V34_OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     V34_OUT_PATH.write_text(
         json.dumps(
             {
@@ -156,10 +155,12 @@ def main_v34(report_path: Path) -> None:
                 "intercept": fit["intercept"],
                 "cases": cases,
             },
-            indent=1,
+            separators=(",", ":"),
+            allow_nan=False,
         )
+        + "\n"
     )
-    print(f"wrote {len(cases)} cases to {V34_OUT_PATH}")
+    print(f"wrote {len(rows)} cases to {V34_OUT_PATH}")
 
 
 FEATURES_OUT_PATH = Path("app/src/model/featureGoldens.json")
@@ -206,8 +207,9 @@ def main_features(feature_set: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--v34", type=Path, metavar="REPORT", help="data/v34_report.json")
-    parser.add_argument("--features", metavar="FEATURE_SET", help="e.g. v3_flag_inc_r")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--v34", type=Path, metavar="REPORT", help="data/v34_report.json")
+    mode.add_argument("--features", metavar="FEATURE_SET", help="e.g. v3_flag_inc_r")
     args = parser.parse_args()
     if args.features:
         main_features(args.features)

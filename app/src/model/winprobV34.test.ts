@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import goldens from "./goldensV34.json";
+import goldens from "./fixtures/goldensV34.json";
 import { COEFFICIENTS_V34, INTERCEPT_V34 } from "./coefficientsV34";
 import { FEATURE_NAMES_V34 } from "./featuresV34";
 import { practicalScore } from "./winprob";
@@ -15,22 +15,23 @@ describe("v3.4 coefficients", () => {
 
 describe("practicalScore with the v3.4 curve", () => {
   it("matches every guaranteed Python golden to within 1e-9", () => {
-    expect(goldens.cases.length).toBeGreaterThan(12000);
-    for (const c of goldens.cases) {
+    const c = goldens.cases;
+    for (const column of Object.values(c)) expect(column).toHaveLength(12375);
+    for (let i = 0; i < c.expected.length; i++) {
       const actual = practicalScore(
         {
-          evalCp: c.evalCp,
-          stmRating: c.stmRating,
-          oppRating: c.oppRating,
-          stmClock: c.stmClock,
-          oppClock: c.oppClock,
-          isMate: c.isMate,
-          baseSeconds: c.baseSeconds,
-          increment: c.increment,
+          evalCp: c.evalCp[i],
+          stmRating: c.stmRating[i],
+          oppRating: c.oppRating[i],
+          stmClock: c.stmClock[i],
+          oppClock: c.oppClock[i],
+          isMate: c.isMate[i],
+          baseSeconds: c.baseSeconds[i],
+          increment: c.increment[i],
         },
         "v3.4",
       );
-      expect(Math.abs(actual - c.expected)).toBeLessThan(1e-9);
+      expect(Math.abs(actual - c.expected[i]), `v3.4 case ${i}`).toBeLessThan(1e-9);
     }
   });
 
