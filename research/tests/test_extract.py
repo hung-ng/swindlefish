@@ -55,6 +55,25 @@ MATE_GAME = """[Event "Rated Blitz game"]
 """
 
 
+def test_no_comment_does_not_shift_the_player_or_result():
+    text = GAME.replace("{ [%eval 0.24] [%clk 0:02:58] }", "")
+    fast = extract_positions(text)
+    expected = extract_positions(text, include_fen=True)
+    assert fast == [replace(row, fen=None, move_uci=None) for row in expected]
+    assert [(r.ply, r.eval_cp, r.stm_rating, r.result) for r in fast] == [
+        (1, -17, 2257, 1.0),
+        (3, 7, 2257, 1.0),
+    ]
+
+
+def test_leading_comment_cannot_replace_a_missing_annotation():
+    text = GAME.replace("1. d4", "1. {An introduction} d4")
+    text = text.replace("{ [%eval 0.24] [%clk 0:02:58] }", "")
+    expected = extract_positions(text, include_fen=True)
+    assert expected and expected[0].ply == 1
+    assert extract_positions(text) == [replace(row, fen=None, move_uci=None) for row in expected]
+
+
 def test_parse_headers():
     headers = parse_headers(GAME)
     assert headers["Result"] == "0-1"
