@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "research/scripts"))
 
 import compact_reports as reports  # noqa: E402
+import generate_winprob_goldens as goldens  # noqa: E402
 
 
 def test_reports_are_compact_and_exclude_frozen_inputs():
@@ -47,3 +49,29 @@ def test_reports_refuse_lossy_or_nonfinite_input(tmp_path, text):
     with pytest.raises(ValueError):
         reports.reformat(path, check=False)
     assert path.read_text() == text
+
+
+def test_v34_reconstructs_the_exact_frozen_bytes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manifest = Path("docs/grading-freeze.json")
+    manifest.parent.mkdir()
+    manifest.write_bytes((ROOT / manifest).read_bytes())
+    compact = goldens.V34_OUT_PATH
+    compact.parent.mkdir(parents=True)
+    compact.write_bytes((ROOT / compact).read_bytes())
+    original = goldens.FROZEN_V34
+    goldens.restore_v34()
+    expected = json.loads(manifest.read_bytes())["files"][original.as_posix()]
+    assert hashlib.sha256(original.read_bytes()).hexdigest() == expected
+    assert len(json.loads(original.read_bytes())["cases"]) == 12375
+    goldens.restore_v34()
+    original.write_bytes(b"other study")
+    with pytest.raises(ValueError, match="Refusing"):
+        goldens.restore_v34()
+    assert original.read_bytes() == b"other study"
+    fixture = json.loads(compact.read_bytes())
+    fixture["cases"]["expected"][0] = 0
+    compact.write_text(json.dumps(fixture))
+    with pytest.raises(ValueError, match="differs"):
+        goldens.restore_v34()
+    assert original.read_bytes() == b"other study"

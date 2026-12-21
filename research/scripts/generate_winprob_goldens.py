@@ -13,6 +13,7 @@ off-by-one in the port would otherwise hide.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from swindlefish.winprob.model import DEFAULT_COEFFICIENTS_PATH
 
 OUT_PATH = Path("app/src/model/goldens.json")
 V34_OUT_PATH = Path("app/src/model/fixtures/goldensV34.json")
+FROZEN_V34 = Path("app/src/model/goldensV34.json")
 V34_FEATURE_SET = "v3_flag_inc_r"
 
 EVALS = [-10000, -1000, -450, -120, 0, 35, 120, 450, 1000, 10000]
@@ -99,6 +101,25 @@ V34_EVALS = [-10000, -1000, -450, -120, 0, 120, 450, 1000, 10000]
 V34_RATINGS = [900, 1600, 2100]
 V34_CLOCKS = [0.0, 2.0, 7.0, 95.0, 400.0]
 V34_TIME_CONTROLS = [(0, 1), (60, 0), (180, 0), (180, 2), (600, 5)]
+
+
+def restore_v34() -> None:
+    """Restore the exact bytes recorded before the December grading study."""
+    document = json.loads(V34_OUT_PATH.read_bytes())
+    columns = document["cases"]
+    document["cases"] = [
+        dict(zip(columns, row, strict=True)) for row in zip(*columns.values(), strict=True)
+    ]
+    data = json.dumps(document, indent=1, allow_nan=False).encode()
+    frozen = json.loads(Path("docs/grading-freeze.json").read_bytes())
+    if hashlib.sha256(data).hexdigest() != frozen["files"][FROZEN_V34.as_posix()]:
+        raise ValueError("The v3.4 fixture differs from the December study")
+    if FROZEN_V34.exists():
+        if FROZEN_V34.read_bytes() != data:
+            raise ValueError(f"Refusing to replace a different fixture at {FROZEN_V34}")
+        return
+    with FROZEN_V34.open("xb") as out:
+        out.write(data)
 
 
 def main_v34(report_path: Path) -> None:
@@ -210,10 +231,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--v34", type=Path, metavar="REPORT", help="data/v34_report.json")
     mode.add_argument("--features", metavar="FEATURE_SET", help="e.g. v3_flag_inc_r")
+    mode.add_argument("--restore-v34", action="store_true", help=restore_v34.__doc__)
     args = parser.parse_args()
     if args.features:
         main_features(args.features)
     elif args.v34:
         main_v34(args.v34)
+    elif args.restore_v34:
+        restore_v34()
     else:
         main()

@@ -115,10 +115,10 @@ test](v62-experiments.md#whole-game-forecasts) also found a larger
 gap than the target, but it could not distinguish v6.1 from v6 on
 average loss.
 
-I would keep the weights fixed and test the actual grading settings
-on fresh games. The [existing December checks](v6-reproduction.md)
-cover older models. They cannot settle the release decision for
-v6.1 with the app's mix of single-line and 20-line searches.
+The [follow-up study](grading.md) tested the actual grading settings
+on 2,000 more November games. It has a [separate December check](grading-december.md)
+for v6.1 with the app's mix of single-line and 20-line searches.
+The [earlier checks](v6-reproduction.md) cover older models.
 
 ## Predicting human moves
 
