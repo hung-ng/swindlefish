@@ -132,6 +132,7 @@ def game_rows(game: dict, plies: list[int]) -> dict[str, list]:
     legal = game["legal_moves"]
     in_check = game["in_check"]
     base = float(game["base_seconds"])
+    starts = game.get("starts", (base, base))
     increment = float(game["increment"])
     white_titled = 1.0 if game["white_title"] else 0.0
     black_titled = 1.0 if game["black_title"] else 0.0
@@ -164,7 +165,8 @@ def game_rows(game: dict, plies: list[int]) -> dict[str, list]:
         opp_rating = game["black_elo"] if white else game["white_elo"]
         out["stm_rating"].append(float(stm_rating))
         out["opp_rating"].append(float(opp_rating))
-        stm_clock = clock[i - 2] if i >= 2 else base
+        own_start, opp_start = starts if white else starts[::-1]
+        stm_clock = clock[i - 2] if i >= 2 else own_start
         opp_clock = clock[i - 1]
         out["stm_clock"].append(float(stm_clock))
         out["opp_clock"].append(float(opp_clock))
@@ -175,13 +177,13 @@ def game_rows(game: dict, plies: list[int]) -> dict[str, list]:
         # Pace. The side to move made moves i-2, i-4, ...; the opponent i-1, i-3, ...
         own = list(range(i - 2, -1, -2))
         opp = list(range(i - 1, -1, -2))
-        own_spent = [_spent(clock, base, increment, j) for j in own[:PACE_RECENT_MOVES]]
-        opp_spent = [_spent(clock, base, increment, j) for j in opp[:PACE_RECENT_MOVES]]
+        own_spent = [_spent(clock, own_start, increment, j) for j in own[:PACE_RECENT_MOVES]]
+        opp_spent = [_spent(clock, opp_start, increment, j) for j in opp[:PACE_RECENT_MOVES]]
         out["stm_last_spent"].append(own_spent[0] if own_spent else math.nan)
         out["stm_recent_spent"].append(float(np.mean(own_spent)) if own_spent else math.nan)
         moves_made = len(own)
         out["stm_mean_spent"].append(
-            max(0.0, base + increment * moves_made - stm_clock) / moves_made
+            max(0.0, own_start + increment * moves_made - stm_clock) / moves_made
             if moves_made
             else math.nan
         )
@@ -211,8 +213,8 @@ def game_rows(game: dict, plies: list[int]) -> dict[str, list]:
         drops = [window[k] - window[k + 1] for k in range(len(window) - 1)]
         out["ev_max_drop10"].append(max(drops) if drops else math.nan)
 
-        own_fast = [_spent(clock, base, increment, j) for j in own[:FAST_MOVE_WINDOW]]
-        opp_fast = [_spent(clock, base, increment, j) for j in opp[:FAST_MOVE_WINDOW]]
+        own_fast = [_spent(clock, own_start, increment, j) for j in own[:FAST_MOVE_WINDOW]]
+        opp_fast = [_spent(clock, opp_start, increment, j) for j in opp[:FAST_MOVE_WINDOW]]
         out["stm_fast_moves5"].append(float(sum(v <= FAST_MOVE_SECONDS for v in own_fast)))
         out["opp_fast_moves5"].append(float(sum(v <= FAST_MOVE_SECONDS for v in opp_fast)))
         total_clock = stm_clock + opp_clock

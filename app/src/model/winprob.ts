@@ -123,7 +123,10 @@ export function featuresV4(input: PracticalInput): number[] | null {
     v34_logit: v34,
   };
   const model = MODEL_V4;
-  return model.features.map((name) => evalDependent[name] ?? h[name] ?? Number.NaN);
+  // build_history_rows stores raw inputs as float32 and the v3.4 logit as float64.
+  return model.features.map((name) =>
+    name === "v34_logit" ? v34 : Math.fround(evalDependent[name] ?? h[name] ?? Number.NaN),
+  );
 }
 
 /**
