@@ -94,11 +94,9 @@ DIVERGENCE_STOCKFISH_RANK = 3
 RANK_CUTS = (3, 5, 10, 20)
 
 
-def is_divergent(bait_weight: float, stockfish_rank: int | None) -> bool:
+def is_divergent(bait_weight: float, stockfish_rank: int) -> bool:
     """Plan 012's divergence flag: the human model expects the bait, the engine does not."""
-    return bait_weight >= HUMAN_BAIT_RATE and (
-        stockfish_rank is None or stockfish_rank > DIVERGENCE_STOCKFISH_RANK
-    )
+    return bait_weight >= HUMAN_BAIT_RATE and stockfish_rank > DIVERGENCE_STOCKFISH_RANK
 
 
 def stockfish_rank_source(engine: StockfishEngine, depth: int) -> dict:
@@ -113,12 +111,13 @@ def stockfish_rank_source(engine: StockfishEngine, depth: int) -> dict:
 
 def bait_stockfish_rank(
     engine: StockfishEngine, after: chess.Board, bait: chess.Move, depth: int
-) -> tuple[int | None, int]:
+) -> tuple[int, int]:
     """The bait's 1-based place among *every* legal reply, by Stockfish, and that count."""
     legal = after.legal_moves.count()
     ranked = [move for move, _ in engine.candidates(after, multipv=legal, depth=depth)]
-    place = ranked.index(bait) + 1 if bait in ranked else None
-    return place, legal
+    if len(ranked) != legal or set(ranked) != set(after.legal_moves):
+        raise ValueError("Incomplete Stockfish reply ranking")
+    return ranked.index(bait) + 1, legal
 
 
 def measure_position(
@@ -320,10 +319,7 @@ def main() -> int:
     high_mass = sum(1 for r in records if r["weight"] >= HUMAN_BAIT_RATE)
     divergent_by_cut = {
         f">{cut}": sum(
-            1
-            for r in records
-            if r["weight"] >= HUMAN_BAIT_RATE
-            and (r["stockfish_rank"] is None or r["stockfish_rank"] > cut)
+            1 for r in records if r["weight"] >= HUMAN_BAIT_RATE and r["stockfish_rank"] > cut
         )
         for cut in RANK_CUTS
     }

@@ -118,6 +118,17 @@ class TestDivergenceReadsStockfish:
         assert record["stockfish_legal_replies"] == legal
 
 
+@pytest.mark.parametrize("duplicate", [True, False])
+def test_incomplete_reply_ranking_fails_even_when_bait_is_present(duplicate):
+    engine = FakeStockfish(1)
+    if duplicate:
+        engine.order[-1] = engine.order[0]
+    else:
+        engine.order.pop()
+    with pytest.raises(ValueError, match="Incomplete Stockfish"):
+        measure_position(ROW, engine, FakeOpponent(1, 0.5), depth=12, top_k=20)
+
+
 class TestIsDivergent:
     @pytest.mark.parametrize(
         ("weight", "rank", "expected"),
