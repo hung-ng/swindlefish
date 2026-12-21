@@ -1,4 +1,5 @@
 import { MATE_CP } from "../engine/uci";
+import { baseSecondsFrom } from "../lichess/pgn";
 import type { Side } from "../model/matingMaterial";
 import type { PracticalInput } from "../model/winprob";
 
@@ -33,22 +34,7 @@ export interface SourceInput {
   increment?: number | null;
 }
 
-/**
- * The base time from a TimeControl header: "180+2" -> 180, "0+1" -> 0.
- *
- * Unlike `pgn.ts`'s starting clock, base 0 is valid here when an increment
- * follows, because the model reads the base only through `max(base, 15)`. A bare
- * "0", a daily "1/259200" or an absent header is unknown.
- */
-export function baseSecondsFrom(timeControl: string | null | undefined): number | null {
-  if (!timeControl) return null;
-  const parts = timeControl.split("+");
-  if (parts.length > 2) return null;
-  const base = Number(parts[0]);
-  if (!Number.isFinite(base) || base < 0) return null;
-  if (base === 0 && parts.length === 1) return null;
-  return base;
-}
+export { baseSecondsFrom };
 
 /**
  * Fill unknown source values with the model's fallbacks, field by field.

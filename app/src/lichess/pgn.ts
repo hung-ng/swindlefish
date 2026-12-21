@@ -22,6 +22,7 @@ export interface GamePosition {
   blackClockAfter: number | null;
   /** Lichess's own eval, White's point of view, attached to `fenAfter`. */
   lichessEvalCp: number | null;
+  mateMoves?: number;
 }
 
 /**
@@ -46,6 +47,8 @@ export type GameEnding =
   | "unknown";
 
 export interface ParsedGame {
+  sourceSite?: "lichess" | "chesscom";
+  archiveRatings?: "estimated" | "published";
   id: string;
   white: string;
   black: string;
@@ -114,19 +117,14 @@ function parseHeaders(pgn: string): Record<string, string> {
   return headers;
 }
 
-/**
- * The movetext, i.e. everything after the blank line that PGN requires between
- * the header block and the moves.
- *
- * Do not reach for `lastIndexOf("]")` here: `%clk` and `%eval` tags are themselves
- * bracketed, so the last `]` in a Lichess export sits inside the final move comment
- * and slicing from it discards every comment in the game. Lichess serves CRLF, so
- * newlines are normalised before the blank line is located.
+/** Lichess may put a draw offer and a clock in adjacent comments.
+ * chess.js expects one comment per move. Leave header values alone.
  */
-function movetextOf(pgn: string): string {
-  const normalised = pgn.replace(/\r\n/g, "\n");
-  const blankLine = normalised.search(/\n\s*\n/);
-  return blankLine === -1 ? normalised : normalised.slice(blankLine);
+function joinMoveComments(pgn: string): string {
+  const text = pgn.replace(/\r\n/g, "\n");
+  const split = text.search(/\n\s*\n/);
+  const start = split < 0 ? 0 : split;
+  return text.slice(0, start) + text.slice(start).replace(/}\s*{/g, " ");
 }
 
 /** "0:03:00" or "1:02:58.5" -> seconds. */
@@ -135,15 +133,13 @@ function clockToSeconds(text: string): number {
   return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
-/**
- * Lichess writes "180+2" for 3+2, and "-" for correspondence.
- *
- * Returns null rather than 180 for an unparseable value: plan 018 §4.2 requires
- * that an unknown clock stay distinguishable from a real 3+0 game all the way to
- * the view. The model's fallback now lives in `toModelInput`.
- */
-function initialClockFrom(timeControl: string): number | null {
-  const base = Number(timeControl.split("+")[0]);
+/** Keep zero when the increment supplies all the time, as in 0+1. */
+export function baseSecondsFrom(timeControl: string | null | undefined): number | null {
+  if (!timeControl) return null;
+  const parts = timeControl.split("+");
+  if (parts.length > 2 || !parts[0].trim()) return null;
+  const base = Number(parts[0]);
+  if (base === 0 && (incrementFrom(timeControl) ?? 0) > 0) return 0;
   return Number.isFinite(base) && base > 0 ? base : null;
 }
 
@@ -270,14 +266,14 @@ function endingOf(chess: Chess, headers: Record<string, string>): GameEnding {
 
 export function parsePgn(pgn: string): ParsedGame {
   const headers = parseHeaders(pgn);
-  const declaredClock = initialClockFrom(headers.TimeControl ?? "");
+  const declaredClock = baseSecondsFrom(headers.TimeControl);
 
   const chess = new Chess();
-  chess.loadPgn(pgn);
+  chess.loadPgn(joinMoveComments(pgn));
   const history = chess.history({ verbose: true });
 
-  // Comments hold the %clk and %eval tags, one comment per ply in Lichess exports.
-  const comments = [...movetextOf(pgn).matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
+  // A missing comment must never shift later timestamps onto earlier moves.
+  const comments = new Map(chess.getComments().map(({ fen, comment }) => [fen, comment]));
 
   /**
    * A berserked player starts on half the clock with no increment, while the
@@ -319,7 +315,7 @@ export function parsePgn(pgn: string): ParsedGame {
   let clockTagged = history.length > 0;
 
   const positions: GamePosition[] = history.map((move, index) => {
-    const comment = comments[index] ?? "";
+    const comment = comments.get(move.after) ?? "";
     const stmIsWhite = move.color === "w";
 
     // Captured before the tag is applied. A `%clk` written after the SAN move
@@ -350,11 +346,14 @@ export function parsePgn(pgn: string): ParsedGame {
       blackClock: blackBefore,
       whiteClockAfter: whiteClock,
       blackClockAfter: blackClock,
+      ...(evalMatch?.[1].startsWith("#") ? { mateMoves: Math.abs(Number(evalMatch[1].slice(1))) } : {}),
       lichessEvalCp: evalMatch ? parseEval(evalMatch[1]) : null,
     };
   });
 
   return {
+    ...(/chess\.com/i.test(headers.Site ?? "") || /chess\.com/i.test(headers.Link ?? "")
+      ? { sourceSite: "chesscom" as const } : {}),
     id: gameIdFrom(headers),
     white: headers.White ?? "?",
     black: headers.Black ?? "?",
