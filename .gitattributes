@@ -6,3 +6,7 @@
 /docs/v62-clock.json linguist-generated=true
 /docs/v62-replay.json linguist-generated=true
 /docs/grading-november.json linguist-generated=true
+/docs/next-*.json linguist-generated=true
+/docs/candidate-*.json linguist-generated=true
+/docs/extension-*.json linguist-generated=true
+/docs/october-check.json linguist-generated=true

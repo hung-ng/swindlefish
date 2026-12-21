@@ -1,24 +1,19 @@
 # swindlefish
 
-**A win-probability curve calibrated to humans, and a game review tool built on it.**
+Swindlefish reviews finished chess games. It estimates how many points
+a player can expect from a position given both ratings and clocks.
+A winning position with one move that holds the advantage can be much
+harder to play than one with fifteen good choices.
 
-Every mainstream engine answers *what is the outcome of this position with perfect
-play?* That is the wrong question for a human. A 1200-rated player with 45 seconds
-on the clock is not facing perfect play — they are facing another 1200 with 45
-seconds.
-
-swindlefish re-reads your games with an evaluation conditioned on **your rating and
-both clocks**. Paste a Lichess or chess.com username and it replays each game
-position by position, running Stockfish in a Web Worker. It reports where the game
-was actually decided, how much the clock cost you, and how narrow your position
-was — the difference between a win one move holds and a win fifteen moves hold.
-
-It runs entirely in your browser. There is no backend and nothing is uploaded.
+Enter a Lichess or Chess.com username to load recent games from that
+site. Stockfish runs in a browser worker. You can compare its evaluation
+with the practical score, see how much time pressure mattered and replay
+the moves that changed the game. Swindlefish has no application server.
 
 ## Quick start
 
 ```bash
-cd app && npm install && npm run dev
+cd app && npm ci && npm run dev
 ```
 
 ## Which model to use
@@ -51,6 +46,11 @@ For a private review with Maia and the short clock model, use
 `npm run dev:trial` from `app/` after the
 [local setup](docs/v62-maia.md#local-setup). The [depth study](docs/depth11.md)
 compares three Stockfish settings on complete game histories.
+
+The [private Maia-3 study](docs/extension.md) measures move accuracy,
+warning calibration and browser memory. Its optional builds require
+[separate model downloads](docs/candidate-reproduction.md). The public
+build and offline tests work without these files.
 
 The [November grading study](docs/grading.md) tested 2,000 more
 Lichess games. V6.1 had the lowest game-weighted log loss. Its
@@ -91,13 +91,13 @@ two limits below describe the published v2 curve.
 
 ## Research setup
 
-The app needs none of this — the coefficients ship as source, so it builds from a
-fresh clone.
+The app includes its fitted coefficients. To run the research tests from
+the repository root, install the locked Python environment.
 
 ```bash
-uv sync --extra dev                            # pytest and ruff included
-uv run python research/scripts/fetch_maia.py   # 11MB of weights, not committed
-# Stockfish is installed separately (brew install stockfish)
+uv sync --frozen --extra dev
+uv run --frozen --extra dev python -m pytest -ra
+uv run --frozen --extra dev ruff check research
 ```
 
 Keep game records, engine binaries, converted networks and intermediate fits

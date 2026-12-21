@@ -141,7 +141,7 @@ for the limits of both experiments.
 `app/` is a single npm package with no workspace, so install and run from here:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -219,54 +219,26 @@ pointer-versus-keyboard tab operation in a real browser **remain outstanding** �
 they have not been checked manually either, and nothing here should be read as
 evidence that they pass.
 
-## Lichess and chess.com differ in one way that matters
+## How a review loads
 
-Both ship `%clk` on every ply, which is the input the whole product depends on.
-The difference is evaluations:
+Both sites can supply clock readings. Lichess can also include engine
+evaluations in an analysed game. When those are present, the app can
+show preliminary scores while Stockfish searches for alternatives.
+Chess.com games need local searches for the scores as well. The app
+checks up to three monthly archives for recent Chess.com games.
 
-| | Lichess | chess.com |
-|---|---|---|
-| `%clk` | yes | yes (decimal seconds) |
-| `%eval` | on analysed games | **never** (0 of 588 in a real archive) |
-| Time to first grade | ~1 ms, seeded from the PGN | one search pair, ~8 s |
-| Time to Clock Tax | immediate | after the whole game |
+Grading one move needs the position before it and the position after
+it. For Chess.com, the engine searches these pairs for the reviewed
+player first. For Lichess, it works outwards from the current position.
+The progress indicator updates as searches finish. A long game can
+take several minutes.
 
-So a Lichess review is graded before the engine starts and the engine only adds
-narrow badges, while a chess.com review has to search every position. There the
-reviewer runs in `playerMovesFirst` mode: grading your move at ply *i* needs
-searches at both *i* and *i+1*, so it walks outward in pairs and completes one of
-your moves every two searches instead of every four.
-
-**chess.com review is slow, and the arithmetic is unforgiving.** At ~4 s per
-search, an 81-move game (162 plies) is around ten minutes to analyse in full, and
-Clock Tax only appears at the end because it describes the whole game. Your moves
-do appear from the first pair onward, so it is usable while it runs — but this is
-minutes of work, not seconds, and short games are a much better experience than
-long ones. Reducing depth would fix the wait and was rejected: the narrowness
-thresholds were measured at depth 12 / multipv 20, and changing them would detach
-the badge from its evidence.
-
-chess.com's API is also paginated by month rather than "last N games", so
-`fetchRecentGames` walks backwards through up to three monthly archives — a
-single archive can be several megabytes.
-
-## Analysis is lazy
-
-A search costs seconds, so analysing a whole game front-to-back would leave the
-user staring at a spinner for minutes — and would compute the position they are
-looking at *last*. Instead `reviewGameLazily` expands outward from the visible ply
-(forward before backward, since grading a move needs the search after it) and
-re-renders after every search, so a graded move appears within a couple of searches
-rather than a couple of hundred seconds.
-
-Two things are deliberately withheld until analysis finishes: **Clock Tax** and the
-**Summary tab's whole-game figures**. Both describe the whole game, and a Clock Tax computed over half
-the positions is not a smaller number — it is a wrong one.
-
-## Engine settings are fixed
-
-Depth 12, multipv 20. The narrowness thresholds were measured at exactly these
-settings; changing them detaches the "narrow" badge from its evidence.
+Move navigation stays locked until every position is ready. The summary
+and whole-game clock comparison also wait for analysis to finish.
+The public build uses classical Stockfish 16 at depth 12 and searches
+up to 20 candidates for the reviewed side. The narrowness thresholds
+were measured at those settings. See [private search options](#predicting-moves-and-timeouts)
+for the depth-11 and depth-12 NNUE trials.
 
 ## Validation
 
