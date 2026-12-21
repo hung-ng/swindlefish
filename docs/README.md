@@ -4,6 +4,7 @@ Start with the [app guide](../app/README.md) for build settings and an explanati
 
 ## What the models predict
 
+- [Nine follow-up experiments](next.md) test human move prediction, time pressure, search, tablebases and transfer to Chess.com.
 - [Grading study](grading.md) compares expected scores on 2,000 November games and explains the [December decision](grading-december.md).
 - [Review of the December changes](december-review.md) records the errors found, their effects on earlier studies and the checks for each fix.
 - [Depth study](depth11.md) compares three search settings and audits disputed grades.

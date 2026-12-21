@@ -30,6 +30,7 @@ The `worst_decile` fields measure absolute error on the 0 to 1 scale in ten equa
 The [initial plan](next-protocol.md) and [follow-up choices](next-followup.md) identify the samples. The fetch command uses eight byte ranges of the [November 2026 Lichess archive](https://database.lichess.org/). The narrower rule reads its two coefficients from the first run.
 
 ```sh
+python research/scripts/next_neural.py
 python research/scripts/next_time.py
 python research/scripts/next_fresh_sample.py fetch
 python research/scripts/next_fresh_sample.py search
@@ -39,14 +40,20 @@ python research/scripts/next_clock_scope.py
 
 ## Human choices and mistakes
 
-The [move study](next-policy-reproduction.md) has its own dependencies and reference checks. Prepare its inputs and forecasts before running the following commands. The separate warning fit reuses the independent labels.
+The [move study](next-policy-reproduction.md) has its own dependencies and reference checks. Prepare its inputs and forecasts before running the following commands. The separate warning fit reuses the independent labels. The final command for the original tree requires the same Lc0 build as collection. For Maia-3 collection, use the extra Python paths in the move study.
 
 ```sh
 python research/scripts/next_traps.py
 python research/scripts/next_mistakes.py
 python research/scripts/next_judge.py
 python research/scripts/next_warning.py
+python research/scripts/next_lines.py collect
+python research/scripts/next_lines.py score
+python research/scripts/next_lines3.py collect
+python research/scripts/next_lines3.py score
 ```
+
+The last four commands start with the September, October and November `data/v61/pairs` files. They expand the selected branches once, retain the replies and their scores, then change the probability weights. A different version of the engine, network or inference code can change the result. Use an empty study cache when changing inputs.
 
 ## Chess.com
 
