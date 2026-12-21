@@ -21,47 +21,49 @@ It runs entirely in your browser. There is no backend and nothing is uploaded.
 cd app && npm install && npm run dev
 ```
 
-## Why the numbers are believable
+## Which model to use
 
-The curve is fitted on human games and validated against the two standard
-alternatives. Held-out log-loss, split by game so no position leaks between train
-and test:
+The app defaults to v2. To try a different model, set
+`VITE_SWINDLEFISH_CURVE=v4` or `VITE_SWINDLEFISH_CURVE=v5` before the dev
+or build command. V4 uses the game's history. Experimental v5 adds a
+pregame estimate, board threats, mate distance, site calibration, draw
+probabilities and the risk of losing on time.
 
-| | log-loss |
-|---|---|
-| **swindlefish** | **0.575** |
-| Lichess formula | 0.738 |
-| Stockfish WDL | 0.801 |
+Set `VITE_SWINDLEFISH_CURVE=v6` to try the model trained on 256,000
+games sampled independently of analysis tags. Open **Why?** on a reviewed
+move to see the estimated chance of a mistake before the player moved.
+The [v6 results](docs/v6-experiments.md) include the comparison with v4
+on games that already had analysis, where v6 lost ground.
 
-It was then re-validated **off-corpus** on 4,000,032 positions from a month used
-nowhere in fitting, where calibration error came in at 1.86pp against a
-pre-registered 3pp bar — it improved off-corpus rather than degrading.
+Use `VITE_SWINDLEFISH_CURVE=v6.1` to try the classical refit.
+The [v6.1 study](docs/v61-experiments.md) compares training on 256,000
+and 512,000 games, tests a new human move predictor and measures the
+cost of neural evaluation in the browser. See the [app settings](app/README.md)
+to enable NNUE. The default remains v2 with classical evaluation.
 
-Every threshold in this project was written down before the measurement it judges,
-and reported whether it passed or failed — including the gates that failed.
+The [browser replay study](docs/v62-experiments.md) follows whole games
+through the app. It also tests two ways to predict the player's likely
+moves and a separate timeout model for Lichess clocks below three seconds.
+The [app settings](app/README.md#predicting-moves-and-timeouts) explain
+how to try them on a finished game.
 
-## What it does not claim
+For a private review with Maia and the short clock model, use
+`npm run dev:trial` from `app/` after the
+[local setup](docs/v62-maia.md#local-setup). The [depth study](docs/depth11.md)
+compares three Stockfish settings on complete game histories.
 
-**This is not a move-selection engine.** swindlefish set out to answer *which move
-gives a human the best practical chance?*, expecting it to differ from Stockfish's
-choice. It does not. The pre-registered gate required +15 percentage points of
-top-three uplift; it was run twice and failed twice, most recently at **+0.3pp**.
-Eight candidate explanations were each tested and rejected, and the objective was
-closed — not by passing a fair test, but by showing the unconfounded region does
-not exist.
+The [v5 comparison](docs/v5-experiments.md) shows where these models
+disagree on games sampled before checking for analysis. V5 has yet to
+establish an advantage over v4. The original v2 benchmark used
+information from the move being scored. [ADR 022](docs/decisions/022-eval-alignment-defect.md)
+explains why those older figures overstate accuracy.
 
-Two-move traps are real: **42.2%** of losing positions contain one, and **85.4%**
-sit outside Stockfish's top five. The narrower finding is that a human opponent
-model carries essentially no information about bait attractiveness that the
-engine's own ranking does not already carry. The traps exist; the modelling
-advantage does not.
+## Move recommendations
 
-What survived is the curve: it answers *is this position worth fighting in*, not
-*which move should I play*.
-
-The whole arc — the hypothesis, the two failed gates, the eight explanations, and
-the instrument defects caught along the way — is written up in
-[`docs/research-closure.md`](docs/research-closure.md).
+Swindlefish grades played moves. Earlier experiments did not establish
+that it could choose better practical moves than Stockfish. See the
+[original investigation](docs/research-closure.md) and the
+[new tests of traps and human mistakes](docs/v5-experiments.md#human-moves).
 
 ## Known limits
 

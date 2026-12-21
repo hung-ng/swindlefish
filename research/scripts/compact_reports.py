@@ -13,6 +13,9 @@ REPORTS = (
     "v6-results.json",
     "v61-results.json",
     "v61-policy-results.json",
+    "v62-clock.json",
+    "v62-replay.json",
+    "depth11-results.json",
 )
 
 

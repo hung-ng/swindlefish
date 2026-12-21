@@ -72,7 +72,7 @@ complete candidate search with at least two legal moves. This estimate
 doesn't change move grades or the score bar.
 
 Use `VITE_SWINDLEFISH_CURVE=v6.1 npm run dev` for the
-classical refit. It shares v6's separate
+[classical refit](../docs/v61-experiments.md). It shares v6's separate
 mistake estimate. To try v6 with neural evaluation, run
 `VITE_SWINDLEFISH_EVAL=nnue VITE_SWINDLEFISH_CURVE=v6 npm run dev`.
 The switches work with `npm run build` too. NNUE adds a 40 MB file and
@@ -82,16 +82,59 @@ The two-sided difficulty experiment runs offline.
 
 ### Predicting moves and timeouts
 
-Run the compact move predictor and clock model from `app/` with
-the standard dependencies installed.
+For the private trial, first follow the
+[Maia setup](../docs/v62-maia.md#local-setup). From `app/`, run
+`npm run dev:trial` for full Maia, v6.1, the last-three-seconds
+clock model and classical Stockfish at depth 12. The trial uses
+the same v6.1 score model for all three search settings. Its workers
+each use one Stockfish thread. Open
+**Why?** on a completed move to see the evaluator and depth.
+
+| Search | Run locally | Private build directory |
+| --- | --- | --- |
+| Classical depth 12, default grading | `npm run dev:trial` | `data/trial/` |
+| NNUE depth 12, neural grading | `VITE_SWINDLEFISH_EVAL=nnue npm run dev:trial` | `data/trial-nnue/` |
+| NNUE depth 11, quick first pass | `VITE_SWINDLEFISH_EVAL=nnue11 npm run dev:trial` | `data/trial-nnue11/` |
+
+Replace `dev:trial` with `build:trial` to build any of the three.
+Each has its own folder under the repository root. Keep these
+builds private because they contain local Maia models. Running
+`npm run build` with no overrides still makes the standard v2 build.
+
+NNUE adds a 40 MB network at both depths. Depth 11 has its own cache.
+Treat its grades as provisional. Rerun the game at NNUE depth 12
+before relying on a mistake call or narrow win. See the
+[matched depth study](../docs/depth11.md) before interpreting those
+differences.
+
+To try the [compact predictor](../docs/v62-human.md) and the
+[short clock model](../docs/v62-clock.md) together, run this command
+from `app/` with the dependencies installed.
 
 ```bash
 VITE_SWINDLEFISH_CURVE=v6.1 VITE_SWINDLEFISH_POLICY=human VITE_SWINDLEFISH_CLOCK=last3 npm run dev
 ```
 
-The move list covers up to 20 candidates. The clock model changes the
-live forecast for Lichess positions with fewer than three seconds left.
-Private Maia builds require separate local models.
+On an eligible reviewed move, open **Why?** to see up to three
+likely moves. The percentages cover the moves Stockfish searched,
+up to 20. The player can choose a different move. The policy reads
+the position before the move. A missing clock tag anywhere in the
+game disables history-based forecasts. Chess.com reviews also carry
+the rating caveat described above. The separate mistake estimate can
+change. Move grades stay the same.
+
+Omit `VITE_SWINDLEFISH_POLICY` to keep the original v6 mistake
+estimate. The compact predictor works with v6 and v6.1. Set the
+option to `maia` for a private build with the full networks, after
+[preparing the local files](../docs/v62-maia.md#local-setup). The worker
+loads one rating band at a time. If it fails, reviews can still use
+the original estimate. Keep builds with Maia weights local.
+
+The clock option applies only to Lichess games with v6.1. Below three
+seconds it changes the probability of flagging and the live result
+forecast. Omit `VITE_SWINDLEFISH_CLOCK` to keep the v6.1 estimates
+at all times. See the [replay results](../docs/v62-experiments.md)
+for the limits of both experiments.
 
 ## Running
 
