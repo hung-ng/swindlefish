@@ -4,6 +4,7 @@ Start with the [app guide](../app/README.md) for build settings and an explanati
 
 ## What the models predict
 
+- [December arenas and smaller Maia-3 builds](extension.md) test move predictions on later games, compare clock rules and measure browser memory and speed.
 - [Private Maia-3 candidate](candidate.md) tests move predictions, mistake warnings and clock adjustments on 12,000 separate November games.
 - [Nine follow-up experiments](next.md) test human move prediction, time pressure, search, tablebases and transfer to Chess.com.
 - [Grading study](grading.md) compares expected scores on 2,000 November games and explains the [December decision](grading-december.md).
