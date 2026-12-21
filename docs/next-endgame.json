@@ -1,0 +1,613 @@
+{
+  "windows": {
+    "fit": {
+      "games": 544000,
+      "replayed": 32137
+    },
+    "test": {
+      "games": 102000,
+      "replayed": 5883
+    }
+  },
+  "inputs": {
+    "data/v5/Stockfish-sf_16/src/stockfish": "7bd8ab53dcdabc0ce1f93270ed6c41920a0f2ab2b410e27825ad070998c6d347",
+    "app/src/model/modelV61.json": "22e1dbde1351fc7e669bbdd2ae750a3eb891bc8c23d9c827e86a9b23681fc47a",
+    "app/src/model/modelV4.json": "80d6b0d7293185a380675e3f0ef384426dbbfc0481222dd971b721e25e2d4a6f",
+    "data/v34_report.json": "5fead4439c55edb14705610c7b6ec0bc573edef1719a6b22c87926b0ccd66527"
+  },
+  "three_to_five": {
+    "fit": {
+      "games": 21927,
+      "gave_up_win": 1783,
+      "to_loss": 115,
+      "won": 16133,
+      "drawn": 4693,
+      "time_forfeit": 6300
+    },
+    "test": {
+      "overall": {
+        "games": 4047,
+        "gave_up_win": 329,
+        "to_loss": 24,
+        "won": 2988,
+        "drawn": 861,
+        "time_forfeit": 1155
+      },
+      "seconds": {
+        "below_3": {
+          "games": 331,
+          "gave_up_win": 36,
+          "to_loss": 4,
+          "won": 137,
+          "drawn": 124,
+          "time_forfeit": 253
+        },
+        "3_to_9": {
+          "games": 732,
+          "gave_up_win": 72,
+          "to_loss": 7,
+          "won": 462,
+          "drawn": 204,
+          "time_forfeit": 403
+        },
+        "10_to_59": {
+          "games": 1518,
+          "gave_up_win": 118,
+          "to_loss": 7,
+          "won": 1184,
+          "drawn": 289,
+          "time_forfeit": 396
+        },
+        "60_plus": {
+          "games": 1466,
+          "gave_up_win": 103,
+          "to_loss": 6,
+          "won": 1205,
+          "drawn": 244,
+          "time_forfeit": 103
+        }
+      },
+      "rating": {
+        "below_1200": {
+          "games": 529,
+          "gave_up_win": 49,
+          "to_loss": 5,
+          "won": 357,
+          "drawn": 154,
+          "time_forfeit": 79
+        },
+        "1200_to_1599": {
+          "games": 1215,
+          "gave_up_win": 97,
+          "to_loss": 7,
+          "won": 904,
+          "drawn": 261,
+          "time_forfeit": 262
+        },
+        "1600_to_1999": {
+          "games": 1504,
+          "gave_up_win": 114,
+          "to_loss": 4,
+          "won": 1117,
+          "drawn": 295,
+          "time_forfeit": 461
+        },
+        "2000_plus": {
+          "games": 799,
+          "gave_up_win": 69,
+          "to_loss": 8,
+          "won": 610,
+          "drawn": 151,
+          "time_forfeit": 353
+        }
+      },
+      "winning_moves": {
+        "below_2": {
+          "games": 729,
+          "gave_up_win": 178,
+          "to_loss": 16,
+          "won": 463,
+          "drawn": 208,
+          "time_forfeit": 246
+        },
+        "2_to_4": {
+          "games": 609,
+          "gave_up_win": 75,
+          "to_loss": 4,
+          "won": 421,
+          "drawn": 151,
+          "time_forfeit": 185
+        },
+        "5_plus": {
+          "games": 2709,
+          "gave_up_win": 76,
+          "to_loss": 4,
+          "won": 2104,
+          "drawn": 502,
+          "time_forfeit": 724
+        }
+      },
+      "pieces": {
+        "below_4": {
+          "games": 113,
+          "gave_up_win": 15,
+          "to_loss": 0,
+          "won": 76,
+          "drawn": 37,
+          "time_forfeit": 45
+        },
+        "4_to_4": {
+          "games": 853,
+          "gave_up_win": 53,
+          "to_loss": 3,
+          "won": 652,
+          "drawn": 188,
+          "time_forfeit": 220
+        },
+        "5_plus": {
+          "games": 3081,
+          "gave_up_win": 261,
+          "to_loss": 21,
+          "won": 2260,
+          "drawn": 636,
+          "time_forfeit": 890
+        }
+      },
+      "increment": {
+        "below_1": {
+          "games": 2993,
+          "gave_up_win": 255,
+          "to_loss": 21,
+          "won": 2128,
+          "drawn": 682,
+          "time_forfeit": 1055
+        },
+        "1_plus": {
+          "games": 1054,
+          "gave_up_win": 74,
+          "to_loss": 3,
+          "won": 860,
+          "drawn": 179,
+          "time_forfeit": 100
+        }
+      },
+      "after": {
+        "loss": {
+          "games": 24,
+          "gave_up_win": 24,
+          "to_loss": 24,
+          "won": 6,
+          "drawn": 10,
+          "time_forfeit": 15
+        },
+        "draw": {
+          "games": 305,
+          "gave_up_win": 305,
+          "to_loss": 0,
+          "won": 98,
+          "drawn": 166,
+          "time_forfeit": 103
+        },
+        "win": {
+          "games": 3718,
+          "gave_up_win": 0,
+          "to_loss": 0,
+          "won": 2884,
+          "drawn": 685,
+          "time_forfeit": 1037
+        }
+      },
+      "only_tactical": {
+        "games": 396,
+        "gave_up_win": 67,
+        "to_loss": 9,
+        "won": 265,
+        "drawn": 105,
+        "time_forfeit": 129
+      },
+      "only_tactical_under10": {
+        "games": 92,
+        "gave_up_win": 22,
+        "to_loss": 5,
+        "won": 38,
+        "drawn": 42,
+        "time_forfeit": 59
+      },
+      "only_tactical_10plus": {
+        "games": 304,
+        "gave_up_win": 45,
+        "to_loss": 4,
+        "won": 227,
+        "drawn": 63,
+        "time_forfeit": 70
+      },
+      "only_quiet": {
+        "games": 333,
+        "gave_up_win": 111,
+        "to_loss": 7,
+        "won": 198,
+        "drawn": 103,
+        "time_forfeit": 117
+      },
+      "only_quiet_under10": {
+        "games": 88,
+        "gave_up_win": 33,
+        "to_loss": 2,
+        "won": 40,
+        "drawn": 27,
+        "time_forfeit": 69
+      },
+      "only_quiet_10plus": {
+        "games": 245,
+        "gave_up_win": 78,
+        "to_loss": 5,
+        "won": 158,
+        "drawn": 76,
+        "time_forfeit": 48
+      },
+      "multiple": {
+        "games": 3318,
+        "gave_up_win": 151,
+        "to_loss": 8,
+        "won": 2525,
+        "drawn": 653,
+        "time_forfeit": 909
+      },
+      "multiple_under10": {
+        "games": 883,
+        "gave_up_win": 53,
+        "to_loss": 4,
+        "won": 521,
+        "drawn": 259,
+        "time_forfeit": 528
+      },
+      "multiple_10plus": {
+        "games": 2435,
+        "gave_up_win": 98,
+        "to_loss": 4,
+        "won": 2004,
+        "drawn": 394,
+        "time_forfeit": 381
+      }
+    },
+    "both_unseen": 3480,
+    "cursed_or_blessed": 13,
+    "max_halfmoves": 87,
+    "forecasts": {
+      "preserve": {
+        "log_loss": {
+          "context": 0.2578787252017784,
+          "counts": 0.23379220923383573,
+          "both": 0.22678869982063665,
+          "with_kind": 0.2190240416430135
+        },
+        "change": {
+          "both - context": [
+            -0.0310900253811417,
+            -0.039181040498653535,
+            -0.022937800643931576
+          ],
+          "both - counts": [
+            -0.00700350941319906,
+            -0.011257171696049952,
+            -0.0028159465215922192
+          ],
+          "with_kind - both": [
+            -0.007764658177623157,
+            -0.011144992578277346,
+            -0.0044889046503384595
+          ]
+        }
+      },
+      "win_game": {
+        "log_loss": {
+          "context": 0.4729916904165659,
+          "counts": 0.5604578919459936,
+          "both": 0.47005819419796796,
+          "with_kind": 0.46788311005155403
+        },
+        "change": {
+          "both - context": [
+            -0.0029334962185979816,
+            -0.005024025461083603,
+            -0.0008492949362099119
+          ],
+          "both - counts": [
+            -0.09039969774802553,
+            -0.10347714542005768,
+            -0.07646468248296927
+          ],
+          "with_kind - both": [
+            -0.002175084146413973,
+            -0.004405199102836822,
+            0.00010351930269400195
+          ]
+        }
+      },
+      "points": {
+        "log_loss": {
+          "context": 0.36478904881370383,
+          "counts": 0.4227065009614701,
+          "both": 0.3637480699449631,
+          "with_kind": 0.3620989699683445
+        },
+        "change": {
+          "both - context": [
+            -0.0010409788687407472,
+            -0.0021002340051373396,
+            4.6252855663263934e-05
+          ],
+          "both - counts": [
+            -0.05895843101650696,
+            -0.06730632425314188,
+            -0.050812225015733674
+          ],
+          "with_kind - both": [
+            -0.0016490999766186518,
+            -0.0031561562597603164,
+            -0.00013935758820644246
+          ]
+        }
+      }
+    },
+    "v4": {
+      "log_loss": {
+        "v4": 0.3922985756743868,
+        "recalibrated": 0.36227819006219236,
+        "with_context": 0.351281018860789,
+        "with_counts": 0.3505922591039583,
+        "with_kind": 0.3503852508473217
+      },
+      "change": {
+        "recalibrated - v4": [
+          -0.030020385612194413,
+          -0.03501696623626971,
+          -0.024766957292469846
+        ],
+        "with_counts - v4": [
+          -0.04170631657042842,
+          -0.047362133908742686,
+          -0.03585735952129519
+        ],
+        "with_counts - with_context": [
+          -0.00068875975683057,
+          -0.0015240330474378515,
+          0.00013624238670694006
+        ],
+        "with_kind - with_counts": [
+          -0.00020700825663672823,
+          -0.0008801237681000491,
+          0.00046839973931791845
+        ]
+      }
+    },
+    "v61_november": {
+      "log_loss": {
+        "v61": 0.35605886363577843,
+        "recalibrated": 0.35226066794226524,
+        "with_context": 0.34442386913272777,
+        "with_counts": 0.34425278798902115,
+        "with_kind": 0.34541208946931756
+      },
+      "change": {
+        "recalibrated - v61": [
+          -0.0037981956935131175,
+          -0.009158763752557522,
+          0.0013618537004546612
+        ],
+        "with_counts - v61": [
+          -0.011806075646757268,
+          -0.018116944894114854,
+          -0.005731123812711116
+        ],
+        "with_counts - with_context": [
+          -0.00017108114370661395,
+          -0.0012019426369867827,
+          0.0008990980031654717
+        ],
+        "with_kind - with_counts": [
+          0.0011593014802964148,
+          -0.00033414930848158815,
+          0.002718024506027996
+        ]
+      }
+    },
+    "months": {
+      "2026-09": {
+        "games": 1362,
+        "gave_up_win": 101,
+        "to_loss": 9,
+        "won": 1030,
+        "drawn": 274,
+        "time_forfeit": 405
+      },
+      "2026-10": {
+        "games": 1338,
+        "gave_up_win": 108,
+        "to_loss": 9,
+        "won": 959,
+        "drawn": 307,
+        "time_forfeit": 380
+      },
+      "2026-11": {
+        "games": 1347,
+        "gave_up_win": 120,
+        "to_loss": 6,
+        "won": 999,
+        "drawn": 280,
+        "time_forfeit": 370
+      }
+    }
+  },
+  "three_to_four": {
+    "fit": {
+      "games": 12980,
+      "gave_up_win": 687,
+      "to_loss": 43,
+      "won": 9632,
+      "drawn": 3120,
+      "time_forfeit": 3702
+    },
+    "test": {
+      "overall": {
+        "games": 2388,
+        "gave_up_win": 124,
+        "to_loss": 5,
+        "won": 1773,
+        "drawn": 573,
+        "time_forfeit": 676
+      },
+      "dtm_plies": {
+        "below_2": {
+          "games": 120,
+          "gave_up_win": 3,
+          "to_loss": 0,
+          "won": 112,
+          "drawn": 7,
+          "time_forfeit": 9
+        },
+        "2_to_9": {
+          "games": 378,
+          "gave_up_win": 8,
+          "to_loss": 0,
+          "won": 309,
+          "drawn": 69,
+          "time_forfeit": 66
+        },
+        "10_to_19": {
+          "games": 870,
+          "gave_up_win": 26,
+          "to_loss": 2,
+          "won": 663,
+          "drawn": 192,
+          "time_forfeit": 267
+        },
+        "20_plus": {
+          "games": 1020,
+          "gave_up_win": 87,
+          "to_loss": 3,
+          "won": 689,
+          "drawn": 305,
+          "time_forfeit": 334
+        }
+      }
+    },
+    "both_unseen": 2170,
+    "cursed_or_blessed": 0,
+    "max_halfmoves": 90,
+    "forecasts": {
+      "preserve": {
+        "log_loss": {
+          "context": 0.19532506421594534,
+          "counts": 0.17027966755052976,
+          "both": 0.16423957538753514,
+          "counts_dtm": 0.17050502703785014,
+          "both_engine": 0.16410533038051744,
+          "both_engine_dtm": 0.16272357458528983
+        },
+        "change": {
+          "both - context": [
+            -0.03108548882841018,
+            -0.04089331877391136,
+            -0.022097838037630744
+          ],
+          "both - counts": [
+            -0.006040092162994617,
+            -0.011277760491681168,
+            -0.0008026435943716363
+          ],
+          "counts_dtm - counts": [
+            0.00022535948732039257,
+            -0.0012944686903063262,
+            0.0018362849256775985
+          ],
+          "both_engine - both": [
+            -0.00013424500701770243,
+            -0.0006493495019260998,
+            0.00032394036740073125
+          ],
+          "both_engine_dtm - both_engine": [
+            -0.0013817557952276198,
+            -0.0034472041075927565,
+            0.0007016735764080579
+          ]
+        }
+      },
+      "win_game": {
+        "log_loss": {
+          "context": 0.45696447138180407,
+          "counts": 0.5595512502400408,
+          "both": 0.45304309766818807,
+          "counts_dtm": 0.548166308100566,
+          "both_engine": 0.449054572268405,
+          "both_engine_dtm": 0.4453807581273385
+        },
+        "change": {
+          "both - context": [
+            -0.003921373713616117,
+            -0.006484561983880844,
+            -0.0013120400661415016
+          ],
+          "both - counts": [
+            -0.1065081525718528,
+            -0.12331855348427519,
+            -0.08794478334825552
+          ],
+          "counts_dtm - counts": [
+            -0.011384942139474847,
+            -0.0181165054238145,
+            -0.0046214886855302575
+          ],
+          "both_engine - both": [
+            -0.003988525399782994,
+            -0.0070934173873434285,
+            -0.0008010600145772116
+          ],
+          "both_engine_dtm - both_engine": [
+            -0.0036738141410664784,
+            -0.007994957481189906,
+            0.0008902537804828819
+          ]
+        }
+      },
+      "points": {
+        "log_loss": {
+          "context": 0.34867177313332726,
+          "counts": 0.39500789720374413,
+          "both": 0.34710032690387893,
+          "counts_dtm": 0.3888552593027917,
+          "both_engine": 0.3456290522308171,
+          "both_engine_dtm": 0.34412889210240266
+        },
+        "change": {
+          "both - context": [
+            -0.0015714462294483752,
+            -0.002644052237772051,
+            -0.0004278128013302644
+          ],
+          "both - counts": [
+            -0.04790757029986522,
+            -0.05527163863040699,
+            -0.03995416110429952
+          ],
+          "counts_dtm - counts": [
+            -0.006152637900952487,
+            -0.009686910304728352,
+            -0.0025343375087323655
+          ],
+          "both_engine - both": [
+            -0.001471274673061803,
+            -0.002850139309059765,
+            2.007863559365473e-05
+          ],
+          "both_engine_dtm - both_engine": [
+            -0.0015001601284143921,
+            -0.0032605021772434766,
+            0.0003374541870279721
+          ]
+        }
+      }
+    },
+    "engine_announced_mate": 232
+  }
+}
