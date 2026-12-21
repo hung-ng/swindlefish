@@ -11,6 +11,7 @@ type Site = "lichess" | "chesscom";
 
 /** Where the session blob lives. One key, one origin, one account at a time. */
 export const SESSION_KEY = "swindlefish-review-session";
+const GAME_SCHEMA = 2;
 
 /**
  * How long a fetched game list is trusted without going back to the network.
@@ -97,7 +98,13 @@ export function loadSession(storage: SessionStorage | undefined): StoredSession 
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isStoredSession(parsed)) return null;
-    return { ...parsed, games: parsed.games.map(restoreBareIncrement) };
+    // Older lists lack clock coverage and use post-game ratings. Keep the
+    // account so a deep link can reopen the game after a fresh archive fetch.
+    const { site, username, max, games, fetchedAt } = parsed;
+    if (!("schema" in parsed) || parsed.schema !== GAME_SCHEMA) {
+      return { site, username, max, games: [], fetchedAt: 0 };
+    }
+    return { site, username, max, games: games.map(restoreBareIncrement), fetchedAt };
   } catch {
     return null;
   }
@@ -114,7 +121,7 @@ export function saveSession(
       ...session,
       games: session.games.slice(0, MAX_STORED_GAMES),
     };
-    storage.setItem(SESSION_KEY, JSON.stringify(bounded));
+    storage.setItem(SESSION_KEY, JSON.stringify({ ...bounded, schema: GAME_SCHEMA }));
   } catch {
     // Quota exhausted or storage disabled. The in-memory session continues;
     // only persistence across visits is lost, which is not worth an error.

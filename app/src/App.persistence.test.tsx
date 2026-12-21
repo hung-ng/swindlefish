@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ParsedGame } from "./lichess/pgn";
-import { SESSION_KEY, type StoredSession } from "./session";
+import { saveSession, type StoredSession } from "./session";
 
 vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
 vi.mock("./chesscom/api", () => ({ fetchRecentGames: vi.fn() }));
@@ -71,7 +71,7 @@ beforeEach(() => {
     fetchedAt: Date.now(),
     max: 30,
   };
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  saveSession(window.localStorage, session);
 });
 
 it("moves between cached games and the landing page without refetching", async () => {

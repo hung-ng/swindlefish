@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi, describe } from "vitest";
 import { parsePgn, type ParsedGame } from "./lichess/pgn";
-import { SESSION_KEY, type StoredSession } from "./session";
+import { saveSession, type StoredSession } from "./session";
 
 vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
 vi.mock("./chesscom/api", () => ({ fetchRecentGames: vi.fn() }));
@@ -53,7 +53,7 @@ function seed(games: ParsedGame[]): void {
     fetchedAt: Date.now(),
     max: 30,
   };
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  saveSession(window.localStorage, session);
 }
 
 beforeEach(() => {

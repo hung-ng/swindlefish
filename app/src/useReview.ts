@@ -345,10 +345,9 @@ export function useReview() {
     setPhase("reviewing");
     setProgress({ done: 0, total: game.positions.length });
     if (syncUrl) writeUrl("push", { gameId: game.id }, "review");
-    store.current ??= new SwappableCacheStore(openCacheStore());
-    engine.current ??= new EnginePool({ store: store.current });
-
     try {
+      store.current ??= new SwappableCacheStore(openCacheStore());
+      engine.current ??= new EnginePool({ store: store.current });
       await reviewGameLazily({
         game,
         playerIsWhite: side === "white",
@@ -369,8 +368,10 @@ export function useReview() {
       if (activeRun.current === run) setPhase("done");
     } catch (cause) {
       if (activeRun.current === run) {
+        engine.current?.dispose();
+        engine.current = null;
+        backToPicker();
         setError(cause instanceof Error ? cause.message : String(cause));
-        setPhase("picking");
       }
     } finally {
       if (activeRun.current === run) setProgress(null);
@@ -476,9 +477,8 @@ export function useReview() {
   useEffect(() => {
     if (refreshed.current) return;
     refreshed.current = true;
-    if (!restored || restored.games.length === 0) return;
-    if (isFresh(restored, Date.now())) return;
-    void fetchGames(restored.max, true);
+    if (!restored || isFresh(restored, Date.now())) return;
+    void fetchGames(restored.max, restored.games.length > 0);
     // Mount-only by construction; `refreshed` makes re-entry a no-op.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

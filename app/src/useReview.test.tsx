@@ -1,7 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedGame } from "./lichess/pgn";
-import { FRESH_FOR_MS, SESSION_KEY, type StoredSession } from "./session";
+import { parsePgn } from "./lichess/pgn";
+import { EngineFailure } from "./engine/failure";
+import { FRESH_FOR_MS, SESSION_KEY, saveSession, type StoredSession } from "./session";
 import { PAGE_SIZE, useReview, type AnalysisServices } from "./useReview";
 
 const ENGINE_ONLY_SERVICES: AnalysisServices = {
@@ -12,8 +14,12 @@ const ENGINE_ONLY_SERVICES: AnalysisServices = {
 vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
 vi.mock("./chesscom/api", () => ({ fetchRecentGames: vi.fn() }));
 // The engine pool spawns wasm workers, which jsdom cannot run.
+const pool = vi.hoisted(() => ({ create: vi.fn(), analyse: vi.fn(), dispose: vi.fn() }));
 vi.mock("./engine/stockfish", () => ({
   EnginePool: class {
+    constructor() { pool.create(); }
+    analyse = pool.analyse;
+    dispose = pool.dispose;
     size = 1;
   },
   defaultPoolPlan: () => ({ workers: 1, threadsPerWorker: 1 }),
@@ -54,7 +60,7 @@ function seedSession(overrides: Partial<StoredSession> = {}): void {
     max: 30,
     ...overrides,
   };
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  saveSession(window.localStorage, session);
 }
 
 beforeEach(() => {
@@ -68,6 +74,32 @@ afterEach(() => {
 });
 
 describe("startup restore", () => {
+  it.each(["", "[%eval 0.2]"])("discards a stopped engine and retries with a new pool (%s)", async (tag) => {
+    const entry = parsePgn(`[White "alice"]
+[Black "bob"]
+[TimeControl "60+0"]
+[Result "1-0"]
+
+1. e4 { [%clk 0:01:00] ${tag} } e5 { [%clk 0:00:58] ${tag} } 1-0`);
+    seedSession({ games: [entry] });
+    pool.create.mockClear();
+    pool.dispose.mockClear();
+    pool.analyse.mockReset().mockRejectedValueOnce(new EngineFailure("NNUE failed"));
+    const { result } = renderHook(() => useReview());
+    await act(() => result.current.review(entry));
+    expect(result.current.phase).toBe("picking");
+    expect(result.current.error).toBe("NNUE failed");
+    expect(result.current.reviewed).toBeNull();
+    expect(result.current.progress).toBeNull();
+    expect(pool.dispose).toHaveBeenCalledOnce();
+    expect(pool.analyse).toHaveBeenCalledOnce();
+    pool.analyse.mockResolvedValue([]);
+    await act(() => result.current.review(entry));
+    expect(pool.create).toHaveBeenCalledTimes(2);
+    expect(result.current.phase).toBe("done");
+    expect(result.current.error).toBeNull();
+  });
+
   it("exposes interactive engine analysis without variation storage", () => {
     expect(Object.keys(ENGINE_ONLY_SERVICES)).toEqual(["analyse"]);
   });
@@ -78,6 +110,19 @@ describe("startup restore", () => {
     expect(result.current.games).toEqual([]);
     expect(result.current.phase).toBe("idle");
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("refetches an old game list even inside the freshness window", async () => {
+    seedSession();
+    const stale = JSON.parse(window.localStorage.getItem(SESSION_KEY)!);
+    delete stale.schema;
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(stale));
+    mockFetch.mockResolvedValue(games(4));
+    const { result } = renderHook(() => useReview());
+    expect(result.current.username).toBe("alice");
+    expect(result.current.games).toEqual([]);
+    await waitFor(() => expect(result.current.games).toHaveLength(4));
+    expect(mockFetch).toHaveBeenCalledOnce();
   });
 
   it("restores a fresh session without touching the network", async () => {

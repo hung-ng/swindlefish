@@ -1,9 +1,6 @@
-/**
- * Fixed by the evidence, not by taste. Plan 013 §3b measured the narrowness
- * gradient at exactly depth 12 / multipv 20, so the k thresholds the product
- * displays are only meaningful at these settings.
- */
-export const SEARCH_DEPTH = 12;
+export { SEARCH_DEPTH } from "./evaluator";
+
+// The study holds candidate width fixed across both search depths.
 export const MULTI_PV = 20;
 
 /** Matches the magnitude the fitting pipeline used for mate. */
@@ -21,6 +18,7 @@ export interface ParsedInfo {
    * needs the distinction preserved alongside the scalar.
    */
   isMate: boolean;
+  mateMoves?: number;
   /** First move of the principal variation. */
   uci: string;
   /** Complete principal variation, beginning with `uci`. */
@@ -60,6 +58,7 @@ export function parseInfoLine(line: string): ParsedInfo | null {
     depth: depthMatch ? Number(depthMatch[1]) : 0,
     evalCp,
     isMate: mateMatch !== null,
+    ...(mateMatch ? { mateMoves: Math.abs(Number(mateMatch[1])) } : {}),
     uci: pv[0],
     pv,
   };

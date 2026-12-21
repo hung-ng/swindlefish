@@ -66,6 +66,11 @@ describe("round trip", () => {
     expect(storage.data[SESSION_KEY]).toBeDefined();
   });
 
+  it("restores only the account and fetch limit from a pre-history cache", () => {
+    const storage = fakeStorage({ [SESSION_KEY]: JSON.stringify(session()) });
+    expect(loadSession(storage)).toEqual(session({ games: [], fetchedAt: 0 }));
+  });
+
   it("restores a cached bare TimeControl with a known zero increment", () => {
     const cached = session({
       games: [
@@ -77,7 +82,8 @@ describe("round trip", () => {
         },
       ],
     });
-    const storage = fakeStorage({ [SESSION_KEY]: JSON.stringify(cached) });
+    const storage = fakeStorage();
+    saveSession(storage, cached);
 
     expect(loadSession(storage)?.games[0].increment).toBe(0);
   });
