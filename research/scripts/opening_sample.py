@@ -9,6 +9,7 @@ from pathlib import Path
 
 import polars as pl
 from extract_games import MONTH_SOURCE_TEMPLATE
+from replay_v62 import strip_names
 from rows_v6 import parse
 from score_replay_v62 import digest
 
@@ -26,8 +27,11 @@ SAMPLES = {
     "confirm": ("2026-11", ROOT / "confirm-windows", 16, 0.31751, 2, 7),
     "holdout": ("2026-11", ROOT / "holdout-windows", 32, 0.10, 2, 7),
     "return": ("2026-11", ROOT / "return-windows", 32, 0.43, 1, 24),
+    "complete": ("2026-11", ROOT / "complete-windows", 32, 0.78, 1, 6),
+    "short": ("2026-11", ROOT / "short-windows", 32, 0.18, 2, 6),
 }
 CONTROLS = {"60+0", "180+0", "180+2", "300+0", "600+0"}
+FULL_GAMES = {"complete", "short"}
 
 
 def identity(text):
@@ -37,9 +41,12 @@ def identity(text):
 
 
 def extract(text, month, limit, *, sample=None):
+    complete = sample in FULL_GAMES
     head = text.partition("\n\n")[0]
     h = parse_headers(head)
     if h.get("TimeControl") not in CONTROLS or ineligible_reason(h):
+        return None
+    if complete and h["TimeControl"] != "180+0":
         return None
     if (
         "FEN" in h
@@ -53,7 +60,15 @@ def extract(text, month, limit, *, sample=None):
     if not game or len(game["moves"]) < 3:
         return None
     site = identity(h["Site"])
-    end = min(limit, len(game["moves"]) - int(sample == "return"))
+    extra = ()
+    if complete:
+        clock = game["clock"]
+        if clock[:2] != [180, 180] or any(t > clock[i] for i, t in enumerate(clock[2:])):
+            return None
+        keep = len(clock) <= 40 if sample == "short" else site[3] in "01"
+        pgn = strip_names(text, int(site[:6], 16)) if keep else None
+        extra = (len(clock) - 1, pgn)
+    end = min(limit, len(game["moves"]) - int(sample == "return" or complete))
     clocks = game["clock"][:end]
     return (
         site,
@@ -69,6 +84,7 @@ def extract(text, month, limit, *, sample=None):
         " ".join(game["moves"][:end]),
         *map(int, clocks),
         *([None] * (limit - len(clocks))),
+        *extra,
     )
 
 
@@ -127,6 +143,8 @@ def collect(sample):
             "line",
         ]
         columns.extend(f"c{n + 1}" for n in range(limit))
+        if sample in FULL_GAMES:
+            columns.extend(["live", "pgn"])
         table = pl.DataFrame(rows, schema=columns, orient="row", infer_schema_length=None)
         path = files[i]
         tmp = path.with_suffix(".partial")

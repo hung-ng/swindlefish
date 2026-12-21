@@ -32,6 +32,7 @@ def extend(source, active, name):
 def follow_exits(players, active, name, *, workers=3):
     """Search a continuation once until the forecast agrees with v6.1."""
     book = json.loads(BOOK.read_text())
+    complete = "clocks" in players.columns
     last = active.filter(C("n") == C("n").max().over("game")).select(
         *GAME, C("n").cast(pl.Int32), previous=C("p"), adjusted=C(name)
     )
@@ -41,13 +42,17 @@ def follow_exits(players, active, name, *, workers=3):
     for n in range(2, last_live + 1):
         if pending.is_empty():
             break
-        valid = valid_through(n)
+        valid = C("live") >= n if complete else valid_through(n)
         batch = pending.filter((C("n") == n - 1) & valid).with_columns(
             line=C("moves").list.head(n).list.join(" ")
         )
         if batch.is_empty():
             pending = pending.filter(C("n") >= n)
             continue
+        if complete:
+            batch = batch.with_columns(
+                **{f"c{i}": C("clocks").list.get(i - 1) for i in range(7, n + 1)}
+            )
         print("half-move", n, "searches for", len(batch), "games", flush=True)
         current = continuations(book, batch, workers=workers).join(
             batch.select(*GAME, "previous", "adjusted", "result"),

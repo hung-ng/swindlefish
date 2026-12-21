@@ -4,7 +4,8 @@
 games followed the opening list. A gradual return to v6.1 kept the
 score changes consistent when games left the list. Once those later
 moves counted, the accuracy gain was too uncertain to meet the criterion
-for advancing the model.
+for advancing the model. The [next study](opening-games.md) follows
+10,309 more games through their last live positions.
 
 The [first study](openings.md) improved v6.1's forecasts by adjusting
 the score for the opening. Starting the correction on White's second move
