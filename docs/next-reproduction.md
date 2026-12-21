@@ -37,6 +37,17 @@ python research/scripts/next_fresh.py
 python research/scripts/next_clock_scope.py
 ```
 
+## Human choices and mistakes
+
+The [move study](next-policy-reproduction.md) has its own dependencies and reference checks. Prepare its inputs and forecasts before running the following commands. The separate warning fit reuses the independent labels.
+
+```sh
+python research/scripts/next_traps.py
+python research/scripts/next_mistakes.py
+python research/scripts/next_judge.py
+python research/scripts/next_warning.py
+```
+
 ## Chess.com
 
 An exact rerun needs the original [ADR 026](decisions/026-curve-v4-gradient-boosted-trees-on-game-history.md) archives, including usernames and historical API responses. The public repository excludes those records. Recollecting the same number of games today cannot reproduce the same sample. See the [v5 setup](v5-reproduction.md) for earlier artifacts.
