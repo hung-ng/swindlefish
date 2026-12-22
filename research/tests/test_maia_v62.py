@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import chess
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from maia_v62 import SPECIAL, inputs
 from score_maia_v62 import matched, parity, quality
 

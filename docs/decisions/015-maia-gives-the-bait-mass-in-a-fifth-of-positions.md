@@ -26,7 +26,7 @@ adopted as Plan 010's calibration anchor after review.
 
 ## What was measured
 
-Phase 0 parameterised both instruments behind `scripts/opponent_choice.py` and confirmed
+Phase 0 parameterised both instruments behind [`opponent_choice.py`](../../research/scripts/move_selection/opponent_choice.py) and confirmed
 the default path reproduces ADR 014 to the digit (truncated view: median 0.0000, starved
 120/120, in support 29/120 = 24.2%). Phase 1 then measured all three models on the same
 120 positions, rating 1500, 300s of 300+0, depth 12.

@@ -92,7 +92,7 @@ export OMP_NUM_THREADS=1 OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=1
 export LOKY_MAX_CPU_COUNT=1
 python research/scripts/grading_calibration.py
-python research/scripts/generate_winprob_goldens.py --restore-v34
+python research/scripts/generate_winprob_goldens.py --restore-grading
 python research/scripts/grading_search.py --workers 6
 python research/scripts/grading_replay.py
 python research/scripts/grading_score.py
@@ -100,7 +100,7 @@ python research/scripts/grading_december.py verify
 python research/scripts/grading_december.py rehearse
 ```
 
-On a fresh checkout, run the `--restore-v34` command before replay, scoring or verification. It reconstructs the original v3.4 test fixture from the compact export and checks its SHA-256 against the original manifest. It needs no training data. The app and its tests use the compact export directly.
+On a fresh checkout, run `--restore-grading` before replay, scoring or verification. It reconstructs the original v2 and v3.4 test fixtures from the [compact exports](artifacts.md#checking-the-v2-and-v34-predictions) and checks both SHA-256 hashes against the original manifest. It needs no training data. The app tests use the compact exports directly.
 
 The runner uses native searches with one thread and a fresh 16 MB hash per distinct FEN and search width. Node runs the app's parser, forecast and grading code with batched ONNX inference. This experiment did not time a live browser. The [depth study](depth11.md) checked native and browser search parity on a smaller sample.
 

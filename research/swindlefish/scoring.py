@@ -257,6 +257,32 @@ def rank_moves(
 ) -> list[MoveScore]:
     """Score objective candidates and return them best-practical first."""
     candidates = engine.candidates(board, multipv=multipv, depth=depth)
+    return rank_candidates(
+        board,
+        ctx,
+        candidates,
+        engine=engine,
+        opponent=opponent,
+        winprob=winprob,
+        top_k=top_k,
+        depth=depth,
+        search_depth=search_depth,
+    )
+
+
+def rank_candidates(
+    board: chess.Board,
+    ctx: GameContext,
+    candidates: list[tuple[chess.Move, Score]],
+    *,
+    engine: EvaluationEngine,
+    opponent: OpponentModel,
+    winprob: WinProbModel,
+    top_k: int = DEFAULT_TOP_K,
+    depth: int = DEFAULT_DEPTH,
+    search_depth: int = DEFAULT_SEARCH_DEPTH,
+) -> list[MoveScore]:
+    """Rank the same root search under different reply models or widths."""
     scored = [
         _score_move(
             board,

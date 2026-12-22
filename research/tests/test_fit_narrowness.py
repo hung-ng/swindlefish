@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from scripts.fit_narrowness import (
+from scripts.narrowness.fit_narrowness import (
     build_comparison,
     evaluate_gate,
     game_bootstrap_interval,
@@ -67,59 +67,25 @@ def test_build_comparison_rejects_search_errors():
         build_comparison(sample_frame(), searches, seed=0)
 
 
-def test_pilot_gate_thresholds_are_inclusive():
-    result = evaluate_gate(
-        scope="pilot",
-        control_loss=0.575,
-        candidate_loss=0.572,
-        max_calibration_pp=3.0,
-        max_region_regression_pp=1.0,
-        shape_passed=True,
-    )
-    assert result["passed"] is True
-
-
 @pytest.mark.parametrize(
-    ("field", "value"),
+    "scope, field",
     [
-        ("candidate_loss", np.nextafter(0.572, 1.0)),
-        ("max_calibration_pp", np.nextafter(3.0, 4.0)),
-        ("max_region_regression_pp", np.nextafter(1.0, 2.0)),
+        ("pilot", "candidate_loss"),
+        ("pilot", "max_calibration_pp"),
+        ("pilot", "max_region_regression_pp"),
+        ("full", "candidate_loss"),
     ],
 )
-def test_pilot_gate_fails_just_outside_each_numeric_boundary(field, value):
-    kwargs = {
-        "scope": "pilot",
+def test_gate_accepts_the_limit_and_rejects_the_next_float(scope, field):
+    limits = {
         "control_loss": 0.575,
-        "candidate_loss": 0.572,
+        "candidate_loss": 0.572 if scope == "pilot" else 0.570,
         "max_calibration_pp": 3.0,
         "max_region_regression_pp": 1.0,
-        "shape_passed": True,
     }
-    kwargs[field] = value
-    assert evaluate_gate(**kwargs)["passed"] is False
-
-
-def test_full_gate_accepts_exact_05700():
-    assert evaluate_gate(
-        scope="full",
-        control_loss=0.575,
-        candidate_loss=0.5700,
-        max_calibration_pp=3.0,
-        max_region_regression_pp=1.0,
-        shape_passed=True,
-    )["passed"]
-
-
-def test_full_gate_rejects_next_float_above_05700():
-    assert not evaluate_gate(
-        scope="full",
-        control_loss=0.575,
-        candidate_loss=np.nextafter(0.5700, 1.0),
-        max_calibration_pp=3.0,
-        max_region_regression_pp=1.0,
-        shape_passed=True,
-    )["passed"]
+    assert evaluate_gate(scope=scope, shape_passed=True, **limits)["passed"] is True
+    limits[field] = np.nextafter(limits[field], np.inf)
+    assert evaluate_gate(scope=scope, shape_passed=True, **limits)["passed"] is False
 
 
 def test_shape_failure_always_fails():
@@ -142,24 +108,18 @@ def test_game_bootstrap_is_deterministic_and_ordered():
     assert first[0] <= first[1]
 
 
-def test_validate_inputs_accepts_a_matching_pilot_search(tmp_path):
+def test_pilot_search_must_match_the_sample(tmp_path):
     sample = tmp_path / "sample.parquet"
     manifest = tmp_path / "search.json"
     sample.write_bytes(b"sample")
     identity = SearchIdentity(input_sha256=file_sha256(sample), depth=12, multipv=20)
     write_search_manifest(manifest, identity)
 
-    assert validate_inputs(sample, manifest, "pilot", tmp_path / "missing.json") == identity
-
-
-def test_validate_inputs_rejects_a_manifest_for_another_sample(tmp_path):
-    sample = tmp_path / "sample.parquet"
-    manifest = tmp_path / "search.json"
-    sample.write_bytes(b"sample")
-    write_search_manifest(manifest, SearchIdentity(input_sha256="different", depth=12, multipv=20))
-
+    report = tmp_path / "missing.json"
+    assert validate_inputs(sample, manifest, "pilot", report) == identity
+    sample.write_bytes(b"changed")
     with pytest.raises(ValueError, match="search identity"):
-        validate_inputs(sample, manifest, "pilot", tmp_path / "missing.json")
+        validate_inputs(sample, manifest, "pilot", report)
 
 
 def test_validate_inputs_requires_a_passing_pilot_before_full_fit(tmp_path):

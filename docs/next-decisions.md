@@ -10,7 +10,7 @@ On 9,368 boards we could pair it with a move outside the top three that also cos
 
 A second search checked the cases players actually chose. Stockfish 16 NNUE at depth 10, one line and a fresh 16 MB hash, confirmed the 15-point drop for 729 of 1,039. Of those, 721 had a recorded reply. In 406 cases the reply preserved the advantage within five points, or 56.3% with an interval of 52.7% to 59.9%. Without that second check the original classical depth-12 searches gave 624 of 1,024. The two estimates have different denominators. A game ending without a reply contributes to neither conversion rate.
 
-[Selection and reply code](../research/scripts/next_traps.py) · [Counts and intervals](next-traps.json)
+[Selection and reply code](../research/scripts/followups/next_traps.py) · [Counts and intervals](next-traps.json)
 
 ## What Maia-3 adds
 

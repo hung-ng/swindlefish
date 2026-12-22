@@ -1,13 +1,4 @@
-"""The pre-registered product gate's decision logic — plan 013 §7.
-
-These test the *judgement*, not the plumbing: whether a given set of numbers is a
-pass or a fail. That is the part worth pinning, because criterion 4 says a failed
-claim never ships, and a gate that mis-scores is worse than no gate at all — it
-launders a failure into a pass.
-
-The §3b reconstruction below is the anchor: the gate's classifier must reproduce
-the published table from the same definitions, or it is measuring something else.
-"""
+"""Check Plan 013's product criteria against the published results and boundary cases."""
 
 from __future__ import annotations
 
@@ -56,27 +47,22 @@ class TestFreshMonthGuard:
 
 
 class TestCriterion1Calibration:
-    def test_passes_when_predictions_match_outcomes(self):
-        rng = np.random.default_rng(0)
+    @pytest.mark.parametrize(
+        "seed, bias, passes",
+        [(0, 0.0, True), (1, 0.15, False)],
+        ids=["calibrated", "overconfident"],
+    )
+    def test_calibration_error_controls_the_verdict(self, seed, bias, passes):
+        rng = np.random.default_rng(seed)
         predicted = rng.uniform(0.05, 0.95, size=20_000)
-        # Outcomes drawn from the predictions themselves: perfectly calibrated.
-        actual = (rng.uniform(size=20_000) < predicted).astype(float)
+        actual = (rng.uniform(size=predicted.size) < np.clip(predicted - bias, 0, 1)).astype(float)
         result = check_calibration(predicted, actual)
-        assert result.passed
-        assert result.stats["max_calibration_error_pp"] <= CALIBRATION_TOLERANCE_PP
+        error = result.stats["max_calibration_error_pp"]
+        assert np.isfinite(error)
+        assert (error <= CALIBRATION_TOLERANCE_PP) == passes
+        assert result.passed == passes
 
-    def test_fails_when_the_curve_is_systematically_overconfident(self):
-        rng = np.random.default_rng(1)
-        predicted = rng.uniform(0.05, 0.95, size=20_000)
-        # Outcomes 15pp below what was promised, everywhere.
-        actual = (rng.uniform(size=20_000) < np.clip(predicted - 0.15, 0, 1)).astype(float)
-        result = check_calibration(predicted, actual)
-        assert not result.passed
-        assert result.stats["max_calibration_error_pp"] > CALIBRATION_TOLERANCE_PP
-
-    def test_fails_just_outside_the_bar(self):
-        # A uniform 4pp offset: past the 3pp bar, and nowhere near catastrophic.
-        # The gate must fail this rather than call it close enough.
+    def test_four_percentage_points_exceed_the_three_point_limit(self):
         predicted = np.full(10_000, 0.50)
         actual = np.concatenate([np.ones(4_600), np.zeros(5_400)])
         result = check_calibration(predicted, actual)
@@ -92,13 +78,7 @@ class TestCriterion2Disagreement:
         result = check_disagreement(fitted, lichess, actual)
         assert result.passed
         assert result.stats["fitted_log_loss"] < result.stats["lichess_log_loss"]
-
-    def test_fails_when_lichess_is_the_better_curve_there(self):
-        actual = np.array([1.0, 1.0, 0.0, 0.0] * 50)
-        fitted = np.where(actual == 1.0, 0.40, 0.60)
-        lichess = np.where(actual == 1.0, 0.90, 0.10)
-        result = check_disagreement(fitted, lichess, actual)
-        assert not result.passed
+        assert not check_disagreement(lichess, fitted, actual).passed
 
     def test_fails_when_nothing_disagrees(self):
         # No disagreement region means the product's central claim is untestable

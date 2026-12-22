@@ -13,7 +13,7 @@ import threading
 import time
 
 import pytest
-import zstandard as zstd
+from pgn_samples import pzstd
 
 from swindlefish.data.windows import (
     SKIPPABLE_MAGIC,
@@ -34,20 +34,6 @@ def _game(i: int) -> str:
     return f'[Event "Rated Blitz game"]\n[Site "https://lichess.org/g{i:04d}"]\n\n{moves} 1-0'
 
 
-def _pzstd(text: bytes, chunk: int) -> tuple[bytes, list[int], list[int]]:
-    """Archive `text` in pzstd layout. Returns the bytes, each frame header's byte
-    offset in the archive, and each frame's starting offset in `text`."""
-    compressor = zstd.ZstdCompressor(write_content_size=False, write_checksum=True)
-    out = bytearray()
-    headers, text_starts = [], []
-    for start in range(0, len(text), chunk):
-        frame = compressor.compress(text[start : start + chunk])
-        headers.append(len(out))
-        text_starts.append(start)
-        out += struct.pack("<III", SKIPPABLE_MAGIC, 4, len(frame)) + frame
-    return bytes(out), headers, text_starts
-
-
 GAMES = [_game(i) for i in range(400)]
 TEXT = "\n\n".join(GAMES).encode()
 GAME_STARTS = []
@@ -56,7 +42,7 @@ for _g in GAMES:
     GAME_STARTS.append(_pos)
     _pos += len(_g.encode()) + 2
 CHUNK = 997  # prime, so cuts drift through the games
-ARCHIVE, HEADERS, TEXT_STARTS = _pzstd(TEXT, CHUNK)
+ARCHIVE, HEADERS, TEXT_STARTS = pzstd(TEXT, CHUNK, checksum=True)
 
 
 def _fetcher(data: bytes):

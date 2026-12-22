@@ -1,14 +1,10 @@
 import json
-import sys
-from pathlib import Path
 
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_chesscom as transfer
 import next_profiles as profiles
 import next_reserve as reserve
+import polars as pl
+import pytest
 
 
 def test_profiles_exclude_overlapping_and_equal_time_finishes():

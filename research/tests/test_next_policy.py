@@ -1,16 +1,12 @@
 """Check leakage, sample pairing and move metrics without model files."""
 
 import json
-import sys
-from pathlib import Path
 
 import chess
-import numpy as np
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_policy_clock as clock
 import next_policy_verify as verification
+import numpy as np
+import pytest
 from next_policy import FLOOR, by_game, candidate_arrays, hits, independent_games, interval, scores
 from next_policy_data import decision, identity, replay
 

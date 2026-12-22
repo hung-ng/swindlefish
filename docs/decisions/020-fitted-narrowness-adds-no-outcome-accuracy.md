@@ -104,8 +104,8 @@ decision. Reopening requires genuinely new evidence — for example, a materiall
 and pre-specified difficulty feature, a new target that matches the product claim, or an
 independent dataset showing an effect large enough to justify search latency.
 
-**Artifacts:** `research/scripts/extract_narrowness_sample.py`,
-`research/scripts/search_narrowness.py`, `research/scripts/fit_narrowness.py`, and their
+**Artifacts:** `research/scripts/narrowness/extract_narrowness_sample.py`,
+`research/scripts/narrowness/search_narrowness.py`, `research/scripts/narrowness/fit_narrowness.py`, and their
 tests. Generated corpora, search checkpoints, and reports remain reproducible research
 data rather than committed product source.
 

@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Chess } from "chess.js";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Candidate } from "../engine/stockfish";
 import { parsePgn } from "../lichess/pgn";
-import { LABEL_COPY, type MoveLabel } from "../review/classification";
+import type { MoveLabel } from "../review/classification";
 import type { ReviewedGame } from "../review/verdict";
+import { classified } from "../test/reviewFixtures";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 
 const ground = vi.hoisted(() => ({
@@ -51,22 +53,25 @@ const MATE_PGN = `[Event "Rated blitz game"]
 
 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0`;
 
-function renderWorkspace(overrides = {}) {
-  const game = parsePgn(PGN);
-  const view = render(
-    <ReviewWorkspace
-      game={game}
-      reviewed={null}
-      report={null}
-      orientation="white"
-      isComplete
-      progress={null}
-      site="lichess"
-      onBack={() => {}}
-      {...overrides}
-    />,
-  );
-  fireEvent.click(screen.getByRole("tab", { name: /moves/i }));
+type WorkspaceProps = ComponentProps<typeof ReviewWorkspace>;
+
+function workspaceProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
+  return {
+    game: overrides.game ?? parsePgn(PGN),
+    reviewed: null,
+    orientation: "white",
+    isComplete: true,
+    progress: null,
+    analyser: { analyse: async (fen) => candidates(fen) },
+    onBack: () => {},
+    ...overrides,
+  };
+}
+
+function renderWorkspace(overrides: Partial<WorkspaceProps> = {}) {
+  const props = workspaceProps(overrides);
+  const view = render(<ReviewWorkspace {...props} />);
+  if (props.isComplete) fireEvent.click(screen.getByRole("tab", { name: /moves/i }));
   return view;
 }
 
@@ -77,37 +82,37 @@ function candidates(fen: string): Candidate[] {
   });
 }
 
-function reviewedAtFirstMove(game: ReturnType<typeof parsePgn>, label: MoveLabel): ReviewedGame {
-  const cost = label === "good" ? 0.01 : 0.25;
+function reviewedMove(
+  game: WorkspaceProps["game"],
+  label: MoveLabel,
+  {
+    ply = 1,
+    evalCp = 0,
+    afterEvalCp = 0,
+    stmClock = 180,
+    oppClock = 180,
+    scoreBefore = 0.5,
+    cost = label === "good" ? 0.01 : 0.25,
+  } = {},
+): ReviewedGame {
   return {
     id: game.id,
     initialClock: game.initialClock,
     result: "win",
     positions: [{
-      ply: 1,
-      input: {
-        evalCp: 0,
-        stmRating: 1800,
-        oppRating: 1700,
-        stmClock: 180,
-        oppClock: 180,
-      },
+      ply,
+      input: { evalCp, stmRating: 1800, oppRating: 1700, stmClock, oppClock },
       graded: {
         cost,
-        scoreBefore: 0.5,
-        scoreAfter: 0.5 - cost,
+        scoreBefore,
+        scoreAfter: scoreBefore - cost,
         baseLabel: label,
         k: null,
         candidateCount: 0,
         narrowNote: null,
       },
-      classification: {
-        label,
-        symbol: LABEL_COPY[label].symbol,
-        pointsLost: Math.round(cost * 100),
-        achievement: false,
-      },
-      afterEvalCp: 0,
+      classification: classified(label, Math.round(cost * 100)),
+      afterEvalCp,
       moverIsWhite: true,
       isReviewedPlayer: true,
       wasNarrowWin: false,
@@ -117,24 +122,9 @@ function reviewedAtFirstMove(game: ReturnType<typeof parsePgn>, label: MoveLabel
 }
 
 function renderAnalysisWorkspace(
-  analyse: (fen: string) => Promise<Candidate[]>,
+  analyse: (fen: string) => Promise<Candidate[]> = async (fen) => candidates(fen),
 ) {
-  const game = parsePgn(PGN);
-  return render(
-    <ReviewWorkspace
-      game={game}
-      reviewed={null}
-      report={null}
-      orientation="white"
-      isComplete={false}
-      progress={null}
-      site="lichess"
-      analysisServices={{
-        analyse,
-      }}
-      onBack={() => {}}
-    />,
-  );
+  return renderWorkspace({ isComplete: false, analyser: { analyse } });
 }
 
 describe("ReviewWorkspace", () => {
@@ -193,7 +183,7 @@ describe("ReviewWorkspace", () => {
 
   it("keeps an unknown clock unknown in a variation and after returning to the game", async () => {
     const game = parsePgn(PGN.replace(" { [%clk 0:02:55] }", ""));
-    renderWorkspace({ game, analysisServices: { analyse: async (fen: string) => candidates(fen) } });
+    renderWorkspace({ game });
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     const back = await screen.findByRole("button", { name: "Return to game" });
@@ -209,7 +199,7 @@ describe("ReviewWorkspace", () => {
 [TimeControl "180+0"]
 
 1. e4 *`);
-    renderWorkspace({ game, reviewed: { ...reviewedAtFirstMove(game, "good"), initialClock: null } });
+    renderWorkspace({ game, reviewed: { ...reviewedMove(game, "good"), initialClock: null } });
     await userEvent.click(screen.getByRole("tab", { name: "Game" }));
     expect(screen.getByText(/some moves have no recorded time/)).toBeVisible();
     expect(screen.queryByText(/starting time was not published/)).toBeNull();
@@ -317,7 +307,7 @@ describe("ReviewWorkspace", () => {
   });
 
   it("clears the entire exploration line with Start", async () => {
-    renderAnalysisWorkspace(async (fen) => candidates(fen));
+    renderAnalysisWorkspace();
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     act(() => ground.latest.movable.events.after("g1", "f3"));
@@ -333,7 +323,7 @@ describe("ReviewWorkspace", () => {
   });
 
   it("extends one scratch line and truncates its future after stepping back", async () => {
-    renderAnalysisWorkspace(async (fen) => candidates(fen));
+    renderAnalysisWorkspace();
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     act(() => ground.latest.movable.events.after("g1", "f3"));
@@ -350,7 +340,7 @@ describe("ReviewWorkspace", () => {
   });
 
   it("returns from scratch to its exact historical anchor", async () => {
-    renderAnalysisWorkspace(async (fen) => candidates(fen));
+    renderAnalysisWorkspace();
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     const scratch = await screen.findByRole("region", { name: "Temporary exploration" });
@@ -376,7 +366,7 @@ describe("ReviewWorkspace", () => {
   });
 
   it("discards scratch when a historical move is selected", async () => {
-    renderAnalysisWorkspace(async (fen) => candidates(fen));
+    renderAnalysisWorkspace();
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     await screen.findByRole("region", { name: "Temporary exploration" });
@@ -388,18 +378,10 @@ describe("ReviewWorkspace", () => {
   });
 
   it("discards scratch and makes the board view-only when analysis starts", async () => {
-    const game = parsePgn(PGN);
-    const props = {
-      game,
-      reviewed: null,
-      report: null,
-      orientation: "white" as const,
+    const props = workspaceProps({
       isComplete: false,
-      site: "lichess" as const,
-      analysisServices: { analyse: async (fen: string) => candidates(fen) },
-      onBack: () => {},
-    };
-    const { rerender } = render(<ReviewWorkspace {...props} progress={null} />);
+    });
+    const { rerender } = render(<ReviewWorkspace {...props} />);
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     await screen.findByRole("region", { name: "Temporary exploration" });
@@ -420,17 +402,9 @@ describe("ReviewWorkspace", () => {
 
   it("routes only visible historical annotations to the board", async () => {
     const game = parsePgn(PGN);
-    const props = {
-      game,
-      report: null,
-      orientation: "white" as const,
-      isComplete: false,
-      progress: null,
-      site: "lichess" as const,
-      onBack: () => {},
-    };
+    const props = workspaceProps({ game, isComplete: false });
     const { rerender } = render(
-      <ReviewWorkspace {...props} reviewed={reviewedAtFirstMove(game, "blunder")} />,
+      <ReviewWorkspace {...props} reviewed={reviewedMove(game, "blunder")} />,
     );
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     expect(ground.latest.drawable.autoShapes).toContainEqual({
@@ -438,7 +412,7 @@ describe("ReviewWorkspace", () => {
       label: { text: "??", fill: "#f1a49e" },
     });
 
-    rerender(<ReviewWorkspace {...props} reviewed={reviewedAtFirstMove(game, "good")} />);
+    rerender(<ReviewWorkspace {...props} reviewed={reviewedMove(game, "good")} />);
     expect(ground.latest.drawable.autoShapes).toEqual([]);
   });
 
@@ -468,21 +442,10 @@ describe("ReviewWorkspace", () => {
         fen: "8/P7/8/8/8/8/7k/K7 w - - 0 1",
       }],
     };
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={null}
-        report={null}
-        orientation="white"
-        isComplete={false}
-        progress={null}
-        site="lichess"
-        analysisServices={{
-          analyse: async (fen) => candidates(fen),
-        }}
-        onBack={() => {}}
-      />,
-    );
+    renderWorkspace({
+      game,
+      isComplete: false,
+    });
 
     act(() => ground.latest.movable.events.after("a7", "a8"));
 
@@ -491,7 +454,7 @@ describe("ReviewWorkspace", () => {
   });
 
   it("backs destructively out of exploration, then resumes game navigation", async () => {
-    renderAnalysisWorkspace(async (fen) => candidates(fen));
+    renderAnalysisWorkspace();
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     act(() => ground.latest.movable.events.after("c7", "c5"));
     act(() => ground.latest.movable.events.after("g1", "f3"));
@@ -565,71 +528,22 @@ describe("ReviewWorkspace", () => {
     const game = parsePgn(PGN);
     // Ply 1 is White's e4, and White is the reviewed player here, so the
     // readings are stated for White before the flip and for Black after it.
-    const reviewed = {
-      id: game.id,
-      initialClock: game.initialClock,
-      result: "win" as const,
-      positions: [
-        {
-          ply: 1,
-          input: {
-            evalCp: 120,
-            stmRating: 1800,
-            oppRating: 1700,
-            stmClock: 175,
-            oppClock: 170,
-          },
-          graded: {
-            cost: 0.05,
-            scoreBefore: 0.6095636985442263,
-            scoreAfter: 0.5595636985442263,
-            baseLabel: "good" as const,
-            k: null,
-            candidateCount: 0,
-            narrowNote: null,
-          },
-          classification: {
-            label: "good" as const,
-            symbol: null,
-            pointsLost: 5,
-            achievement: false,
-          },
-          afterEvalCp: -100,
-          moverIsWhite: true,
-          isReviewedPlayer: true,
-          wasNarrowWin: false,
-          threwNarrowWin: false,
-        },
-      ],
-    };
-
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={reviewed}
-        report={null}
-        orientation="white"
-        isComplete={false}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
+    renderWorkspace({
+      game,
+      isComplete: false,
+      reviewed: reviewedMove(game, "good", {
+        evalCp: 120, afterEvalCp: -100, stmClock: 175, oppClock: 170,
+        scoreBefore: 0.6095636985442263, cost: 0.05,
+      }),
+    });
 
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     const track = document.querySelector(".rail-track");
     expect(track).toHaveClass("is-white-bottom");
 
-    // Scoped to the readings row: the player strips also render bare integers
-    // for ratings, which a document-wide numeric query would pick up first.
-    const readings = () =>
-      Array.from(document.querySelectorAll(".rail-reading .num")).map((element) =>
-        Number(element.textContent),
-      );
-
-    const before = readings();
+    const before = readings().map(Number);
     await userEvent.click(screen.getByRole("button", { name: /flip/i }));
-    const after = readings();
+    const after = readings().map(Number);
     expect(track).toHaveClass("is-black-bottom");
 
     // Each reading is an expected score, so the flipped view is its complement.
@@ -645,64 +559,18 @@ describe("ReviewWorkspace", () => {
     // A large after-eval swing with a matching cost: e4 is graded here as
     // walking from +500 into a lost position, so before-state and after-state
     // readings cannot be confused for one another.
-    const reviewed = {
-      id: game.id,
-      initialClock: game.initialClock,
-      result: "win" as const,
-      positions: [
-        {
-          ply: 1,
-          input: {
-            evalCp: 500,
-            stmRating: 1800,
-            oppRating: 1700,
-            stmClock: 175,
-            oppClock: 170,
-          },
-          graded: {
-            cost: 0.5,
-            scoreBefore: 0.8426431573578052,
-            scoreAfter: 0.34264315735780515,
-            baseLabel: "blunder" as const,
-            k: null,
-            candidateCount: 0,
-            narrowNote: null,
-          },
-          classification: {
-            label: "blunder" as const,
-            symbol: "??" as const,
-            pointsLost: 50,
-            achievement: false,
-          },
-          // Stated from the opponent's side, as the engine reports it: after
-          // this move the opponent is the one holding +500.
-          afterEvalCp: 500,
-          moverIsWhite: true,
-          isReviewedPlayer: true,
-          wasNarrowWin: false,
-          threwNarrowWin: false,
-        },
-      ],
-    };
-
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={reviewed}
-        report={null}
-        orientation="white"
-        isComplete={false}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
+    renderWorkspace({
+      game,
+      isComplete: false,
+      reviewed: reviewedMove(game, "blunder", {
+        evalCp: 500, afterEvalCp: 500, stmClock: 175, oppClock: 170,
+        scoreBefore: 0.8426431573578052, cost: 0.5,
+      }),
+    });
 
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
 
-    const [practical, engine] = Array.from(
-      document.querySelectorAll(".rail-reading .num"),
-    ).map((element) => Number(element.textContent));
+    const [practical, engine] = readings().map(Number);
 
     // White is at the bottom and has just walked into a lost position, so both
     // readings must sit below even. Before the fix they reported the +500 that
@@ -727,20 +595,7 @@ describe("ReviewWorkspace", () => {
   it("shows a checkmate as decided, whatever the last search said", async () => {
     // Practically over: the engine's centipawn reading of a mated position is
     // beside the point, and 99 instead of 100 on the final move reads as a bug.
-    const game = parsePgn(MATE_PGN);
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={null}
-        report={null}
-        orientation="white"
-        isComplete={true}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
-    await userEvent.click(screen.getByRole("tab", { name: /moves/i }));
+    renderWorkspace({ game: parsePgn(MATE_PGN) });
 
     await userEvent.click(screen.getByRole("button", { name: /^Qxf7/ }));
     // White delivered mate and sits at the bottom, so both readings are White's.
@@ -754,40 +609,14 @@ describe("ReviewWorkspace", () => {
     // result token alone, while `pickerOutcome` already knew the method and was
     // never asked. Reading through it also keeps the picker and the workspace
     // from disagreeing about the same game.
-    const game = parsePgn(MATE_PGN);
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={null}
-        report={null}
-        orientation="white"
-        isComplete={true}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
-    await userEvent.click(screen.getByRole("tab", { name: /moves/i }));
+    renderWorkspace({ game: parsePgn(MATE_PGN) });
 
     await userEvent.click(screen.getByRole("button", { name: /^Qxf7/ }));
     expect(screen.getAllByText(/Checkmate/)).toHaveLength(2);
   });
 
   it("shows no result chip before the final position is reached", async () => {
-    const game = parsePgn(MATE_PGN);
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={null}
-        report={null}
-        orientation="white"
-        isComplete={true}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
-    await userEvent.click(screen.getByRole("tab", { name: /moves/i }));
+    renderWorkspace({ game: parsePgn(MATE_PGN) });
 
     await userEvent.click(screen.getByRole("button", { name: /^e4/ }));
     expect(screen.queryByText("Won")).not.toBeInTheDocument();
@@ -799,57 +628,13 @@ describe("ReviewWorkspace", () => {
     // alone: "you resigned in a position that was still playable" is a verdict
     // this app makes, and snapping the bar to 100 would contradict it.
     const game = parsePgn(PGN);
-    const reviewed = {
-      id: game.id,
-      initialClock: game.initialClock,
-      result: "win" as const,
-      positions: [
-        {
-          ply: 3,
-          input: {
-            evalCp: 60,
-            stmRating: 1800,
-            oppRating: 1700,
-            stmClock: 165,
-            oppClock: 170,
-          },
-          graded: {
-            cost: 0.02,
-            scoreBefore: 0.552495265619853,
-            scoreAfter: 0.5324952656198529,
-            baseLabel: "good" as const,
-            k: null,
-            candidateCount: 0,
-            narrowNote: null,
-          },
-          classification: {
-            label: "good" as const,
-            symbol: null,
-            pointsLost: 2,
-            achievement: false,
-          },
-          afterEvalCp: -60,
-          moverIsWhite: true,
-          isReviewedPlayer: true,
-          wasNarrowWin: false,
-          threwNarrowWin: false,
-        },
-      ],
-    };
-
-    render(
-      <ReviewWorkspace
-        game={game}
-        reviewed={reviewed}
-        report={null}
-        orientation="white"
-        isComplete={true}
-        progress={null}
-        site="lichess"
-        onBack={() => {}}
-      />,
-    );
-    await userEvent.click(screen.getByRole("tab", { name: /moves/i }));
+    renderWorkspace({
+      game,
+      reviewed: reviewedMove(game, "good", {
+        ply: 3, evalCp: 60, afterEvalCp: -60, stmClock: 165, oppClock: 170,
+        scoreBefore: 0.552495265619853, cost: 0.02,
+      }),
+    });
 
     await userEvent.click(screen.getByRole("button", { name: /^Nf3/ }));
     // A near-level position given up on: nowhere near decided, so it must not

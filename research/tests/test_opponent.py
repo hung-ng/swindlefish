@@ -8,6 +8,7 @@ from pathlib import Path
 
 import chess
 import pytest
+from scripted_engine import ScriptedEngine
 
 from swindlefish.engines.maia import DEFAULT_WEIGHTS_DIR
 from swindlefish.engines.stockfish import Score
@@ -44,158 +45,78 @@ def test_maia_returns_a_top_k_legal_distribution():
     assert all(move in chess.Board().legal_moves for move in replies)
 
 
-class _ScriptedEngine:
-    """Stockfish stand-in: a fixed candidate list plus per-FEN leaf evaluations."""
-
-    def __init__(self, candidates, evaluations=None, default=0):
-        self.scripted = candidates
-        self.evaluations = evaluations or {}
-        self.default = default
-        self.evaluate_calls = []
-
-    def candidates(self, board, multipv=5, depth=12):
-        del board, depth
-        return self.scripted[:multipv]
-
-    def evaluate(self, board, depth=12):
-        del depth
-        self.evaluate_calls.append(board.fen())
-        return Score.from_cp(self.evaluations.get(board.fen(), self.default))
-
-
-# 28 legal moves, of which `f3e5` and `e4d5` are captures and `f1b5` a check.
+# Two captures (Nxe5 and exd5) and one check (Bb5+) among 28 legal moves.
 TEMPTING_FEN = "rnbqkbnr/ppp2ppp/8/3pp3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3"
 
 
+def _after(uci):
+    board = chess.Board(TEMPTING_FEN)
+    board.push_uci(uci)
+    return board.fen()
+
+
+def _quiet_engine(scores=None):
+    return ScriptedEngine(
+        candidates=[
+            (chess.Move.from_uci("d2d4"), Score.from_cp(50)),
+            (chess.Move.from_uci("b1c3"), Score.from_cp(30)),
+        ],
+        scores=scores,
+    )
+
+
+def _replies(engine, top_k=2, **options):
+    model = TemptedNoise(engine=engine, **options)
+    return model.replies(chess.Board(TEMPTING_FEN), rating=1500, clock=300.0, top_k=top_k)
+
+
 class TestTemptedNoise:
-    """ADR 014: the trap move is absent from the multipv support at any temperature.
-
-    `StockfishNoise` draws its support from `candidates(multipv=top_k)`, ranked by
-    objective quality. A trap works precisely because the tempting move is objectively
-    bad, so it falls outside the support and no amount of flattening can give it
-    weight. `TemptedNoise` widens the support to the union with captures and checks,
-    and credits each with `temptation_cp` before the softmax.
-    """
-
-    def _model(self, engine, **kwargs):
-        return TemptedNoise(engine=engine, **kwargs)
-
-    def _quiet_engine(self, evaluations=None):
-        """Two quiet engine candidates; every capture and check is left to the union."""
-        return _ScriptedEngine(
-            [
-                (chess.Move.from_uci("d2d4"), Score.from_cp(50)),
-                (chess.Move.from_uci("b1c3"), Score.from_cp(30)),
-            ],
-            evaluations=evaluations,
-        )
-
-    def test_captures_and_checks_missing_from_multipv_enter_the_support(self):
-        """The whole point: a move the engine ranked out still gets probability."""
-        board = chess.Board(TEMPTING_FEN)
-        engine = self._quiet_engine()
-        replies = self._model(engine).replies(board, rating=1500, clock=300.0, top_k=2)
-
-        assert chess.Move.from_uci("f3e5") in replies  # capture
-        assert chess.Move.from_uci("e4d5") in replies  # capture
-        assert chess.Move.from_uci("f1b5") in replies  # check
-        # The engine's own candidates are kept, not displaced.
-        assert chess.Move.from_uci("d2d4") in replies
+    def test_support_adds_only_captures_and_checks_to_engine_candidates(self):
+        replies = _replies(_quiet_engine())
+        assert {move.uci() for move in replies} == {"d2d4", "b1c3", "f3e5", "e4d5", "f1b5"}
         assert sum(replies.values()) == pytest.approx(1.0)
 
-    def test_quiet_moves_outside_the_multipv_stay_out(self):
-        """The support widens to tempting moves only, not to every legal move."""
-        board = chess.Board(TEMPTING_FEN)
-        replies = self._model(self._quiet_engine()).replies(
-            board, rating=1500, clock=300.0, top_k=2
-        )
-        assert chess.Move.from_uci("a2a3") not in replies
-        # Two engine candidates, two captures, one check.
-        assert len(replies) == 5
-
-    def test_the_added_moves_are_evaluated_from_the_replier_s_point_of_view(self):
-        """A move is evaluated after being pushed, so the score must be negated back.
-
-        Without the negation the sign flips and the worst tempting move would look
-        like the best one.
-        """
-        board = chess.Board(TEMPTING_FEN)
-        after_capture = board.copy(stack=False)
-        after_capture.push_uci("f3e5")
-        losing_capture = board.copy(stack=False)
-        losing_capture.push_uci("e4d5")
-        # Read with us to move: +900 for us means -900 for the replier, so `f3e5` is
-        # the objectively worse of the two captures despite the larger raw number.
-        engine = self._quiet_engine(
-            evaluations={after_capture.fen(): 900, losing_capture.fen(): -100}
-        )
-        replies = self._model(engine).replies(board, rating=1500, clock=300.0, top_k=2)
+    def test_added_moves_are_evaluated_from_the_repliers_point_of_view(self):
+        # Black is on move after either capture, so +900 is worse for White.
+        engine = _quiet_engine({_after("f3e5"): 900, _after("e4d5"): -100})
+        replies = _replies(engine)
         assert replies[chess.Move.from_uci("e4d5")] > replies[chess.Move.from_uci("f3e5")]
 
-    def test_the_bonus_lifts_a_tempting_move_above_an_equal_quiet_one(self):
-        """`temptation_cp` is what makes "looks good, is bad" representable."""
-        board = chess.Board(TEMPTING_FEN)
-        after = board.copy(stack=False)
-        after.push_uci("f3e5")
-        # The capture is worth exactly as much as the engine's best quiet move (50cp
-        # from our side is -50 from the replier's, matching `d2d4`'s 50 loss of 0).
-        engine = _ScriptedEngine(
-            [(chess.Move.from_uci("d2d4"), Score.from_cp(50))],
-            evaluations={after.fen(): -50},
-        )
-        replies = self._model(engine, temptation_cp=200.0).replies(
-            board, rating=1500, clock=300.0, top_k=1
-        )
-        assert replies[chess.Move.from_uci("f3e5")] > replies[chess.Move.from_uci("d2d4")]
+    def test_the_bonus_lifts_a_capture_above_an_equal_quiet_move(self):
+        # Both moves are worth +50 for White before the bonus.
+        engine = _quiet_engine({_after("f3e5"): -50})
+        capture = chess.Move.from_uci("f3e5")
+        quiet = chess.Move.from_uci("d2d4")
+        neutral = _replies(engine, top_k=1, temptation_cp=0.0)
+        boosted = _replies(engine, top_k=1, temptation_cp=200.0)
+        assert neutral[capture] == pytest.approx(neutral[quiet])
+        assert boosted[capture] > boosted[quiet]
 
-        # With no bonus the two are indistinguishable, which is the state ADR 014
-        # found: equal loss, equal weight, and the trap never favoured.
-        neutral = self._model(
-            self._quiet_engine(evaluations={after.fen(): -50}), temptation_cp=0.0
-        ).replies(board, rating=1500, clock=300.0, top_k=1)
-        assert neutral[chess.Move.from_uci("f3e5")] == pytest.approx(
-            neutral[chess.Move.from_uci("d2d4")]
+    def test_the_bonus_preserves_the_order_of_listed_and_added_captures(self):
+        listed = chess.Move.from_uci("f3e5")
+        added = chess.Move.from_uci("e4d5")
+        engine = ScriptedEngine(
+            candidates=[(listed, Score.from_cp(50))],
+            scores={_after("e4d5"): -10},
         )
-
-    def test_the_bonus_does_not_reward_a_move_for_having_been_missing(self):
-        """Applied to every tempting move, so it cancels within that group.
-
-        A bonus credited only to the *added* moves would be a bonus for absence from
-        the multipv list rather than for temptation, and would rank a worse capture
-        above a better one purely because the engine happened to list the better one.
-        """
-        board = chess.Board(TEMPTING_FEN)
-        added = board.copy(stack=False)
-        added.push_uci("e4d5")
-        engine = _ScriptedEngine(
-            # `f3e5` is a capture the engine listed; `e4d5` is a capture it did not.
-            # Stored with us to move, so -10 negates to +10 for the replier, making
-            # `e4d5` the worse of the two captures by 40cp.
-            [(chess.Move.from_uci("f3e5"), Score.from_cp(50))],
-            evaluations={added.fen(): -10},
-        )
-        replies = self._model(engine).replies(board, rating=1500, clock=300.0, top_k=1)
-        assert replies[chess.Move.from_uci("f3e5")] > replies[chess.Move.from_uci("e4d5")]
+        replies = _replies(engine, top_k=1)
+        assert replies[listed] > replies[added]
 
     def test_moves_already_in_the_multipv_are_not_re_evaluated(self):
-        """The added moves cost a search each; the engine's own already have scores."""
-        board = chess.Board(TEMPTING_FEN)
-        engine = _ScriptedEngine(
-            [
+        engine = ScriptedEngine(
+            candidates=[
                 (chess.Move.from_uci("f3e5"), Score.from_cp(50)),
                 (chess.Move.from_uci("e4d5"), Score.from_cp(10)),
                 (chess.Move.from_uci("f1b5"), Score.from_cp(20)),
             ]
         )
-        self._model(engine).replies(board, rating=1500, clock=300.0, top_k=3)
-        # Every tempting move was already scored, so nothing needed a fresh search.
-        assert engine.evaluate_calls == []
+        _replies(engine, top_k=3)
+        assert engine.evaluated_fens == []
 
-    def test_degenerate_inputs_match_stockfish_noise(self):
-        engine = self._quiet_engine()
-        model = self._model(engine)
+    def test_empty_candidates_or_zero_width_give_no_replies(self):
+        model = TemptedNoise(engine=_quiet_engine())
         assert model.replies(chess.Board(), rating=1500, clock=300.0, top_k=0) == {}
-        empty = self._model(_ScriptedEngine([]))
+        empty = TemptedNoise(engine=ScriptedEngine(candidates=[]))
         assert empty.replies(chess.Board(), rating=1500, clock=300.0, top_k=5) == {}
 
 

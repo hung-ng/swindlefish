@@ -24,7 +24,7 @@ because it is precisely the property `trap_value` lacked.
 
 ## The measurement
 
-`scripts/trap_support.py`, 50 known escapes, depth 12, candidate multipv 5.
+[`trap_support.py`](../../research/scripts/move_selection/trap_support.py), 50 known escapes, depth 12, candidate multipv 5.
 
 | metric | width | mean | median | IQR | p90 | max |
 |---|---|---:|---:|---:|---:|---:|

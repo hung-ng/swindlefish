@@ -1,18 +1,15 @@
 """Full histories, zero tails and paired weighting for the opening study."""
 
-import sys
-from pathlib import Path
-
 import chess
 import numpy as np
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import opening_followup as followup
 import opening_games as study
 import opening_sample as archive
 import opening_short as short
+import polars as pl
+import pytest
+
+from swindlefish import opening_selection as selection
 
 GAME = """[Event "Rated Blitz game"]
 [Site "https://lichess.org/game0007"]
@@ -39,23 +36,23 @@ def test_replication_cannot_replace_the_original_selection(tmp_path, monkeypatch
     choice = tmp_path / "candidate.json"
     stamp = tmp_path / "replication.sha256"
     plan = tmp_path / "protocol.md"
-    monkeypatch.setattr(study, "CHOICE", choice)
-    monkeypatch.setattr(study, "REPLICA_SELECTION", stamp)
-    monkeypatch.setattr(study, "PROTOCOL", plan)
-    monkeypatch.setattr(study, "read_choice", lambda: {"name": "early_bounded"})
+    monkeypatch.setattr(selection, "CHOICE", choice)
+    monkeypatch.setattr(selection, "REPLICA_SELECTION", stamp)
+    monkeypatch.setattr(selection, "GAMES_PROTOCOL", plan)
+    monkeypatch.setattr(selection, "read_choice", lambda: {"name": "early_bounded"})
     choice.write_text("original")
-    plan.write_text(study.digest(choice))
-    monkeypatch.setattr(study, "REPLICATION", False)
-    assert study.candidate()["name"] == "early_bounded"
+    plan.write_text(selection.digest(choice))
+    monkeypatch.setattr(selection, "REPLICATION", False)
+    assert selection.candidate()["name"] == "early_bounded"
     choice.write_text("other build")
-    stamp.write_text(study.digest(choice))
+    stamp.write_text(selection.digest(choice))
     with pytest.raises(ValueError, match="published run"):
-        study.candidate()
-    monkeypatch.setattr(study, "REPLICATION", True)
-    assert study.candidate()["name"] == "early_bounded"
+        selection.candidate()
+    monkeypatch.setattr(selection, "REPLICATION", True)
+    assert selection.candidate()["name"] == "early_bounded"
     choice.write_text("changed after selection")
     with pytest.raises(ValueError, match="replication mode"):
-        study.candidate()
+        selection.candidate()
 
 
 def test_complete_sample_hides_names_and_checks_even_the_last_move():

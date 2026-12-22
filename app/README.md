@@ -58,14 +58,28 @@ repeated value as unknown until that player's clock changes. It needs
 two known readings to show the time spent on a move. Fully recorded
 games keep repeated values, including moves that took zero seconds.
 
-The clock comparison moves the reviewed player's clock up to ten seconds
-toward its starting value. The summary averages the effect across decisions
-and links to the largest positive change. A player who gained time through
-increment can have a negative effect. The account report weights games with complete clock traces equally. Thrown narrow wins still count winning positions with
-three or fewer winning moves where the player lost the win.
+Once analysis finishes, **Game** shows the score over time, move counts
+by grade and up to three turning points from that game. **Moments** can
+flag a missed narrow win when three or fewer of the moves searched
+would have kept the win.
 
-V2 is the default. Run `VITE_SWINDLEFISH_CURVE=v5 npm run dev` from this
-directory to try the [experimental curve](../docs/v5-experiments.md).
+For games with complete clocks, **Game** also shows what happens to the
+estimate if the reviewed player's clock moves up to ten seconds toward
+its starting value. It averages the change across that player's decisions
+and links to the largest increase, if any. A player who gained time
+through increment can see a negative change.
+
+## Model settings
+
+V2 is the default. Set `VITE_SWINDLEFISH_CURVE` when starting the app
+or building it. For example, `VITE_SWINDLEFISH_CURVE=v4 npm run dev`
+uses [game history](../docs/decisions/026-curve-v4-gradient-boosted-trees-on-game-history.md).
+When history is missing, v4 falls back to
+[v3.4](../docs/decisions/025-curves-fit-on-the-stockfish-16-eval-scale.md).
+You can also select v3.4 directly.
+
+Run `VITE_SWINDLEFISH_CURVE=v5 npm run dev` from this directory to try
+the [experimental curve](../docs/v5-experiments.md).
 Open **Why?** on a move to see the win, draw and loss estimates when the
 game has the required history. The flag estimate concerns the person
 about to move.
@@ -162,16 +176,14 @@ npm test
 npm run build
 ```
 
-The model port is pinned to the Python implementation by generated goldens (9,408
-cases; the port agrees to 3.3e-16). If the curve is ever refit, regenerate them and
-update the committed coefficients together:
+The [v2 tests](src/model/winprob.test.ts) check the coefficients and
+require all 9,408 predictions to match Python within `1e-9`. After a
+refit, update the coefficients and regenerate the reference cases from
+the repository root.
 
 ```bash
 uv run python research/scripts/generate_winprob_goldens.py
 ```
-
-`src/model/winprob.test.ts` asserts the two agree, so they cannot drift
-silently.
 
 ### Verified in a browser
 
@@ -194,15 +206,14 @@ Both integration points were exercised against the real thing:
 
 ### Rendered verification
 
-**2026-08-04.** `scripts/rendered-checks.sh <url> <username>` measures the
-workspace's layout requirements at fixed viewports. cmux's WKWebView has no viewport
-emulation, so each target size is measured inside an iframe pinned to exactly
-that size — the document inside reports the real `innerWidth`/`innerHeight`, so
-`100dvh` and every media query resolve as they would in a browser window.
+With Vite running and cmux available, run `scripts/rendered-checks.sh <url>`
+from `app/`. It loads nine local review fixtures at four viewport sizes,
+including 390×844. The fixtures work without a username or an engine search.
+The current tabs are **Moments**, **Moves** and **Game**.
 
-Measured against `respects_55 vs DrNykterstein · 180+0`, a 136-ply Lichess game,
-analysis complete. A different game changes the move-table result, which only
-means something once the score is long enough to overflow the rail.
+The table records the earlier two-tab layout on 2026-08-04. That check
+used the completed 136-ply Lichess game `respects_55 vs DrNykterstein · 180+0`,
+long enough to test scrolling in the move list.
 
 | Check | 1280×720 | 1440×900 | 820×1180 |
 |---|---|---|---|

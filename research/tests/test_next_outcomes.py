@@ -1,14 +1,9 @@
-import sys
-from pathlib import Path
-
 import chess
-import numpy as np
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_lines as lines
 import next_lines3 as lines3
 import next_neural as neural
+import numpy as np
+import pytest
 
 
 def test_piece_planes_follow_the_mover():

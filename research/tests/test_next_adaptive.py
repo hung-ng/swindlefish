@@ -1,16 +1,12 @@
 """Offline checks of search accounting, sampling and paired scores."""
 
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_adaptive as study
 import next_adaptive_nnue as nnue
 import next_adaptive_score as score
 import next_adaptive_warm as warm
+import pytest
 
 
 def fake_engine(lines):

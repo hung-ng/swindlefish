@@ -1,19 +1,15 @@
 """Checks for move selection, tablebase orientation and held-out endgame scoring."""
 
 import hashlib
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import chess
-import numpy as np
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_endgame as study
 import next_endgame_fetch as download
 import next_endgame_report as report
+import numpy as np
+import polars as pl
+import pytest
 from rows_v6 import replay
 
 

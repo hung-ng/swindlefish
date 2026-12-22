@@ -178,9 +178,9 @@ in the same environment.
 . .venv/bin/activate
 export PYTHONPATH=research:research/scripts
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=3
-python research/scripts/opening_sample.py short
-python research/scripts/opening_short.py search --workers 7
-python research/scripts/opening_short.py score
+python research/scripts/openings/opening_sample.py short
+python research/scripts/openings/opening_short.py search --workers 7
+python research/scripts/openings/opening_short.py score
 python -m pytest research/tests/test_opening_games.py research/tests/test_openings.py
 ```
 

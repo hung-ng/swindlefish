@@ -143,11 +143,11 @@ November samples as well. Then run these commands from the repository root.
 The new archive reads total about 800 MB.
 
 ```sh
-python research/scripts/opening_continuity.py develop
-python research/scripts/opening_sample.py holdout
-python research/scripts/opening_continuity.py validate
-python research/scripts/opening_sample.py return
-python research/scripts/opening_followup.py
+python research/scripts/openings/opening_continuity.py develop
+python research/scripts/openings/opening_sample.py holdout
+python research/scripts/openings/opening_continuity.py validate
+python research/scripts/openings/opening_sample.py return
+python research/scripts/openings/opening_followup.py
 python -m pytest research/tests/test_openings.py
 node --test app/bench/openingClock.test.mjs
 ```
@@ -160,7 +160,7 @@ and the selected method. The field `overall` omits line effects.
 
 To reproduce the optional complete-game diagnostic, first prepare the
 [November search records](grading.md#reproduction) through
-`grading_search.py`. Run `python research/scripts/opening_return.py`
+`grading_search.py`. Run `python research/scripts/openings/opening_return.py`
 after the primary validation. It reads November searches only. All raw
 games, identifiers, per-game forecasts and fitted parameters stay in
 the ignored data directory.

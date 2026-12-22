@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 
 import chess.engine
 import polars as pl
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-import rescore_sf16 as rescore  # noqa: E402
+import rescore_sf16 as rescore
 
 
 class TestScoreToRow:

@@ -146,11 +146,9 @@ class TestResetBetweenPositions:
 class TestReportedIdentity:
     """Every policy-producing run must be able to say which lc0 produced it."""
 
-    def test_an_unused_pool_has_no_identity(self):
-        assert MaiaPool(weights_dir=Path("does/not/matter")).identity is None
-
-    def test_a_used_pool_reports_its_lc0_identity(self):
+    def test_pool_reports_each_engine_version_once(self):
         pool = MaiaPool(weights_dir=Path("does/not/matter"))
+        assert pool.identity is None
         pool._pool._engines[1500] = _RecordingEngine("Lc0 v0.32.1+git.dirty")
         pool._pool._engines[1900] = _RecordingEngine("Lc0 v0.32.1+git.dirty")
 
@@ -176,10 +174,8 @@ class TestReportedIdentity:
 
 
 class TestNearestMaiaRating:
-    def test_exact_match_is_itself(self):
-        assert nearest_maia_rating(1500) == 1500
-
     def test_rounds_to_nearest(self):
+        assert nearest_maia_rating(1500) == 1500
         assert nearest_maia_rating(1540) == 1500
         assert nearest_maia_rating(1560) == 1600
 
@@ -205,7 +201,7 @@ class TestMaiaPool:
 class TestAgainstRealEngine:
     """These exercise the actual lc0 + Maia round trip."""
 
-    def test_policy_is_a_distribution_over_legal_moves(self):
+    def test_opening_policy_is_legal_and_prefers_e4_or_d4(self):
         board = chess.Board()
         with MaiaPool() as pool:
             distribution = pool.policy(board, 1500)
@@ -213,11 +209,7 @@ class TestAgainstRealEngine:
         assert sum(distribution.values()) == pytest.approx(1.0, abs=1e-6)
         assert all(move in board.legal_moves for move in distribution)
 
-    def test_prefers_sane_openings(self):
-        board = chess.Board()
-        with MaiaPool() as pool:
-            distribution = pool.policy(board, 1500)
-        best = max(distribution.items(), key=lambda kv: kv[1])[0]
+        best = max(distribution, key=distribution.get)
         assert best.uci() in {"e2e4", "d2d4"}
 
     def test_ratings_give_different_distributions(self):
@@ -266,12 +258,6 @@ class TestAgainstRealEngine:
         for move, probability in fresh.items():
             assert after_history[move] == pytest.approx(probability, abs=1e-6)
 
-    def test_pool_reports_the_lc0_version(self):
-        with MaiaPool() as pool:
-            pool.policy(chess.Board(), 1500)
-        assert pool.identity is not None
-        assert pool.identity.startswith("Lc0 v")
-
     def test_reply_distribution_floors_and_renormalises(self):
         board = chess.Board()
         distribution = reply_distribution(board, self_elo=1500, oppo_elo=1500, top_k=5)
@@ -281,10 +267,12 @@ class TestAgainstRealEngine:
         # renormalisation shrinks everything proportionally.
         assert min(distribution.values()) > 0.0
 
-    def test_pool_reuses_processes(self):
+    def test_pool_reuses_the_process_and_keeps_its_version_after_close(self):
         board = chess.Board()
         with MaiaPool() as pool:
             pool.policy(board, 1500)
             first = pool.engine(1500)
             pool.policy(board, 1500)
             assert pool.engine(1500) is first
+        assert pool.identity is not None
+        assert pool.identity.startswith("Lc0 v")

@@ -20,7 +20,7 @@ predictor, so it plausibly worsens the very margin it would be adopted to fix.
 
 `validate_scoring.py` keeps only `ranked[0].practical_score` — one number per
 position — so the existing AUC cannot distinguish a position-level signal from a
-move-level one. `scripts/decompose_score.py` keeps the full per-candidate vector and
+move-level one. [`decompose_score.py`](../../research/scripts/move_selection/decompose_score.py) keeps the full per-candidate vector and
 splits the variance.
 
 ## The measurement

@@ -150,9 +150,9 @@ review of eight games and writes the [aggregate results](opening-games.json).
 export PYTHONPATH=research:research/scripts
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=3
 python -c 'from sample_v61 import collect, MONTH; collect(MONTH)'
-python research/scripts/opening_sample.py complete
-python research/scripts/opening_games.py search --workers 7
-python research/scripts/opening_games.py score
+python research/scripts/openings/opening_sample.py complete
+python research/scripts/openings/opening_games.py search --workers 7
+python research/scripts/openings/opening_games.py score
 python -m pytest research/tests/test_opening_games.py research/tests/test_openings.py
 ```
 

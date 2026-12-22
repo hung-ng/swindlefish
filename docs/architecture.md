@@ -1,22 +1,15 @@
 # Architecture
 
-Living document. Update when the codebase changes.
+## 1. Game review and research
 
-[`design.md`](design.md) holds the *rationale* — why the objective function is win
-probability rather than centipawns, why Stockfish's WDL is the wrong currency, why
-Maia is the opponent model. This document holds the *shape of the code*.
+The [browser app](../app/) grades moves from finished games. It combines
+Stockfish's evaluation with ratings and clocks to estimate a player's
+expected score. The [Python tools](../research/) fit and test the models.
 
----
-
-## 1. The one-paragraph version
-
-A fitted win-probability curve converts an engine evaluation into the probability a
-real player *at a given rating and clock* actually wins. `app/` is the product built
-on that curve: a static browser review tool. `research/` is the Python that fitted it,
-plus the scoring machinery from the project's original move-selection objective, which
-[ADR 017](decisions/017-move-level-objective-closed.md) closed. That code is kept and
-tested but ships in nothing. ADR 017 is under review since [ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md); Plan 002
-re-tests the objective.
+The [original design](design.md) proposed ranking possible moves.
+[ADR 017](decisions/017-move-level-objective-closed.md) ended that work.
+[ADR 024](decisions/024-divergence-flag-read-maia-not-stockfish.md) reopened
+the question after a ranking error. The app does not recommend moves.
 
 ---
 
@@ -36,7 +29,7 @@ swindlefish/
 │   └── src/
 │       ├── model/          coefficients, features, winprob, material bounds, clockTax
 │       ├── components/     Board and the review panes
-│       ├── styles/         tokens.css, styles.css
+│       ├── styles/         shared tokens and styles by screen
 │       ├── engine/         Stockfish in a Web Worker
 │       ├── lichess/ chesscom/   game sources
 │       └── review/ audio/  classification, timeline, moments, scratch analysis
@@ -59,22 +52,27 @@ swindlefish/
 │   │   ├── cache.py        persistent engine cache
 │   │   ├── narrowness.py   fitted-k definition + checkpoint identity
 │   │   ├── brilliant.py    preregistered Brilliant audit + gate report
+│   │   ├── opening_selection.py opening inputs and candidate selection
+│   │   ├── opening_stats.py paired differences and confidence intervals
 │   │   ├── opponent.py     swappable reply models
 │   │   ├── scoring.py      expectimax + practical score
+│   │   ├── validation.py   compare move rankings on the same positions
 │   │   └── delta.py        delta + clock pressure
-│   ├── scripts/            one-off analyses, not library code
+│   ├── scripts/            study commands and reports
+│   │   ├── move_selection/         original move rankings, reply models and traps
+│   │   ├── openings/               opening calibration and full-game comparisons
+│   │   ├── followups/              November search, forecast and transfer studies
+│   │   ├── narrowness/             position sampling, search, fitting and entropy
+│   │   ├── extract_moves.py        moves for reply models and the product check
 │   │   ├── extract_dataset.py      stream dump → positions.parquet
 │   │   ├── fit_winprob.py          fit + acceptance checks
-│   │   ├── opening_*.py            opening calibration and full-game comparisons
-│   │   ├── generate_winprob_goldens.py  → app/src/model/goldens.json
+│   │   ├── generate_winprob_goldens.py  → app/src/model/fixtures/goldens.json
 │   │   ├── regional_calibration.py per-region calibration report
-│   │   ├── extract_narrowness_sample.py  nested 100k/500k FEN sample
-│   │   ├── search_narrowness.py  checkpointed depth-12/MultiPV-20 k search
-│   │   ├── fit_narrowness.py  matched control/candidate gate
 │   │   ├── measure_mating_material_bounds.py  independent FEN-bound audit
 │   │   ├── audit_brilliant_labels.py  fixed July corpus audit + TS gate
-│   │   └── …                       gates, trap probes, sweeps, samplers
-│   └── tests/              conftest.py puts research/ on sys.path
+│   │   └── …                       grading, model comparisons and replays
+│   └── tests/              pytest import paths live in pyproject.toml
+│       └── move_selection/         tests for the move-selection studies
 │
 ├── engines/                gitignored — binaries and weights
 └── data/                   gitignored — dumps, fitted models, caches
@@ -85,21 +83,32 @@ The [opening study](openings.md) builds the app's v6.1 modules under
 sampling flags to Node, then joins the results after scoring. Separate
 full-game replays check that the shortcut gives the same live forecasts.
 The opening fits stay out of the public app and move grading.
+[`opening_selection.py`](../research/swindlefish/opening_selection.py)
+checks the original inputs and repeats the selection rule. The
+[verification command](opening-tactics.md#reproduction) runs without
+loading the training and replay scripts.
 
-**Why `app/` and `research/` are separate top-level trees:** they have different
-languages, different gates, and different audiences. `app/` is what a chess player
-runs; `research/` is what produced the coefficients it ships. The layout states that
-rather than burying the product under a generic `web/`, which is how it was once
-arranged.
+The [move-selection studies](../research/scripts/move_selection/)
+and the [product check](../research/scripts/run_product_gate.py)
+use the same [move extractor](../research/scripts/extract_moves.py).
 
-**Why `research/scripts/` is separate from `research/swindlefish/`:** exploratory
-analysis has different standards than library code. Scripts may be messy and
-one-off; anything in the package is expected to have tests. Keeping the boundary
-explicit stops the codebase silently becoming a pile of notebooks.
+The [opening scripts](../research/scripts/openings/) choose samples and
+forecasts. They use
+[`opening_stats.py`](../research/swindlefish/opening_stats.py) to group
+rematches and estimate paired differences by turn or by game. You can
+import those functions without loading a report script.
+
+The [November follow-ups](../research/scripts/followups/) include the
+search budget and endgame studies. Shared commands and scripts whose
+paths appear in frozen study records stay in `research/scripts/`.
+Run each command from the repository root with the environment in its
+[reproduction guide](README.md). [Pytest](../pyproject.toml) also puts
+the opening and follow-up directories on the import path so each script
+can load its siblings as it would on the command line.
 
 **The model crosses the boundary in one direction only.** `fit_winprob.py` writes
 coefficients that are copied into `app/src/model/coefficients.ts`, and
-`generate_winprob_goldens.py` writes `app/src/model/goldens.json`.
+`generate_winprob_goldens.py` writes `app/src/model/fixtures/goldens.json`.
 `app/src/model/winprob.test.ts` asserts the two agree across 9,408 cases, so the
 TypeScript port cannot drift from the Python fit.
 
@@ -337,6 +346,14 @@ scores, evaluates each modelled reply at depth 1, and sorts by expected human sc
 Terminal wins, losses and draws score exactly 1, 0 and 0.5 rather than passing a
 forced result through the fitted centipawn curve.
 
+The [ranking studies](../research/swindlefish/validation.py) use
+`ScoringPosition` to keep each board, its clocks and the engine's original
+candidate order together. The [temperature sweep](../research/scripts/move_selection/temperature_sweep.py)
+and [trap study](../research/scripts/move_selection/trap_support.py) call `rank_candidates()`
+on the same list when they vary the reply distribution or width. The
+[shared command options](../research/scripts/move_selection/scoring_study.py) apply the
+sample limit to each group separately.
+
 ### `opponent.py`
 
 `OpponentModel` is the boundary between scoring and reply prediction:
@@ -358,7 +375,7 @@ The module's `temperature()` defaults are hand-set. The **fitted** values live i
 `data/temperature_fit.json` ([ADR 006](decisions/006-fitted-temperature-and-calibration.md)),
 and callers that want them load from there rather than relying on the defaults.
 
-### `research/scripts/sample_swindles.py` — severity matching
+### Severity matching
 
 Escapes and controls are both drawn from lost positions, but a *merely* bad position
 gets saved far more often than a catastrophic one, so sampling each group
@@ -367,7 +384,8 @@ evaluation separate them on its own — which made an entire gate unreadable
 ([ADR 003](decisions/003-practical-scoring-gate.md),
 [ADR 007](decisions/007-severity-matched-controls.md)).
 
-`match_on_severity()` pairs each escape with the nearest unused control by `eval_cp`,
+The [sampler](../research/scripts/move_selection/sample_swindles.py) calls
+`match_on_severity()` to pair each escape with the nearest unused control by `eval_cp`,
 one-to-one, most-severe escape first so scarce deep-losing positions claim partners
 before plentiful mild ones compete for them. Pairs beyond `SEVERITY_TOLERANCE_CP`
 (25cp) are rejected outright. Coarse strata were tried first and were not enough:
@@ -541,8 +559,10 @@ Module boundaries:
   choice before a scratch move is appended. Chessground binds pointer input only at
   construction, so crossing the analysis lock boundary recreates its instance while
   ordinary position and annotation changes update the existing instance.
-- **`app/src/styles/`** — `tokens.css` defines the custom properties `styles.css`
-  consumes, so `main.tsx` must import tokens first.
+- [`main.tsx`](../app/src/main.tsx) loads the shared design tokens first.
+  [`styles.css`](../app/src/styles/styles.css) sets the order for board sizing,
+  the landing page and game picker, the board, the review workspace, the move
+  table and the insight panel.
 - **`src/engine/`** — Stockfish WASM behind a queue (`stockfish.ts`), full-PV UCI
   parsing (`uci.ts`), the narrowness count k (`narrowness.ts`), priority leasing
   (`priorityLeasePool.ts`), and the persistent search cache (`cacheKey.ts`,
@@ -580,19 +600,19 @@ Module boundaries:
   the Web Audio context, `useMoveSound.ts` reacts only when a different non-null
   historical or scratch position identity is displayed. Unsupported or blocked
   audio always degrades to silent navigation.
-- **`src/useReview.ts`** — phase state, site fetching, the engine pool, lazy review
-  orchestration, cancellation guard, progress, session restore, and browser-history
-  reconciliation. A shared URL automatically fetches its account when no matching
-  session exists; its one-based page determines the minimum fetch window, and the
-  named game opens once that list is available. Account replacement is atomic:
-  `loadAccount` keeps the active identity and game list until a non-empty replacement
-  fetch succeeds, so a typo or source error cannot strand the picker. Selection and
-  playback are deliberately *not* here: `useReviewPlayback.ts` owns selected ply,
-  navigation bounds, and autoplay, while `useMoveNavigationShortcuts.ts` routes
-  document shortcuts through the currently displayed historical or scratch
-  navigation adapter. The asynchronous engine lifecycle and synchronous view state
-  therefore cannot entangle. `ReviewWorkspace` passes the engine-run state into
-  playback as a lock: while progress is non-null, playback returns to the initial
+- [`useReview.ts`](../app/src/useReview.ts) restores the session and keeps the
+  picker and browser history in sync. A shared URL requests enough games to
+  cover its page, then opens the named game. `AccountForm` keeps edits local.
+  Only the latest request can replace the active account and its games, and
+  only when it returns a nonempty list.
+- [`useGameAnalysis.ts`](../app/src/useGameAnalysis.ts) shares the engine pool
+  and cache between game reviews and scratch positions. Only the current
+  review can publish grades, progress or engine errors. Refreshing the picker
+  in the background leaves the board open.
+- [`useReviewPlayback.ts`](../app/src/useReviewPlayback.ts) owns the selected
+  ply, navigation bounds and autoplay. `useMoveNavigationShortcuts.ts` routes
+  keyboard shortcuts to the recorded game or the open scratch line.
+  While the engine reports progress, playback returns to the initial
   position, stops autoplay, and rejects every move-changing action. The score and
   progress remain visible, but move rows, transport, moment jumps, shortcuts, and
   scratch-board entry stay disabled until the complete engine run ends.
@@ -633,14 +653,16 @@ Module boundaries:
   to one viewport during exploration so the score, rather than that action,
   becomes the scrolling surface.
   `MoveInsight` opens the selected move's before/after figures as an anchored
-  overlay rather than inline, so the score never shifts. `DivergenceBar.ts` is pure
-  helpers only — `engineBarScore`, `decidedScore`, `disagreementNote` — its
-  component retired with the stacked report. `GameArc` is a non-interactive
-  practical-vs-engine whole-game plot.
+  overlay so the score stays in place. `DivergenceBar.ts` supplies
+  `engineBarScore` and `decidedScore` for the timeline. `EvaluationRail`
+  plots both readings beside the board and `EvaluationReadings` labels them
+  below it. `GameArc` plots the two scores over the full game.
   Its clock strip renders missing samples as an explicit hatched unknown, never
   as zero time remaining.
   `MomentsPanel` is a capped chronological navigator, not a duplicate move list;
-  `GamePanel` withholds its arc and summaries until review completion.
+  `GamePanel` shows the arc and move counts from `completedGameSummary`
+  once the review finishes. The separate `accountReport` helper aggregates
+  multiple games and runs independently of the review screen.
   `CapturedPieceGlyph` is a separate, monochrome vector set for
   the player-strip material ledger: it renders one tightly overlapped glyph per
   missing piece on a separate line beneath the player's identity, while
@@ -677,8 +699,9 @@ nullable: a game with no Elo header must stay distinguishable from a real 1500 g
 all the way to the view, which renders "Unknown". Calculation still needs numbers,
 so the fallbacks live in `review/modelInput.ts` — `toModelInput` fills them field by
 field at the model boundary, preferring the game's own starting clock over the flat
-180s. `gameClockTax` returns zero for a game with no known starting clock rather
-than taxing against an invented reference. A valid bare numeric `TimeControl`
+180s. The Game tab skips the clock comparison when the starting clock is
+unknown or the trace is incomplete. The multi-game report excludes those
+games from its clock average. A valid bare numeric `TimeControl`
 (for example chess.com's `180`) is a known zero-increment clock; only an absent or
 unparseable control leaves `increment` null.
 

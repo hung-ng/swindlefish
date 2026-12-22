@@ -1,15 +1,9 @@
 """Small deterministic checks for the independent opening study."""
 
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
-import polars as pl
-import pytest
-from scipy.special import logit
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import opening_continuity as continuity
 import opening_fit as model
 import opening_followup as followup
@@ -17,6 +11,11 @@ import opening_replay as replay
 import opening_sample as archive
 import opening_score as score
 import opening_search as book
+import polars as pl
+import pytest
+from scipy.special import logit
+
+from swindlefish.opening_stats import groups, paired
 
 
 def test_reports_cover_each_opening_group_color_and_history_comparison():
@@ -142,10 +141,11 @@ def test_weighting_is_by_game_or_turn_and_rematches_do_not_change_the_mean():
             black=["b", "b", "b", "a"],
         )
     )
-    g = score.groups(f)
+    g = groups(f)
     assert len(set(g[-1])) == 1
-    assert score.paired(np.array([1.0, 1.0, 1.0, -1.0]), g)[0] == pytest.approx(0.5)
-    assert score.paired(np.array([1.0, 1.0, 1.0, -1.0]), g, True)[0] == pytest.approx(0)
+    delta = np.array([1.0, 1.0, 1.0, -1.0])
+    assert paired(delta, g) == pytest.approx([0.5, -0.97, 1.97])
+    assert paired(delta, g, by_game=True) == pytest.approx([0, -1.96, 1.96])
 
 
 def test_swings_flip_perspective_and_cannot_cross_game_boundaries():

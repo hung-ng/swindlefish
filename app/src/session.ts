@@ -1,13 +1,11 @@
 import type { ParsedGame } from "./lichess/pgn";
 
-/**
- * Repeated from `useReview` rather than imported.
- *
- * Importing it would make `session` and `useReview` mutually dependent, and this
- * module deliberately sits below the hook so its tests need nothing from React.
- * The structural check below is the single place the two must agree.
- */
-type Site = "lichess" | "chesscom";
+export type Site = "lichess" | "chesscom";
+
+export interface AccountIdentity {
+  site: Site;
+  username: string;
+}
 
 /** Where the session blob lives. One key, one origin, one account at a time. */
 export const SESSION_KEY = "swindlefish-review-session";
@@ -40,9 +38,7 @@ export interface SessionStorage {
   setItem(key: string, value: string): void;
 }
 
-export interface StoredSession {
-  site: Site;
-  username: string;
+export interface StoredSession extends AccountIdentity {
   games: ParsedGame[];
   /** `Date.now()` when `games` came back from the network. */
   fetchedAt: number;

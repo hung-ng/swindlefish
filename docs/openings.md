@@ -162,15 +162,15 @@ uv sync --frozen --extra dev
 export PYTHONPATH=research:research/scripts
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=3
 (cd app && npm ci)
-python research/scripts/opening_sample.py october
-python research/scripts/opening_sample.py november
-python research/scripts/opening_sample.py confirm
-python research/scripts/opening_search.py
-python research/scripts/opening_replay.py october
-python research/scripts/opening_fit.py
-python research/scripts/opening_replay.py november
-python research/scripts/opening_replay.py confirm
-python research/scripts/opening_score.py
+python research/scripts/openings/opening_sample.py october
+python research/scripts/openings/opening_sample.py november
+python research/scripts/openings/opening_sample.py confirm
+python research/scripts/openings/opening_search.py
+python research/scripts/openings/opening_replay.py october
+python research/scripts/openings/opening_fit.py
+python research/scripts/openings/opening_replay.py november
+python research/scripts/openings/opening_replay.py confirm
+python research/scripts/openings/opening_score.py
 python -m pytest research/tests/test_openings.py
 node --test app/bench/openingClock.test.mjs
 ```

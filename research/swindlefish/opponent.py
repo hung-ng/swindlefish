@@ -101,8 +101,8 @@ def temperature(
 ) -> float:
     """Centipawn softmax temperature for a player's rating and clock.
 
-    Parameters are injectable so `scripts/fit_temperature.py` can search over them
-    without rebuilding the model; the defaults are the hand-set Plan 002 values.
+    The temperature fit varies these parameters without rebuilding the model.
+    The defaults are the hand-set Plan 002 values.
     """
     rating_factor = max(0.3, 1.0 + rating_slope * (RATING_PIVOT - rating))
     # Still clamped at the top: more than a full allocation of time remaining does

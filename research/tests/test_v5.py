@@ -6,27 +6,24 @@ import io
 import json
 import sys
 from dataclasses import asdict
-from pathlib import Path
 from types import SimpleNamespace
 
 import chess
+import december_v5
+import human_v5
 import numpy as np
 import polars as pl
 import pytest
-
-from swindlefish.data.games import extract_game
-from swindlefish.winprob.history import FEATURE_NAMES
-from swindlefish.winprob.v5 import CLOCK, FEATURES, GEOMETRY, forecasts, geometry
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import december_v5
-import human_v5
 from depth_v5 import paired
 from lookahead_probe import maia_policy
 from player_v5 import history, shuffle_profiles
 from sample_v5 import collect, score
 from v5_rows import clock_rows, decision_rows, flag_turn
 from validate_v5 import compare
+
+from swindlefish.data.games import extract_game
+from swindlefish.winprob.history import FEATURE_NAMES
+from swindlefish.winprob.v5 import CLOCK, FEATURES, GEOMETRY, forecasts, geometry
 
 PGN = """[Event "Rated Blitz game"]
 [Site "https://lichess.org/fixture1"]

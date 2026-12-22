@@ -1,31 +1,52 @@
 """Tactical labels, time ordering and complete-game comparisons."""
 
 import json
-import sys
 from pathlib import Path
 
 import chess
 import numpy as np
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import opening_defense as defense
 import opening_followup as followup
-import opening_tactics as tactics
+import opening_tactics as command
+import opening_tactics_report as tactics
 import opening_threats as threats
+import polars as pl
+import pytest
+from rows_v6 import ENGINE
+
+from swindlefish import opening_selection
 
 
 def test_the_two_research_candidates_match_the_published_studies(monkeypatch):
     monkeypatch.chdir(Path(__file__).resolve().parents[2])
-    selected = json.loads(tactics.SELECTION.read_text())["candidates"]
+    selected = json.loads(command.SELECTION.read_text())["candidates"]
     prior = json.loads(Path("docs/opening-games.json").read_text())
     current = json.loads(Path("docs/opening-tactics.json").read_text())
     assert selected["early_bounded"]["sha256"] == prior["selection"]
     assert selected["equal"]["sha256"] == current["model"]
     assert selected["equal"]["uses"] == "early_bounded"
-    assert current["protocol"] == tactics.digest(tactics.PLAN)
+    assert current["protocol"] == command.digest(command.PLAN)
     assert not tactics.passed(current["comparisons"], current["steps"])
+
+
+def test_verifier_accepts_the_training_record_and_rejects_a_changed_input(tmp_path, monkeypatch):
+    assert opening_selection.ENGINE == ENGINE
+    assert (command.PLAN, command.FIT, command.CHOICE) == (
+        defense.PLAN,
+        defense.FIT,
+        defense.CHOICE,
+    )
+    choice = tmp_path / "candidate.json"
+    choice.write_text("original")
+    monkeypatch.setattr(defense, "CHOICE", choice)
+    monkeypatch.setattr(command, "CHOICE", choice)
+    monkeypatch.setattr(command, "FIT", tmp_path / "defense.json")
+    model = {"inputs": defense.inputs()}
+    command.FIT.write_text(json.dumps(model))
+    assert command.load_defense() == model
+    choice.write_text("changed")
+    with pytest.raises(ValueError, match="defense inputs changed"):
+        command.load_defense()
 
 
 def test_verification_rejects_a_different_fit(tmp_path, monkeypatch):
@@ -34,14 +55,14 @@ def test_verification_rejects_a_different_fit(tmp_path, monkeypatch):
     for name, field in files.items():
         path = tmp_path / name
         path.write_text(name)
-        monkeypatch.setattr(tactics, field, path)
-        selected[name] = dict(source=path.name, sha256=tactics.digest(path))
-    monkeypatch.setattr(tactics, "SELECTION", tmp_path / "selection.json")
-    tactics.SELECTION.write_text(json.dumps(dict(candidates=selected)))
-    tactics.verify_selection()
-    tactics.FIT.write_text("refitted")
+        monkeypatch.setattr(command, field, path)
+        selected[name] = dict(source=path.name, sha256=command.digest(path))
+    monkeypatch.setattr(command, "SELECTION", tmp_path / "selection.json")
+    command.SELECTION.write_text(json.dumps(dict(candidates=selected)))
+    command.verify_selection()
+    command.FIT.write_text("refitted")
     with pytest.raises(ValueError, match="equal differs"):
-        tactics.verify_selection()
+        command.verify_selection()
 
 
 def board_after(line):

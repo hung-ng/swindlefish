@@ -60,7 +60,7 @@ invisibly.
 
 ## The fit
 
-`scripts/fit_temperature.py`, 4,000 positions at depth 12, top-20 replies. `T` is
+[`fit_temperature.py`](../../research/scripts/move_selection/fit_temperature.py), 4,000 positions at depth 12, top-20 replies. `T` is
 fitted by maximising the log-likelihood of the move the human actually played.
 
 Three design choices, each guarding a specific way the number could have been fake:
@@ -94,7 +94,7 @@ guessed, not a weaker one.
 
 ## Test 0 — calibration
 
-`scripts/calibrate_replies.py`, same 4,000 positions, 75,037 predictions. Every
+[`calibrate_replies.py`](../../research/scripts/move_selection/calibrate_replies.py), same 4,000 positions, 75,037 predictions. Every
 modelled reply is scored, not only the played one: a model claiming 0.6 for a move
 nobody plays is miscalibrated too.
 
@@ -168,6 +168,6 @@ the AUC half of the gate still cannot be read.
 **Carried into the gate as a known defect:** high-confidence reply predictions are
 overconfident by ~17pp.
 
-**Next evidence needed:** severity-matched controls in `scripts/sample_swindles.py`,
+**Next evidence needed:** severity-matched controls in [`sample_swindles.py`](../../research/scripts/move_selection/sample_swindles.py),
 then the unchanged §7 gate re-run reporting `trap_ev` and `trap_mass` alongside
 `delta`.

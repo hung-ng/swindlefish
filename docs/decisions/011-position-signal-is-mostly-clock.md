@@ -132,6 +132,6 @@ management rather than about swindles.
 free baselines of 0.496–0.552 is worth building on. If yes, the first step is
 clock-matched sampling for a clean effect size, not product design.
 
-`scripts/baseline_features.py` reproduces this check on any sample and reports the
+[`baseline_features.py`](../../research/scripts/move_selection/baseline_features.py) reproduces this check on any sample and reports the
 strongest free feature automatically, so a future signal claim can be tested against
 its baseline in one command rather than by hand.

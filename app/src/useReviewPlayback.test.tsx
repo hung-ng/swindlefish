@@ -1,38 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MoveFrame } from "./review/timeline";
+import { frame } from "./test/reviewFixtures";
 import { useMoveNavigationShortcuts } from "./useMoveNavigationShortcuts";
 import { AUTOPLAY_INTERVAL_MS, useReviewPlayback } from "./useReviewPlayback";
-
-function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
-  return {
-    ply,
-    san: "e4",
-    uci: "e2e4",
-    moverIsWhite: ply % 2 === 1,
-    isReviewedPlayer: ply % 2 === 1,
-    fenBefore: "",
-    fenAfter: "",
-    whiteClockBefore: null,
-    blackClockBefore: null,
-    whiteClockAfter: null,
-    blackClockAfter: null,
-    secondsSpent: null,
-    scoreBefore: null,
-    scoreAfter: null,
-    engineBefore: null,
-    engineAfter: null,
-    cost: null,
-    classification: null,
-    k: null,
-    candidateCount: null,
-    narrowness: "pending",
-    narrowNote: null,
-    wasNarrowWin: false,
-    threwNarrowWin: false,
-    ...overrides,
-  };
-}
 
 const FRAMES = [frame(1), frame(2), frame(3)];
 

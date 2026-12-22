@@ -1,14 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedGame } from "./lichess/pgn";
 import { parsePgn } from "./lichess/pgn";
 import { EngineFailure } from "./engine/failure";
-import { FRESH_FOR_MS, SESSION_KEY, saveSession, type StoredSession } from "./session";
-import { PAGE_SIZE, useReview, type AnalysisServices } from "./useReview";
-
-const ENGINE_ONLY_SERVICES: AnalysisServices = {
-  analyse: async () => [],
-};
+import { FRESH_FOR_MS, SESSION_KEY, loadSession, saveSession, type StoredSession } from "./session";
+import { PAGE_SIZE, useReview } from "./useReview";
 
 // Both fetchers are module bindings in `useReview`, so they are stubbed here.
 vi.mock("./lichess/api", () => ({ fetchRecentGames: vi.fn() }));
@@ -30,6 +27,16 @@ import { fetchRecentGames as fetchLichess } from "./lichess/api";
 
 const mockFetch = vi.mocked(fetchLichess);
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((accept, fail) => {
+    resolve = accept;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function game(id: string, white = "alice"): ParsedGame {
   return {
     id,
@@ -49,6 +56,15 @@ function game(id: string, white = "alice"): ParsedGame {
 
 function games(count: number): ParsedGame[] {
   return Array.from({ length: count }, (_, i) => game(`g${i}`));
+}
+
+function gameWithClocks(tag = ""): ParsedGame {
+  return parsePgn(`[White "alice"]
+[Black "bob"]
+[TimeControl "60+0"]
+[Result "1-0"]
+
+1. e4 { [%clk 0:01:00] ${tag} } e5 { [%clk 0:00:58] ${tag} } 1-0`);
 }
 
 function seedSession(overrides: Partial<StoredSession> = {}): void {
@@ -75,12 +91,7 @@ afterEach(() => {
 
 describe("startup restore", () => {
   it.each(["", "[%eval 0.2]"])("discards a stopped engine and retries with a new pool (%s)", async (tag) => {
-    const entry = parsePgn(`[White "alice"]
-[Black "bob"]
-[TimeControl "60+0"]
-[Result "1-0"]
-
-1. e4 { [%clk 0:01:00] ${tag} } e5 { [%clk 0:00:58] ${tag} } 1-0`);
+    const entry = gameWithClocks(tag);
     seedSession({ games: [entry] });
     pool.create.mockClear();
     pool.dispose.mockClear();
@@ -100,12 +111,23 @@ describe("startup restore", () => {
     expect(result.current.error).toBeNull();
   });
 
-  it("exposes interactive engine analysis without variation storage", () => {
-    expect(Object.keys(ENGINE_ONLY_SERVICES)).toEqual(["analyse"]);
+  it("shares the game engine with interactive analysis", async () => {
+    seedSession();
+    pool.create.mockClear();
+    pool.analyse.mockResolvedValue([]);
+    const { result } = renderHook(() => useReview());
+
+    await act(() => result.current.review(game("g0")));
+    await result.current.analyser.analyse("position", 3, "interactive");
+
+    expect(pool.analyse).toHaveBeenCalledWith("position", 3, "interactive");
+    expect(pool.create).toHaveBeenCalledOnce();
   });
 
-  it("starts empty with no stored session", () => {
+  it("uses the requested site without fetching until a username is entered", () => {
+    window.history.replaceState(null, "", "/?site=chesscom");
     const { result } = renderHook(() => useReview());
+    expect(result.current.site).toBe("chesscom");
     expect(result.current.username).toBe("");
     expect(result.current.games).toEqual([]);
     expect(result.current.phase).toBe("idle");
@@ -169,12 +191,13 @@ describe("startup restore", () => {
     );
     mockFetch.mockResolvedValue(games(40));
 
-    const { result } = renderHook(() => useReview());
+    const { result } = renderHook(() => useReview(), { wrapper: StrictMode });
 
     expect(result.current.username).toBe("bob");
     expect(result.current.site).toBe("lichess");
     await waitFor(() => expect(result.current.current?.id).toBe("g31"));
     expect(mockFetch).toHaveBeenCalledWith("bob", 40);
+    expect(mockFetch).toHaveBeenCalledOnce();
     expect(result.current.page).toBe(3);
   });
 
@@ -199,13 +222,15 @@ describe("startup restore", () => {
     window.history.replaceState(
       null,
       "",
-      "/?site=lichess&user=alice&page=6",
+      "/?site=lichess&user=alice&page=6&game=g51",
     );
     mockFetch.mockResolvedValue(games(60));
 
     const { result } = renderHook(() => useReview());
 
     await waitFor(() => expect(result.current.pageGames[0]?.id).toBe("g50"));
+    await waitFor(() => expect(result.current.current?.id).toBe("g51"));
+    expect(result.current.error).toBeNull();
     expect(mockFetch).toHaveBeenCalledWith("alice", 60);
     expect(result.current.page).toBe(5);
   });
@@ -216,8 +241,7 @@ describe("URL navigation", () => {
     mockFetch.mockResolvedValue(games(30));
     const { result } = renderHook(() => useReview());
 
-    act(() => result.current.setUsername("alice"));
-    await act(async () => result.current.loadGames());
+    await act(() => result.current.loadAccount({ site: "lichess", username: "alice" }));
     expect(window.location.search).toBe("?site=lichess&user=alice");
 
     act(() => result.current.setPage(1));
@@ -284,6 +308,20 @@ describe("pagination", () => {
 });
 
 describe("fetchMore", () => {
+  it("keeps the current page when the larger request returns no games", async () => {
+    seedSession();
+    const { result } = renderHook(() => useReview());
+    act(() => result.current.setPage(2));
+    mockFetch.mockResolvedValueOnce([]);
+
+    await act(() => result.current.fetchMore());
+
+    expect(result.current.pageGames[0].id).toBe("g20");
+    expect(result.current.isFetchingMore).toBe(false);
+    expect(result.current.error).toMatch(/No games with clocks/);
+    expect(loadSession(window.localStorage)?.max).toBe(30);
+  });
+
   it("requests a larger window and keeps the page in place", async () => {
     seedSession({ games: games(30), max: 30 });
     mockFetch.mockResolvedValue(games(60));
@@ -334,11 +372,11 @@ describe("backToPicker", () => {
     // 018 §5.3 — reviewed state must not survive leaving the game.
     expect(result.current.current).toBeNull();
     expect(result.current.reviewed).toBeNull();
-    expect(result.current.selectedPly).toBeNull();
+    expect(result.current.progress).toBeNull();
   });
 });
 
-describe("account invalidation", () => {
+describe("account changes and background refresh", () => {
   it("keeps the active account when a replacement fetch fails", async () => {
     seedSession({ username: "alice", games: games(30) });
     mockFetch.mockRejectedValue(new Error("Lichess is rate-limiting"));
@@ -391,58 +429,61 @@ describe("account invalidation", () => {
     expect(window.location.search).toBe("?site=lichess&user=bob");
   });
 
-  it("drops a list fetched for a different account", () => {
-    seedSession({ username: "alice", games: games(30) });
+  it("ignores an old refresh after switching players, including in storage", async () => {
+    seedSession({ fetchedAt: 0 });
+    const refresh = deferred<ParsedGame[]>();
+    const replacement = [game("new", "carol")];
+    mockFetch.mockReturnValueOnce(refresh.promise).mockResolvedValueOnce(replacement);
     const { result } = renderHook(() => useReview());
 
-    act(() => result.current.setUsername("bob"));
+    await act(() => result.current.loadAccount({ site: "lichess", username: "carol" }));
+    await act(async () => refresh.resolve(games(5)));
 
-    // Showing alice's games under bob's name would misattribute every game.
-    expect(result.current.games).toEqual([]);
-    expect(result.current.phase).toBe("idle");
-  });
-
-  it("restores the list when the name is typed back", () => {
-    seedSession({ username: "alice", games: games(30) });
-    const { result } = renderHook(() => useReview());
-
-    act(() => result.current.setUsername("bo"));
-    act(() => result.current.setUsername("alice"));
-
-    expect(result.current.games).toHaveLength(30);
-    expect(result.current.phase).toBe("picking");
-  });
-
-  it("restores against the account last fetched, not the one restored at mount", async () => {
-    seedSession({ username: "alice", games: games(30) });
-    mockFetch.mockResolvedValue(games(7));
-    const { result } = renderHook(() => useReview());
-
-    act(() => result.current.setUsername("bob"));
-    await act(async () => {
-      await result.current.loadGames();
+    expect(result.current.username).toBe("carol");
+    expect(result.current.games).toEqual(replacement);
+    expect(loadSession(window.localStorage)).toMatchObject({
+      username: "carol",
+      games: replacement,
     });
-    act(() => result.current.setUsername("b"));
-    act(() => result.current.setUsername("bob"));
-
-    // Typing bob's name back must not resurrect alice's cached games.
-    expect(result.current.games).toHaveLength(7);
-    act(() => result.current.setUsername("alice"));
-    expect(result.current.games).toEqual([]);
   });
 
-  it("keeps the whole in-memory list across a retype, past the storage cap", async () => {
-    seedSession({ username: "alice", games: games(30), max: 30 });
-    mockFetch.mockResolvedValue(games(60));
+  it("keeps an open review on screen when the game list refreshes", async () => {
+    seedSession({ fetchedAt: 0 });
+    const refresh = deferred<ParsedGame[]>();
+    mockFetch.mockReturnValueOnce(refresh.promise);
     const { result } = renderHook(() => useReview());
 
-    await act(async () => {
-      await result.current.fetchMore();
-    });
-    act(() => result.current.setUsername("ali"));
-    act(() => result.current.setUsername("alice"));
+    await act(() => result.current.review(result.current.games[0]));
+    await act(async () => refresh.resolve(games(5)));
 
-    // Storage caps at 30, but the live session keeps everything it fetched.
-    expect(result.current.games).toHaveLength(60);
+    expect(result.current.games).toHaveLength(5);
+    expect(result.current.current?.id).toBe("g0");
+    expect(result.current.phase).toBe("done");
+  });
+});
+
+describe("review cancellation", () => {
+  it("ignores an engine failure from a game the player has left", async () => {
+    seedSession();
+    const first = gameWithClocks();
+    const search = deferred<never>();
+    pool.analyse.mockReset().mockReturnValueOnce(search.promise);
+    pool.dispose.mockClear();
+    const { result } = renderHook(() => useReview());
+
+    let run: Promise<void>;
+    act(() => { run = result.current.review(first); });
+    await waitFor(() => expect(pool.analyse).toHaveBeenCalledOnce());
+    act(() => result.current.backToPicker());
+    await act(() => result.current.review(game("second")));
+    await act(async () => {
+      search.reject(new EngineFailure("late failure"));
+      await run;
+    });
+
+    expect(result.current.current?.id).toBe("second");
+    expect(result.current.phase).toBe("done");
+    expect(result.current.error).toBeNull();
+    expect(pool.dispose).not.toHaveBeenCalled();
   });
 });

@@ -2,13 +2,7 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-sys.path.insert(0, str(_SCRIPTS))
-
-from build_history_rows import out_names  # noqa: E402
+from build_history_rows import out_names
 
 
 def test_shared_names_are_prefixed_with_their_folder() -> None:

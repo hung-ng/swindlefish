@@ -4,22 +4,18 @@ from __future__ import annotations
 
 import io
 import json
-import sys
-from pathlib import Path
 
 import chess
-import numpy as np
-import polars as pl
-import pytest
-
-from swindlefish.winprob.v6 import regularized
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import grading_calibration as cal
 import grading_december as holdout
 import grading_replay as replay
 import grading_score as score
 import grading_search as search
+import numpy as np
+import polars as pl
+import pytest
+
+from swindlefish.winprob.v6 import regularized
 
 PGN = """[Event "Rated Blitz game"]
 [Site "https://lichess.org/fixture1"]

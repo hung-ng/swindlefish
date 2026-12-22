@@ -47,7 +47,7 @@ The new six coefficients lowered log loss by 0.00229 versus the old Chess.com se
 
 ## A second set of players
 
-We then [checked the saved settings](../research/scripts/next_reserve.py) on the v5 reserve, which earlier research used with different searches. Of 500 archived games, four ended in December and were excluded before replay. None was among the 480 reserve games with ratings. All 480 had both ratings available before the start. No participant appeared twice or in ADR 026.
+We then [checked the saved settings](../research/scripts/followups/next_reserve.py) on the v5 reserve, which earlier research used with different searches. Of 500 archived games, four ended in December and were excluded before replay. None was among the 480 reserve games with ratings. All 480 had both ratings available before the start. No participant appeared twice or in ADR 026.
 
 The same sampling rule yielded 3,815 played turns. We rebuilt the current and two preceding evaluations required by v6.1 with classical Stockfish 16 at depth 12. No scores from the previous reserve comparison entered the forecasts.
 
@@ -63,4 +63,4 @@ Of 4,341 judging games, 3,331 had style history on at least one side and 563 on 
 
 The recalibrated reference scored 0.56187. Adding rating history gave 0.56160, style alone 0.56194 and both 0.56167. The combined change was −0.00021, with a paired interval of −0.00103 to +0.00062. Against shuffled profiles it was −0.00059, with an interval of −0.00169 to +0.00051. Among the 486 games with more history the estimate was close to zero and less precise. The data do not justify requiring personal archives to score a game.
 
-[All estimates and intervals](next-chesscom.json) · [Search](../research/scripts/next_chesscom_search.py) · [Input audit](../research/scripts/next_chesscom_check.py) · [Profiles](../research/scripts/next_profiles.py) · [Comparison](../research/scripts/next_chesscom.py) · [Reproduction](next-reproduction.md#chesscom)
+[All estimates and intervals](next-chesscom.json) · [Search](../research/scripts/next_chesscom_search.py) · [Input audit](../research/scripts/followups/next_chesscom_check.py) · [Profiles](../research/scripts/next_profiles.py) · [Comparison](../research/scripts/followups/next_chesscom.py) · [Reproduction](next-reproduction.md#chesscom)

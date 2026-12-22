@@ -4,7 +4,11 @@ Start at the repository root. Read the [test plan](extension-protocol.md) and pr
 
 ## Verify the retained experiment
 
-If the original local files are available, verify them before rerunning anything. The [manifest](extension-manifest.json) includes machine-specific binary outputs and browser results. Regeneration can change them. The offline tests work without the private files.
+If the original local files are available, verify them at the
+[original checkout path](candidate-reproduction.md#moving-a-checkout)
+before rerunning anything. The [manifest](extension-manifest.json)
+includes machine-specific binary outputs and browser results.
+Regeneration can change them. The offline tests work without the private files.
 
 ```sh
 set -e

@@ -53,7 +53,7 @@ We repeated selection with at most four pieces for [Gaviota](https://python-ches
 
 Context includes prior whole-second clocks, ratings, time control, material, check status and counts of legal moves and of checks, captures or promotions. Each move counts once in that last group. Table inputs include counts of wins, draws and losses, the share that win and an only-move indicator. We separately test which checks, captures or promotions win.
 
-We fit ridge logistic regressions to move preservation, game wins and points with draws worth half. The [scoring script](../research/scripts/next_endgame_report.py) standardizes on training games. Paired 95% intervals resample test games 2,000 times, conditional on the fits. Repeated players, shared windows and multiple comparisons limit precision.
+We fit ridge logistic regressions to move preservation, game wins and points with draws worth half. The [scoring script](../research/scripts/followups/next_endgame_report.py) standardizes on training games. Paired 95% intervals resample test games 2,000 times, conditional on the fits. Repeated players, shared windows and multiple comparisons limit precision.
 
 Classical Stockfish 16 searched the position and ten preceding plies at depth 6, one thread and a fresh 1 MB hash. We recalibrated each frozen score with and without table inputs on the same qualifying positions. The v6.1 adjustment fits on September and October and tests on November alone because v6.1 used the earlier months in development. These results do not establish a gain at browser depth.
 
@@ -67,11 +67,11 @@ export PYTHONPATH=research:research/scripts
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=1
 python research/scripts/sample_v6.py
 python research/scripts/sample_v61.py
-python research/scripts/next_endgame_fetch.py
-python research/scripts/next_endgame.py
-python research/scripts/next_endgame_report.py
+python research/scripts/followups/next_endgame_fetch.py
+python research/scripts/followups/next_endgame.py
+python research/scripts/followups/next_endgame_report.py
 python -m pytest research/tests/test_next_endgame.py
-ruff check research/scripts/next_endgame*.py research/tests/test_next_endgame.py
+ruff check research/scripts/followups/next_endgame*.py research/tests/test_next_endgame.py
 ```
 
 The [aggregate report](next-endgame.json) gives raw counts and paired log losses. Each change lists the estimate followed by the lower and upper bounds. Use a fresh cache after changing imported replay code or table files.

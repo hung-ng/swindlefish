@@ -76,7 +76,6 @@ export function ReviewRail({
           selected.moverIsWhite ? whiteName : blackName,
         )
       : null;
-  const moments = useMemo(() => selectMoments({ game, frames }), [game, frames]);
   const wholeGameReady = isComplete &&
     progress === null &&
     frames.length > 0 &&
@@ -85,6 +84,10 @@ export function ReviewRail({
     () => wholeGameReady && game ? completedGameSummary({ game, frames }) : null,
     [frames, game, wholeGameReady],
   );
+  const moments = useMemo(() => {
+    if (tab !== "moments") return [];
+    return summary?.moments ?? selectMoments({ game, frames });
+  }, [tab, summary, game, frames]);
 
   useEffect(() => {
     if (

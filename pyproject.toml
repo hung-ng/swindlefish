@@ -41,4 +41,11 @@ known-first-party = ["swindlefish", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["research/tests"]
+# Direct execution gives each command access to its sibling scripts.
+pythonpath = [
+    "research",
+    "research/scripts",
+    "research/scripts/openings",
+    "research/scripts/followups",
+]
 addopts = "-q"

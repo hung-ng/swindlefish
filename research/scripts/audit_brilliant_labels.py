@@ -549,7 +549,7 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--cache", default="data/brilliant_eval_cache.sqlite")
     parser.add_argument("--model", default="data/winprob_fit.json")
-    parser.add_argument("--app-goldens", default="app/src/model/goldens.json")
+    parser.add_argument("--app-goldens", default="app/src/model/fixtures/goldens.json")
     parser.add_argument("--report", default="data/brilliant_audit_report.json")
     parser.add_argument("--typescript-out", default="app/src/review/brilliantGate.ts")
     args = parser.parse_args()

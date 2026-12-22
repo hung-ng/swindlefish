@@ -52,10 +52,10 @@ Start at the repository root with the [November data](v61-reproduction.md), the 
 . .venv/bin/activate
 export PYTHONPATH=research:research/scripts
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=1
-python research/scripts/next_adaptive.py
-python research/scripts/next_adaptive_nnue.py
-python research/scripts/next_adaptive_score.py
-python research/scripts/next_adaptive_warm.py
+python research/scripts/followups/next_adaptive.py
+python research/scripts/followups/next_adaptive_nnue.py
+python research/scripts/followups/next_adaptive_score.py
+python research/scripts/followups/next_adaptive_warm.py
 python -m pytest research/tests/test_next_adaptive.py -ra
-ruff check research/scripts/next_adaptive*.py research/tests/test_next_adaptive.py
+ruff check research/scripts/followups/next_adaptive*.py research/tests/test_next_adaptive.py
 ```

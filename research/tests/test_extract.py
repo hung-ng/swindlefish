@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import replace
 
 import chess
+import pytest
+from pgn_samples import annotated_game, without_evals
 
 from swindlefish.data import extract as extract_module
 from swindlefish.data.extract import (
@@ -21,17 +23,11 @@ from swindlefish.data.extract import (
     parse_headers,
 )
 
-GAME = """[Event "Rated Blitz game"]
-[Site "https://lichess.org/M3bsioop"]
-[Result "0-1"]
-[WhiteElo "2259"]
-[BlackElo "2257"]
-[TimeControl "180+2"]
-[Termination "Normal"]
-
-1. d4 { [%eval 0.17] [%clk 0:03:00] } 1... d5 { [%eval 0.24] [%clk 0:02:58] } \
-2. Nc3 { [%eval -0.07] [%clk 0:02:55] } 2... Nf6 { [%eval 0.0] [%clk 0:02:50] } 0-1
-"""
+GAME = annotated_game("M3bsioop") + "\n"
+# Recent Lichess dumps put draw offers in a separate comment before the annotation.
+DRAW_OFFER_GAME = GAME.replace("1... d5 {", "1... d5 { Black offers draw } {")
+MISSING_COMMENT = GAME.replace("{ [%eval 0.24] [%clk 0:02:58] }", "")
+LEADING_COMMENT = MISSING_COMMENT.replace("1. d4", "1. {An introduction} d4")
 
 UNRATED_GAME = """[Event "Rated Blitz game"]
 [Result "1-0"]
@@ -55,23 +51,13 @@ MATE_GAME = """[Event "Rated Blitz game"]
 """
 
 
-def test_no_comment_does_not_shift_the_player_or_result():
-    text = GAME.replace("{ [%eval 0.24] [%clk 0:02:58] }", "")
-    fast = extract_positions(text)
-    expected = extract_positions(text, include_fen=True)
-    assert fast == [replace(row, fen=None, move_uci=None) for row in expected]
-    assert [(r.ply, r.eval_cp, r.stm_rating, r.result) for r in fast] == [
+@pytest.mark.parametrize("game", [MISSING_COMMENT, LEADING_COMMENT], ids=["gap", "intro-and-gap"])
+def test_no_comment_does_not_shift_the_player_or_result(game):
+    records = extract_positions(game)
+    assert [(r.ply, r.eval_cp, r.stm_rating, r.result) for r in records] == [
         (1, -17, 2257, 1.0),
         (3, 7, 2257, 1.0),
     ]
-
-
-def test_leading_comment_cannot_replace_a_missing_annotation():
-    text = GAME.replace("1. d4", "1. {An introduction} d4")
-    text = text.replace("{ [%eval 0.24] [%clk 0:02:58] }", "")
-    expected = extract_positions(text, include_fen=True)
-    assert expected and expected[0].ply == 1
-    assert extract_positions(text) == [replace(row, fen=None, move_uci=None) for row in expected]
 
 
 def test_parse_headers():
@@ -104,45 +90,24 @@ def test_base_time_seconds():
     assert _base_time_seconds("-") is None
 
 
-def test_extract_flips_eval_to_side_to_move_pov():
+def test_each_record_describes_the_player_about_to_move():
+    # The first annotation follows 1.d4, so the first row belongs to Black.
     records = extract_positions(GAME)
-    # Deliberately assert the corrected alignment. Each row uses the prior move's
-    # annotation, so the initial position has no eval and is skipped.
-    assert len(records) == 3
-
-    # The eval after 1.d4 describes the position before 1...d5.
-    assert [record.ply for record in records] == [1, 2, 3]
-    assert records[0].eval_cp == -17
-    assert records[1].eval_cp == 24
-    assert records[2].eval_cp == 7
-
-
-def test_extract_flips_result_to_side_to_move_pov():
-    records = extract_positions(GAME)
-    # Black won ("0-1"), so White-to-move positions score 0 and Black-to-move 1.
-    assert records[0].result == 1.0
-    assert records[1].result == 0.0
-    assert records[2].result == 1.0
-
-
-def test_extract_assigns_ratings_by_side_to_move():
-    records = extract_positions(GAME)
-    assert (records[0].stm_rating, records[0].opp_rating) == (2257, 2259)
-    assert (records[1].stm_rating, records[1].opp_rating) == (2259, 2257)
-
-
-def test_extract_uses_clock_before_the_move():
-    records = extract_positions(GAME)
-    # Ply 1: Black has not moved, so Black still holds the full base time. White's
-    # reading after 1.d4 is the opponent clock in force.
-    assert records[0].stm_clock == 180.0
-    assert records[0].opp_clock == 180.0
-    # Ply 2: White's clock is the reading after 1.d4; Black's is after 1...d5.
-    assert records[1].stm_clock == 180.0
-    assert records[1].opp_clock == 178.0
-    # Ply 3: the 0:02:55 reading after 2.Nc3 is now the opponent clock.
-    assert records[2].stm_clock == 178.0
-    assert records[2].opp_clock == 175.0
+    assert [(r.ply, r.eval_cp, r.result) for r in records] == [
+        (1, -17, 1.0),
+        (2, 24, 0.0),
+        (3, 7, 1.0),
+    ]
+    assert [(r.stm_rating, r.opp_rating) for r in records] == [
+        (2257, 2259),
+        (2259, 2257),
+        (2257, 2259),
+    ]
+    assert [(r.stm_clock, r.opp_clock) for r in records] == [
+        (180.0, 180.0),
+        (180.0, 178.0),
+        (178.0, 175.0),
+    ]
 
 
 def test_extract_flips_mate_to_side_to_move_pov():
@@ -168,12 +133,6 @@ def test_extract_skips_the_position_after_a_missing_eval():
 
 def test_extract_skips_games_without_ratings():
     assert extract_positions(UNRATED_GAME) == []
-
-
-def test_extract_skips_games_without_eval():
-    plain = GAME.replace(" [%eval 0.17]", "").replace(" [%eval 0.24]", "")
-    plain = plain.replace(" [%eval -0.07]", "").replace(" [%eval 0.0]", "")
-    assert extract_positions(plain) == []
 
 
 def test_extract_skips_unfinished_games():
@@ -231,30 +190,26 @@ def test_extract_replay_records_pre_move_fen_and_uci():
     assert [record.move_uci for record in records] == ["d7d5", "b1c3", "g8f6"]
 
 
-def test_extract_replay_matches_the_fast_path():
-    for game in (GAME, MATE_GAME):
-        fast = extract_positions(game)
-        replayed = extract_positions(game, include_fen=True)
-        assert [replace(record, fen=None, move_uci=None) for record in replayed] == fast
-        assert all(record.fen is None and record.move_uci is None for record in fast)
+@pytest.mark.parametrize(
+    "game",
+    [GAME, MATE_GAME, DRAW_OFFER_GAME, MISSING_COMMENT, LEADING_COMMENT],
+    ids=["normal", "mate", "draw-offer", "gap", "intro-and-gap"],
+)
+def test_extract_replay_matches_the_fast_path(game):
+    fast = extract_positions(game)
+    replayed = extract_positions(game, include_fen=True)
+    assert fast
+    assert [replace(r, fen=None, move_uci=None) for r in replayed] == fast
 
 
-def test_extract_replay_skips_games_without_eval_before_parsing(monkeypatch):
+def test_both_paths_skip_games_without_evals_before_replay(monkeypatch):
     def fail(_game_text):
         raise AssertionError("replay ran on a game with no evals")
 
     monkeypatch.setattr(extract_module, "_replay_mainline", fail)
-    no_eval = GAME.replace("[%eval 0.17] ", "").replace("[%eval 0.24] ", "")
-    no_eval = no_eval.replace("[%eval -0.07] ", "").replace("[%eval 0.0] ", "")
-    assert extract_positions(no_eval, include_fen=True) == []
-
-
-# Lichess dumps from 2026-06 on write a draw offer as its own comment block before the
-# annotation block of the same move. 1,485 of 83,000 games in the 2026-06 windows did.
-DRAW_OFFER_GAME = GAME.replace(
-    "1... d5 { [%eval 0.24] [%clk 0:02:58] }",
-    "1... d5 { Black offers draw } { [%eval 0.24] [%clk 0:02:58] }",
-)
+    plain = without_evals(GAME)
+    assert extract_positions(plain) == []
+    assert extract_positions(plain, include_fen=True) == []
 
 
 def test_extract_merges_consecutive_comments_of_one_move():
@@ -262,9 +217,3 @@ def test_extract_merges_consecutive_comments_of_one_move():
     expected = extract_positions(GAME)
     assert records == expected
     assert [r.ply for r in records] == [1, 2, 3]
-
-
-def test_extract_replay_matches_the_fast_path_with_a_draw_offer_comment():
-    replayed = extract_positions(DRAW_OFFER_GAME, include_fen=True)
-    fast = extract_positions(DRAW_OFFER_GAME)
-    assert [replace(r, fen=None, move_uci=None) for r in replayed] == fast

@@ -1,19 +1,16 @@
-"""Verify published measurements and the compact test fixture without private inputs."""
+"""Verify published measurements and compact test fixtures without private inputs."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 
+import compact_reports as reports
+import generate_winprob_goldens as goldens
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "research/scripts"))
-
-import compact_reports as reports  # noqa: E402
-import generate_winprob_goldens as goldens  # noqa: E402
 
 
 def test_reports_are_compact_and_exclude_frozen_inputs():
@@ -51,27 +48,65 @@ def test_reports_refuse_lossy_or_nonfinite_input(tmp_path, text):
     assert path.read_text() == text
 
 
-def test_v34_reconstructs_the_exact_frozen_bytes(tmp_path, monkeypatch):
+def test_v2_export_matches_the_checked_in_predictions(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    reference = json.loads((ROOT / goldens.OUT_PATH).read_bytes())
+    goldens.write_v2(reference["coefficients"], reference["intercept"])
+    generated = json.loads(goldens.OUT_PATH.read_bytes())
+    # Floating point arithmetic can differ in the last few decimal places.
+    scores = generated["cases"].pop("expected")
+    assert scores == pytest.approx(reference["cases"].pop("expected"), abs=1e-12)
+    assert generated == reference
+
+
+@pytest.fixture
+def grading_files(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     manifest = Path("docs/grading-freeze.json")
-    manifest.parent.mkdir()
-    manifest.write_bytes((ROOT / manifest).read_bytes())
-    compact = goldens.V34_OUT_PATH
-    compact.parent.mkdir(parents=True)
-    compact.write_bytes((ROOT / compact).read_bytes())
-    original = goldens.FROZEN_V34
-    goldens.restore_v34()
-    expected = json.loads(manifest.read_bytes())["files"][original.as_posix()]
-    assert hashlib.sha256(original.read_bytes()).hexdigest() == expected
-    assert len(json.loads(original.read_bytes())["cases"]) == 12375
-    goldens.restore_v34()
+    for path in (manifest, goldens.OUT_PATH, goldens.V34_OUT_PATH):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((ROOT / path).read_bytes())
+    return json.loads(manifest.read_bytes())["files"]
+
+
+def test_grading_restore_reconstructs_the_exact_frozen_bytes(grading_files):
+    goldens.restore_grading()
+    goldens.restore_grading()
+    for name, count in (("goldens.json", 9408), ("goldensV34.json", 12375)):
+        original = Path("app/src/model") / name
+        data = original.read_bytes()
+        assert hashlib.sha256(data).hexdigest() == grading_files[original.as_posix()]
+        assert len(json.loads(data)["cases"]) == count
+
+
+@pytest.mark.usefixtures("grading_files")
+def test_repeat_export_preserves_frozen_predictions_until_a_refit():
+    path = goldens.OUT_PATH
+    original = path.read_bytes()
+    model = json.loads(original)
+    goldens.write_v2(model["coefficients"], model["intercept"])
+    assert path.read_bytes() == original
+
+    changed = model["intercept"] + 0.1
+    goldens.write_v2(model["coefficients"], changed)
+    refit = json.loads(path.read_bytes())
+    assert refit["intercept"] == changed
+    assert refit["cases"]["expected"] != model["cases"]["expected"]
+
+
+@pytest.mark.usefixtures("grading_files")
+def test_grading_restore_checks_both_files_before_writing():
+    original = Path("app/src/model/goldensV34.json")
     original.write_bytes(b"other study")
     with pytest.raises(ValueError, match="Refusing"):
-        goldens.restore_v34()
+        goldens.restore_grading()
     assert original.read_bytes() == b"other study"
-    fixture = json.loads(compact.read_bytes())
+    assert not Path("app/src/model/goldens.json").exists()
+
+    fixture = json.loads(goldens.OUT_PATH.read_bytes())
     fixture["cases"]["expected"][0] = 0
-    compact.write_text(json.dumps(fixture))
+    goldens.OUT_PATH.write_text(json.dumps(fixture))
     with pytest.raises(ValueError, match="differs"):
-        goldens.restore_v34()
+        goldens.restore_grading()
     assert original.read_bytes() == b"other study"
+    assert not Path("app/src/model/goldens.json").exists()

@@ -20,7 +20,8 @@ docs/plans/
 # Engine binaries and Maia weights, fetched by research/scripts/fetch_maia.py.
 /engines/
 
-# Exact pre-compaction export required only by the frozen grading study.
+# Original fixtures for the frozen grading study.
+/app/src/model/goldens.json
 /app/src/model/goldensV34.json
 
 # Python

@@ -1,6 +1,6 @@
 # Reproducing the November follow-ups
 
-Run from the repository root with the [v3.4 fixture and report tools](artifacts.md) available. The studies write aggregates under `docs/` and keep individual games and downloaded models under ignored directories. Use a separate copy for a fresh rebuild. The earlier training instructions can replace model files. The commands below take the frozen exports as inputs.
+Run from the repository root with the [prediction fixtures and report tools](artifacts.md) available. The studies write aggregates under `docs/` and keep individual games and downloaded models under ignored directories. Use a separate copy for a fresh rebuild. The earlier training instructions can replace model files. The commands below take the frozen exports as inputs.
 
 We used Python 3.12.16, NumPy 2.5.1, Polars 1.43.1 and scikit-learn 1.9.0. The neural experiment needs scikit-learn 1.7 or later for weighted incremental fitting. Use the locked environment for the recorded versions.
 
@@ -11,11 +11,11 @@ export PYTHONPATH=research:research/scripts
 export OMP_NUM_THREADS=1 OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=1
 export MKL_NUM_THREADS=1 LOKY_MAX_CPU_COUNT=1
-python research/scripts/generate_winprob_goldens.py --restore-v34
+python research/scripts/generate_winprob_goldens.py --restore-grading
 python research/scripts/grading_december.py verify
 ```
 
-The restore step reconstructs the ignored v3.4 fixture for the original grading manifest. The verification command checks the earlier freeze. None of the new studies requires any December games.
+The restore step reconstructs the v2 and v3.4 fixtures for the original grading manifest. The verification command checks the earlier freeze. None of the new studies requires any December games.
 
 ## Inputs and comparisons
 
@@ -30,7 +30,7 @@ The `worst_decile` fields measure absolute error on the 0 to 1 scale in ten equa
 The [initial plan](next-protocol.md) and [follow-up choices](next-followup.md) identify the samples. The fetch command uses eight byte ranges of the [November 2026 Lichess archive](https://database.lichess.org/). The narrower rule reads its two coefficients from the first run.
 
 ```sh
-python research/scripts/next_neural.py
+python research/scripts/followups/next_neural.py
 python research/scripts/next_time.py
 python research/scripts/next_fresh_sample.py fetch
 python research/scripts/next_fresh_sample.py search
@@ -43,7 +43,7 @@ python research/scripts/next_clock_scope.py
 The [move study](next-policy-reproduction.md) has its own dependencies and reference checks. Prepare its inputs and forecasts before running the following commands. The separate warning fit reuses the independent labels. The final command for the original tree requires the same Lc0 build as collection. For Maia-3 collection, use the extra Python paths in the move study.
 
 ```sh
-python research/scripts/next_traps.py
+python research/scripts/followups/next_traps.py
 python research/scripts/next_mistakes.py
 python research/scripts/next_judge.py
 python research/scripts/next_warning.py
@@ -63,10 +63,10 @@ Under `data/chesscom` the inputs are the `strat_seed`, `strat_opp`, `all_seed_ga
 
 ```sh
 python research/scripts/next_chesscom_search.py --workers 5
-python research/scripts/next_chesscom_check.py
+python research/scripts/followups/next_chesscom_check.py
 python research/scripts/next_profiles.py
-python research/scripts/next_chesscom.py
-python research/scripts/next_reserve.py
+python research/scripts/followups/next_chesscom.py
+python research/scripts/followups/next_reserve.py
 ```
 
 The first command verifies a manifest and each 50-game shard on resume. The second replays all PGNs and checks two positions per shard using python-chess as a separate UCI client. The profile step cuts each same-class history at the UTC start time. The scoring step verifies the fitting roster against the earlier Chess.com calibration games. The last step uses the separate v5 files `fresh.jsonl`, `pregame.archives.jsonl` and the roster in `d12-single-h16-n100-fresh.parquet`. It evaluates the saved coefficients without fitting them again.
@@ -78,7 +78,7 @@ See [human moves](next-policy-reproduction.md), [adaptive allocation](next-adapt
 ```sh
 python -m pytest -ra
 ruff check research
-ruff format --check research/scripts/next_*.py research/tests/test_next_*.py
+ruff format --check research/scripts/next_*.py research/scripts/followups/next_*.py research/tests/test_next_*.py
 node --check research/scripts/next_policy_maia.mjs
 python research/scripts/compact_reports.py --check
 ```

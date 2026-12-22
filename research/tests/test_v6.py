@@ -4,19 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
-from pathlib import Path
 
 import chess
 import numpy as np
 import polars as pl
 import pytest
-
-from swindlefish.winprob.mistake import CHOICE, DETAIL, MASS, features, summary, value
-from swindlefish.winprob.v5 import CLOCK, enrich
-from swindlefish.winprob.v6 import BOARD, calibrate_logit, probability
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from audit_v6 import FixedSearch, audit
 from december_v6 import FREEZE, sample
 from fit_mistake import OUTPUT, build, compare_models
@@ -25,6 +17,10 @@ from mistake_rows import label
 from rows_v6 import parse, plies, replay
 from sample_v6 import choose
 from v5_rows import clock_rows, flag_turn
+
+from swindlefish.winprob.mistake import CHOICE, DETAIL, MASS, features, summary, value
+from swindlefish.winprob.v5 import CLOCK, enrich
+from swindlefish.winprob.v6 import BOARD, calibrate_logit, probability
 
 PGN = """[Event "Rated Blitz game"]
 [Site "https://lichess.org/fixture1"]

@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { MoveFrame } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
+import { classified, frame } from "../test/reviewFixtures";
 import { ReviewRail } from "./ReviewRail";
 
 const PLAYBACK = {
@@ -23,14 +23,9 @@ const PLAYBACK = {
   locked: false,
 };
 
-const FRAME: MoveFrame = {
-  ply: 1,
+const FRAME = frame(1, {
   san: "Qh5",
   uci: "d1h5",
-  moverIsWhite: true,
-  isReviewedPlayer: true,
-  fenBefore: "",
-  fenAfter: "",
   whiteClockBefore: 90,
   blackClockBefore: 90,
   whiteClockAfter: 85,
@@ -41,19 +36,13 @@ const FRAME: MoveFrame = {
   engineBefore: 0.6,
   engineAfter: 0.35,
   cost: 0.25,
-  classification: {
-    label: "blunder",
-    symbol: "??",
-    pointsLost: 25,
-    achievement: false,
-  },
+  classification: classified("blunder", 25),
   k: 2,
   candidateCount: 20,
   narrowness: "known",
   narrowNote: "narrow: 2 of 20 moves held the win here",
   wasNarrowWin: true,
-  threwNarrowWin: false,
-};
+});
 
 const GAME: ReviewedGame = {
   id: "g1",
@@ -86,19 +75,19 @@ const GAME: ReviewedGame = {
   }],
 };
 
+const railProps = {
+  frames: [FRAME],
+  playback: PLAYBACK,
+  game: null,
+  whiteName: "respects_55",
+  blackName: "amiratou210913",
+  isComplete: false,
+  progress: null,
+};
+
 describe("ReviewRail", () => {
   it("offers stable Moments, Moves, and Game tabs", () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} />);
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.getByRole("tab", { name: /moments/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /moves/i })).toBeInTheDocument();
@@ -113,17 +102,7 @@ describe("ReviewRail", () => {
   });
 
   it("defaults to the Moves tab", () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} />);
     expect(screen.getByRole("tab", { name: /moves/i })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -131,36 +110,28 @@ describe("ReviewRail", () => {
   });
 
   it("defaults a completed review to Moments", () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={GAME}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} game={GAME} isComplete />);
     expect(screen.getByRole("tab", { name: /moments/i })).toHaveAttribute(
       "aria-selected",
       "true",
     );
   });
 
+  it("keeps a reviewed moment available as analysis finishes", async () => {
+    const { rerender } = render(
+      <ReviewRail {...railProps} game={GAME} progress={{ done: 1, total: 2 }} />,
+    );
+    await userEvent.click(screen.getByRole("tab", { name: /moments/i }));
+    const moment = () => screen.getByRole("button", { name: /1\.Qh5, Blunder/ });
+    expect(moment()).toBeInTheDocument();
+
+    rerender(<ReviewRail {...railProps} game={GAME} isComplete />);
+    expect(moment()).toBeInTheDocument();
+  });
+
   it("opens a selected moment in Moves and updates the shared selection", async () => {
     const select = vi.fn();
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={{ ...PLAYBACK, select }}
-        game={GAME}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} game={GAME} isComplete playback={{ ...PLAYBACK, select }} />);
     await userEvent.click(screen.getByRole("button", { name: /1\.Qh5, Blunder/ }));
     expect(select).toHaveBeenCalledWith(1);
     expect(screen.getByRole("tab", { name: /moves/i })).toHaveAttribute("aria-selected", "true");
@@ -168,32 +139,15 @@ describe("ReviewRail", () => {
   });
 
   it("does not override a user-selected tab when analysis completes", async () => {
-    const props = {
-      frames: [FRAME],
-      playback: PLAYBACK,
-      game: GAME,
-      whiteName: "respects_55",
-      blackName: "amiratou210913",
-      progress: { done: 0, total: 1 },
-    };
-    const { rerender } = render(<ReviewRail {...props} isComplete={false} />);
+    const props = { ...railProps, game: GAME, progress: { done: 0, total: 1 } };
+    const { rerender } = render(<ReviewRail {...props} />);
     await userEvent.click(screen.getByRole("tab", { name: /^game$/i }));
     rerender(<ReviewRail {...props} isComplete progress={null} />);
     expect(screen.getByRole("tab", { name: /^game$/i })).toHaveAttribute("aria-selected", "true");
   });
 
   it("removes inactive panel controls from the tab order", async () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
-        progress={{ done: 0, total: 1 }}
-      />,
-    );
+    render(<ReviewRail {...railProps} progress={{ done: 0, total: 1 }} />);
     expect(screen.getByRole("button", { name: /previous swing/i })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /^game$/i }));
     expect(screen.queryByRole("button", { name: /previous swing/i })).not.toBeInTheDocument();
@@ -202,17 +156,7 @@ describe("ReviewRail", () => {
   });
 
   it("expands Why inside Moves without changing tabs", async () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} />);
     await userEvent.click(screen.getByRole("button", { name: /why/i }));
     expect(screen.getByText(/practical score before/i)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /moves/i })).toHaveAttribute(
@@ -224,34 +168,14 @@ describe("ReviewRail", () => {
   it("gates whole-game reporting on completion", async () => {
     // Plan 018 §5.3: whole-game figures stay unavailable until every
     // reviewed-player move has an honest grade; show progress, not a total.
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
-        progress={{ done: 3, total: 10 }}
-      />,
-    );
+    render(<ReviewRail {...railProps} progress={{ done: 3, total: 10 }} />);
     await userEvent.click(screen.getByRole("tab", { name: /^game$/i }));
     expect(screen.queryByText(/Clock Tax/)).not.toBeInTheDocument();
     expect(screen.getByText(/3 of 10/)).toBeInTheDocument();
   });
 
   it("withholds whole-game reporting until the engine run has finished", async () => {
-    render(
-      <ReviewRail
-        frames={[FRAME]}
-        playback={PLAYBACK}
-        game={GAME}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete
-        progress={{ done: 9, total: 10 }}
-      />,
-    );
+    render(<ReviewRail {...railProps} game={GAME} isComplete progress={{ done: 9, total: 10 }} />);
 
     await userEvent.click(screen.getByRole("tab", { name: /^game$/i }));
     expect(screen.queryByText("How the game turned")).not.toBeInTheDocument();
@@ -260,17 +184,7 @@ describe("ReviewRail", () => {
 
   it("withholds whole-game reporting when any arc point lacks evidence", async () => {
     const incompleteFrame = { ...FRAME, scoreAfter: null };
-    render(
-      <ReviewRail
-        frames={[incompleteFrame]}
-        playback={PLAYBACK}
-        game={GAME}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete
-        progress={null}
-      />,
-    );
+    render(<ReviewRail {...railProps} game={GAME} isComplete frames={[incompleteFrame]} />);
 
     await userEvent.click(screen.getByRole("tab", { name: /^game$/i }));
     expect(screen.queryByText("How the game turned")).not.toBeInTheDocument();
@@ -280,17 +194,8 @@ describe("ReviewRail", () => {
   it("keeps the score visible but disables move controls during analysis", () => {
     render(
       <ReviewRail
-        frames={[FRAME]}
-        playback={{
-          ...PLAYBACK,
-          locked: true,
-          canGoBack: false,
-          canGoForward: false,
-        }}
-        game={null}
-        whiteName="respects_55"
-        blackName="amiratou210913"
-        isComplete={false}
+        {...railProps}
+        playback={{ ...PLAYBACK, locked: true, canGoBack: false, canGoForward: false }}
         progress={{ done: 3, total: 10 }}
       />,
     );

@@ -1,19 +1,15 @@
 """Offline regressions for later games, time controls and the mobile worker benchmark."""
 
 import json
-import sys
-from pathlib import Path
 
-import numpy as np
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import extension_arena as arena
 import extension_browser as browser
 import extension_clocks as clocks
 import extension_later as later
 import extension_pack as pack
+import numpy as np
+import polars as pl
+import pytest
 from extension_verify import overlap
 from search_depth11 import sha
 

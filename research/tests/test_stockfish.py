@@ -80,18 +80,15 @@ class TestParseInfoLine:
 
 class RecordingCache:
     def __init__(self):
-        self.lookups: list[str] = []
-        self.writes: list[str] = []
-        self.engines: list[str] = []
+        self.lookups = []
+        self.writes = []
 
     def get(self, _fen, engine, params):
-        self.lookups.append(params)
-        self.engines.append(engine)
+        self.lookups.append((engine, json.loads(params)))
         return None
 
     def put(self, _fen, engine, params, _payload):
-        self.writes.append(params)
-        self.engines.append(engine)
+        self.writes.append((engine, json.loads(params)))
 
 
 def _bare_engine(identity: str = "Stockfish 18") -> StockfishEngine:
@@ -101,34 +98,43 @@ def _bare_engine(identity: str = "Stockfish 18") -> StockfishEngine:
     return engine
 
 
-class TestCacheIsKeyedByReportedEngine:
-    """Cached results must never cross engine versions.
-
-    The key used to be a hard-coded `stockfish-18`, so a binary upgraded to 19 read
-    18's cached rows on a hit and wrote 19's under 18's name on a miss.
-    """
-
-    @pytest.mark.parametrize(
-        "operation",
-        [
-            lambda engine: engine._search(chess.Board(), multipv=1, depth=12),
-            lambda engine: engine.candidate_lines(chess.Board(), multipv=3, depth=12),
-            lambda engine: engine.principal_variation(
-                chess.Board(), chess.Move.from_uci("e2e4"), depth=12
-            ),
-        ],
-        ids=["search", "candidate-lines", "searchmove-pv"],
-    )
-    def test_every_cached_operation_uses_the_reported_identity(self, monkeypatch, operation):
+class TestCacheKeys:
+    @pytest.fixture
+    def engine(self, monkeypatch):
         engine = _bare_engine("Stockfish 19")
         engine.cache = RecordingCache()
         monkeypatch.setattr(engine, "_run_search", lambda *_args, **_kwargs: [])
         monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
+        return engine
 
-        operation(engine)
+    def test_search_uses_the_reported_engine_and_reset_version(self, engine):
+        engine._search(chess.Board(), multipv=1, depth=12)
+        assert (
+            engine.cache.lookups
+            == engine.cache.writes
+            == [("stockfish-19", {"depth": 12, "multipv": 1, "op": "search-reset-v1"})]
+        )
 
-        assert engine.cache.engines
-        assert set(engine.cache.engines) == {"stockfish-19"}
+    def test_candidate_lines_use_a_distinct_operation(self, engine):
+        engine.candidate_lines(chess.Board(), multipv=3, depth=12)
+        assert (
+            engine.cache.lookups
+            == engine.cache.writes
+            == [("stockfish-19", {"depth": 12, "multipv": 3, "op": "candidate-lines-reset-v1"})]
+        )
+
+    def test_searchmove_pv_includes_move_and_depth(self, engine):
+        for depth in (12, 18):
+            engine.principal_variation(chess.Board(), chess.Move.from_uci("e2e4"), depth=depth)
+        params = {"move": "e2e4", "multipv": 1, "op": "searchmove-pv-reset-v1"}
+        assert (
+            engine.cache.lookups
+            == engine.cache.writes
+            == [
+                ("stockfish-19", {**params, "depth": 12}),
+                ("stockfish-19", {**params, "depth": 18}),
+            ]
+        )
 
     def test_stockfish_18_keeps_its_existing_cache_rows(self):
         # Every row in the August caches is keyed `stockfish-18`; that binary must
@@ -150,48 +156,6 @@ def test_candidates_keep_the_original_pair_shape(monkeypatch):
     )
     monkeypatch.setattr(engine, "candidate_lines", lambda *_args, **_kwargs: [line])
     assert engine.candidates(chess.Board()) == [(line.move, line.score)]
-
-
-def test_candidate_lines_use_a_distinct_cache_operation(monkeypatch):
-    engine = _bare_engine()
-    cache = RecordingCache()
-    engine.cache = cache
-    monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
-    engine.candidate_lines(chess.Board(), multipv=3, depth=12)
-    assert json.loads(cache.lookups[0]) == {
-        "depth": 12,
-        "multipv": 3,
-        "op": "candidate-lines-reset-v1",
-    }
-
-
-def test_reset_state_search_does_not_reuse_legacy_search_rows(monkeypatch):
-    engine = _bare_engine()
-    cache = RecordingCache()
-    engine.cache = cache
-    monkeypatch.setattr(engine, "_run_search", lambda *_args, **_kwargs: [])
-    engine._search(chess.Board(), multipv=1, depth=12)
-    assert json.loads(cache.lookups[0]) == {
-        "depth": 12,
-        "multipv": 1,
-        "op": "search-reset-v1",
-    }
-
-
-def test_searchmove_pv_identity_includes_move_and_depth(monkeypatch):
-    engine = _bare_engine()
-    cache = RecordingCache()
-    engine.cache = cache
-    monkeypatch.setattr(engine, "_run_pv_search", lambda *_args, **_kwargs: [])
-    board = chess.Board()
-    move = chess.Move.from_uci("e2e4")
-    engine.principal_variation(board, move, depth=12)
-    engine.principal_variation(board, move, depth=18)
-    identities = [json.loads(params) for params in cache.lookups]
-    assert identities == [
-        {"depth": 12, "move": "e2e4", "multipv": 1, "op": "searchmove-pv-reset-v1"},
-        {"depth": 18, "move": "e2e4", "multipv": 1, "op": "searchmove-pv-reset-v1"},
-    ]
 
 
 def test_pv_search_resets_engine_state_before_each_position(monkeypatch):
@@ -242,37 +206,38 @@ def test_search_restarts_once_after_engine_failure(monkeypatch):
     assert (attempts, restarts) == (2, 1)
 
 
+@pytest.fixture(scope="class")
+def stockfish():
+    with StockfishEngine() as engine:
+        yield engine
+
+
 @needs_stockfish
 class TestAgainstRealEngine:
-    def test_evaluate_start_position_is_near_equal(self):
-        with StockfishEngine() as engine:
-            score = engine.evaluate(chess.Board(), depth=DEFAULT_DEPTH)
+    def test_evaluate_start_position_is_near_equal(self, stockfish):
+        score = stockfish.evaluate(chess.Board(), depth=DEFAULT_DEPTH)
         assert score.cp is not None
         assert abs(score.cp) < 200
 
-    def test_evaluate_finds_mate(self):
+    def test_evaluate_finds_mate(self, stockfish):
         board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
-        with StockfishEngine() as engine:
-            score = engine.evaluate(board, depth=6)
+        score = stockfish.evaluate(board, depth=6)
         assert score.mate is not None
 
-    def test_terminal_checkmate_is_negative_for_side_to_move(self):
+    def test_terminal_checkmate_is_negative_for_side_to_move(self, stockfish):
         board = chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
-        with StockfishEngine() as engine:
-            assert engine.evaluate(board).scalar == -MATE_CP
+        assert stockfish.evaluate(board).scalar == -MATE_CP
 
-    def test_candidates_returns_requested_count_in_engine_order(self):
-        with StockfishEngine() as engine:
-            candidates = engine.candidates(chess.Board(), multipv=5, depth=8)
+    def test_candidates_returns_requested_count_in_engine_order(self, stockfish):
+        candidates = stockfish.candidates(chess.Board(), multipv=5, depth=8)
         assert len(candidates) == 5
         assert all(move in chess.Board().legal_moves for move, _ in candidates)
         scalars = [score.scalar for _, score in candidates]
         assert scalars == sorted(scalars, reverse=True)
 
-    def test_candidates_caps_at_legal_move_count(self):
+    def test_candidates_caps_at_legal_move_count(self, stockfish):
         board = chess.Board("7k/8/8/8/8/8/5Q2/6RK b - - 0 1")
-        with StockfishEngine() as engine:
-            candidates = engine.candidates(board, multipv=5, depth=6)
+        candidates = stockfish.candidates(board, multipv=5, depth=6)
         assert len(candidates) == len(list(board.legal_moves))
 
     def test_evaluation_cache_avoids_second_search(self, tmp_path):

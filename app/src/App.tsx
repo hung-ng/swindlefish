@@ -6,7 +6,7 @@ import {
   RenderedFixtureApp,
   renderedFixtureFrom,
 } from "./RenderedFixtureApp";
-import { FETCH_MORE_STEP, useReview } from "./useReview";
+import { FETCH_MORE_STEP, useReview, type AccountIdentity } from "./useReview";
 
 export { playerSide } from "./playerSide";
 
@@ -52,11 +52,9 @@ function ReviewProduct() {
     reviewed,
     current,
     progress,
-    report,
     isComplete,
     orientation,
-    analysisServices,
-    loadGames,
+    analyser,
     loadAccount,
     clearError,
     review,
@@ -97,10 +95,7 @@ function ReviewProduct() {
     showView("landing", "push");
   }
 
-  async function loadAndShowGames(account: {
-    site: "lichess" | "chesscom";
-    username: string;
-  }): Promise<boolean> {
+  async function loadAndShowGames(account: AccountIdentity): Promise<boolean> {
     const loaded = await loadAccount(account);
     if (loaded) showView("games", "replace");
     return loaded;
@@ -122,17 +117,15 @@ function ReviewProduct() {
     document.body.scrollTop = 0;
   }, [view, current?.id]);
 
-  if (current && (phase === "reviewing" || phase === "done")) {
+  if (current) {
     return (
       <ReviewWorkspace
         game={current}
         reviewed={reviewed}
-        report={report}
         orientation={orientation}
         isComplete={isComplete}
         progress={progress}
-        site={site}
-        analysisServices={analysisServices}
+        analyser={analyser}
         onBack={backToPicker}
         onHome={showLanding}
         homeHref={viewHref("landing")}
@@ -173,7 +166,7 @@ function ReviewProduct() {
       onReview={review}
       onSetPage={setPage}
       onFetchMore={fetchMore}
-      onRefresh={loadGames}
+      onRefresh={() => loadAccount({ site, username })}
       onShowLanding={showLanding}
       onClearError={clearError}
     />

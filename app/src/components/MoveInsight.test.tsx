@@ -1,48 +1,22 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { LABEL_COPY, type MoveLabel } from "../review/classification";
 import type { ScratchMove } from "../review/scratchLine";
 import type { MoveFrame } from "../review/timeline";
+import { classified, frame as moveFrame } from "../test/reviewFixtures";
 import { insightFromFrame, insightFromScratch, MoveInsight } from "./MoveInsight";
 
-function frame(overrides: Partial<MoveFrame> = {}): MoveFrame {
-  return {
-    ply: 1,
+function frame(overrides: Partial<MoveFrame> = {}) {
+  return moveFrame(1, {
     san: "f6",
     uci: "f7f6",
     moverIsWhite: false,
-    isReviewedPlayer: true,
-    fenBefore: "",
-    fenAfter: "",
-    whiteClockBefore: null,
-    blackClockBefore: null,
-    whiteClockAfter: null,
-    blackClockAfter: null,
-    secondsSpent: null,
     scoreBefore: 0.47,
     scoreAfter: 0.37,
-    engineBefore: null,
-    engineAfter: null,
     cost: 0.1,
     classification: classified("inaccuracy", 10),
-    k: null,
-    candidateCount: null,
-    narrowness: "pending",
-    narrowNote: null,
-    wasNarrowWin: false,
-    threwNarrowWin: false,
     ...overrides,
-  };
-}
-
-function classified(label: MoveLabel, pointsLost: number) {
-  return {
-    label,
-    symbol: LABEL_COPY[label].symbol,
-    pointsLost,
-    achievement: label === "brilliant" || label === "great",
-  };
+  });
 }
 
 function insight(overrides: Partial<MoveFrame> = {}, moverName = "respects_55") {

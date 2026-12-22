@@ -33,7 +33,7 @@ explains?*
 
 ## What was measured
 
-`research/scripts/narrowness_entropy.py`, on all 1,487 searched positions in
+`research/scripts/narrowness/narrowness_entropy.py`, on all 1,487 searched positions in
 `data/gate_narrowness.jsonl`, joined to `data/gate_moves.parquet` on FEN for the ratings
 and clocks the checkpoint does not carry. Maia is rating-conditioned, so each position was
 evaluated under the network nearest the mover's own rating.
@@ -152,7 +152,7 @@ oversamples scrambles by construction, so only gradients and relative comparison
 findings — the same constraint ADR 018 records. The >120s stratum (n=74, 11
 narrow rows) is excluded from the strata table above as underpowered; it is in the artifact.
 
-**Artifacts:** `research/scripts/narrowness_entropy.py`,
+**Artifacts:** `research/scripts/narrowness/narrowness_entropy.py`,
 `data/narrowness_entropy.json` (correlations, log-losses, bucket table),
 `data/narrowness_entropy.parquet` (per-position Maia policies, cached so the measurement
 re-runs without lc0).

@@ -2,17 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
+import extract_moves
 import pytest
-
-_SPEC = importlib.util.spec_from_file_location(
-    "extract_moves", Path(__file__).parent.parent / "scripts" / "extract_moves.py"
-)
-assert _SPEC is not None and _SPEC.loader is not None
-extract_moves = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(extract_moves)
 
 
 class TestParseTimeControl:

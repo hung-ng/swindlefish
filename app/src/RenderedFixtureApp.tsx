@@ -220,15 +220,13 @@ export function RenderedFixtureApp({ fixture }: { fixture: RenderedFixture }) {
       <ReviewWorkspace
         game={game}
         reviewed={reviewed}
-        report={null}
         orientation="white"
         isComplete={!incomplete && !promotion}
         progress={incomplete || unlockPending
           ? { done: 4, total: game.positions.length + 1 }
           : null}
-        site="lichess"
         trustBoardEventsForTesting
-        analysisServices={{
+        analyser={{
           analyse: async (fen) => {
             await new Promise((resolve) => window.setTimeout(resolve, 40));
             if (fixture === "failed") throw new Error("Rendered engine failure");

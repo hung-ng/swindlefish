@@ -4,18 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 import polars as pl
 import pytest
-import zstandard as zstd
-
-from swindlefish.data.extract import extract_positions
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-from extract_dataset import (  # noqa: E402
+from extract_dataset import (
     DATASET_SCHEMA_VERSION,
     MONTH_GAME_ID_STRIDE,
     ResourceLimitExceeded,
@@ -24,27 +17,17 @@ from extract_dataset import (  # noqa: E402
     month_game_id_offset,
     sample_plies,
 )
+from pgn_samples import annotated_game, pzstd, write_archive
 
-GAME = """[Event "Rated Blitz game"]
-[Site "https://lichess.org/dataset-a"]
-[Result "0-1"]
-[WhiteElo "2259"]
-[BlackElo "2257"]
-[TimeControl "180+2"]
-[Termination "Normal"]
+from swindlefish.data.extract import extract_positions
 
-1. d4 { [%eval 0.17] [%clk 0:03:00] } 1... d5 { [%eval 0.24] [%clk 0:02:58] } \
-2. Nc3 { [%eval -0.07] [%clk 0:02:55] } 2... Nf6 { [%eval 0.0] [%clk 0:02:50] } 0-1"""
-
+GAME = annotated_game("dataset-a")
 ABANDONED = GAME.replace('[Termination "Normal"]', '[Termination "Abandoned"]')
 BOT = GAME.replace('[WhiteElo "2259"]', '[WhiteElo "2259"]\n[WhiteTitle "BOT"]')
 
 
 def _archive(tmp_path: Path) -> str:
-    archive = tmp_path / "games.pgn.zst"
-    text = "\n\n".join([ABANDONED, BOT, GAME])
-    archive.write_bytes(zstd.ZstdCompressor().compress(text.encode()))
-    return str(archive)
+    return write_archive(tmp_path / "games.pgn.zst", [ABANDONED, BOT, GAME])
 
 
 def test_build_writes_aligned_rows_with_termination_and_version(tmp_path):
@@ -86,65 +69,21 @@ UNANALYSED = """[Event "Rated Blitz game"]
 
 # Twenty full moves of a real opening, each with an eval and a clock: 39 eligible
 # plies, enough that keeping 8 is a real choice.
-_LONG_MOVES = [
-    "e4",
-    "e5",
-    "Nf3",
-    "Nc6",
-    "Bb5",
-    "a6",
-    "Ba4",
-    "Nf6",
-    "O-O",
-    "Be7",
-    "Re1",
-    "b5",
-    "Bb3",
-    "d6",
-    "c3",
-    "O-O",
-    "h3",
-    "Nb8",
-    "d4",
-    "Nbd7",
-    "c4",
-    "c6",
-    "cxb5",
-    "axb5",
-    "Nc3",
-    "Bb7",
-    "Bg5",
-    "b4",
-    "Nb1",
-    "h6",
-    "Bh4",
-    "c5",
-    "dxe5",
-    "Nxe4",
-    "Bxe7",
-    "Qxe7",
-    "exd6",
-    "Qf6",
-    "Nbd2",
-    "Nxd6",
-]
+_OPENING = """
+    e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7
+    c4 c6 cxb5 axb5 Nc3 Bb7 Bg5 b4 Nb1 h6 Bh4 c5 dxe5 Nxe4 Bxe7 Qxe7 exd6 Qf6 Nbd2 Nxd6
+"""
 
 
 def _long_game(site: str) -> str:
     parts = []
-    for ply, san in enumerate(_LONG_MOVES):
+    for ply, san in enumerate(_OPENING.split()):
         number = f"{ply // 2 + 1}." if ply % 2 == 0 else f"{ply // 2 + 1}..."
         seconds = 180 - ply
         clock = f"0:0{seconds // 60}:{seconds % 60:02d}"
         parts.append(f"{number} {san} {{ [%eval 0.{ply % 10}] [%clk {clock}] }}")
     headers = GAME.split("\n\n")[0].replace("https://lichess.org/dataset-a", site)
     return headers + "\n\n" + " ".join(parts) + " 0-1"
-
-
-def _write(tmp_path: Path, name: str, games: list[str]) -> str:
-    archive = tmp_path / name
-    archive.write_bytes(zstd.ZstdCompressor().compress("\n\n".join(games).encode()))
-    return str(archive)
 
 
 def _expected_plies(site: str, plies: list[int], n: int, seed: int) -> list[int]:
@@ -185,7 +124,7 @@ class TestSamplePlies:
 class TestBuildSampling:
     def test_build_samples_per_game_by_site_hash(self, tmp_path):
         site = "https://lichess.org/sampleAA"
-        source = _write(tmp_path, "g.pgn.zst", [_long_game(site), GAME])
+        source = write_archive(tmp_path / "g.pgn.zst", [_long_game(site), GAME])
         out = tmp_path / "positions.parquet"
 
         stats = build(source, None, out, flush_every=2, positions_per_game=8, sample_seed=3)
@@ -200,7 +139,7 @@ class TestBuildSampling:
 
     def test_sampling_is_off_by_default(self, tmp_path):
         site = "https://lichess.org/sampleAA"
-        source = _write(tmp_path, "g.pgn.zst", [_long_game(site)])
+        source = write_archive(tmp_path / "g.pgn.zst", [_long_game(site)])
         out = tmp_path / "positions.parquet"
         build(source, 1000, out, flush_every=100)
         assert pl.read_parquet(out).height == 39
@@ -208,15 +147,15 @@ class TestBuildSampling:
 
 class TestBuildLimitsAndSkips:
     def test_limit_games_stops_after_that_many_eligible_games(self, tmp_path):
-        games = [GAME.replace("dataset-a", f"g{i}") for i in range(5)]
-        source = _write(tmp_path, "g.pgn.zst", games)
+        games = [annotated_game(f"g{i}") for i in range(5)]
+        source = write_archive(tmp_path / "g.pgn.zst", games)
         stats = build(source, None, tmp_path / "p.parquet", flush_every=2, limit_games=2)
         assert stats["games_used"] == 2
         assert stats["games_seen"] == 2
 
     def test_skip_counts_by_reason(self, tmp_path):
         stats = build(
-            _write(tmp_path, "g.pgn.zst", [UNANALYSED, ABANDONED, BOT, GAME]),
+            write_archive(tmp_path / "g.pgn.zst", [UNANALYSED, ABANDONED, BOT, GAME]),
             None,
             tmp_path / "p.parquet",
             flush_every=2,
@@ -263,7 +202,7 @@ class TestFastPathCheck:
 
         monkeypatch.setattr("extract_dataset.extract_positions", dropped_turn)
         stats = build(
-            _write(tmp_path, "g.pgn.zst", [GAME]),
+            write_archive(tmp_path / "g.pgn.zst", [GAME]),
             None,
             tmp_path / "p.parquet",
             flush_every=2,
@@ -286,8 +225,8 @@ class TestPerMonth:
         assert month_game_id_offset("2026-10") == 322 * 1_000_000
 
     def test_one_file_per_month_with_disjoint_game_ids(self, tmp_path):
-        _write(tmp_path, "2025-11.pgn.zst", [GAME, GAME.replace("dataset-a", "b")])
-        _write(tmp_path, "2025-12.pgn.zst", [UNANALYSED, GAME.replace("dataset-a", "c")])
+        write_archive(tmp_path / "2025-11.pgn.zst", [GAME, annotated_game("b")])
+        write_archive(tmp_path / "2025-12.pgn.zst", [UNANALYSED, annotated_game("c")])
         out_dir = tmp_path / "out"
 
         results = build_months(
@@ -311,33 +250,23 @@ class TestPerMonth:
         assert sidecar["games_used"] == 1
 
 
-# --- Plan 001 step 3: windowed reads ------------------------------------------------
+def _window_archive(path: Path, games: list[str]) -> str:
+    data, _, _ = pzstd("\n\n".join(games).encode(), chunk=3000, checksum=False)
+    path.write_bytes(data)
+    return str(path)
 
 
-def _pzstd_archive(tmp_path: Path, games: list[str], chunk: int) -> str:
-    """Write `games` in pzstd layout, cutting frames every `chunk` bytes of text."""
-    import struct
-
-    from swindlefish.data.windows import SKIPPABLE_MAGIC
-
-    text = "\n\n".join(games).encode()
-    compressor = zstd.ZstdCompressor(write_content_size=False)
-    out = bytearray()
-    for start in range(0, len(text), chunk):
-        frame = compressor.compress(text[start : start + chunk])
-        out += struct.pack("<III", SKIPPABLE_MAGIC, 4, len(frame)) + frame
-    archive = tmp_path / "windowed.pgn.zst"
-    archive.write_bytes(bytes(out))
-    return str(archive)
+@pytest.fixture(scope="module")
+def window_archive(tmp_path_factory):
+    path = tmp_path_factory.mktemp("windows") / "2025-11.pgn.zst"
+    return _window_archive(path, [annotated_game(f"w{i:04d}") for i in range(300)])
 
 
 class TestWindowedBuild:
-    def test_each_window_stops_at_its_share_of_the_cap(self, tmp_path):
-        games = [GAME.replace("dataset-a", f"w{i:04d}") for i in range(300)]
-        source = _pzstd_archive(tmp_path, games, chunk=3000)
+    def test_each_window_stops_at_its_share_of_the_cap(self, tmp_path, window_archive):
         out = tmp_path / "p.parquet"
 
-        stats = build(source, None, out, flush_every=5, limit_games=6, windows=4)
+        stats = build(window_archive, None, out, flush_every=5, limit_games=6, windows=4)
         frame = pl.read_parquet(out)
 
         assert stats["games_used"] == 6
@@ -348,22 +277,20 @@ class TestWindowedBuild:
         assert sorted(set(frame["game_id"].to_list())) == [1, 2, 3, 4, 5, 6]
         assert frame.height == 6 * 3
 
-    def test_windows_sample_across_the_file_not_its_start(self, tmp_path):
-        games = [GAME.replace("dataset-a", f"w{i:04d}") for i in range(300)]
-        source = _pzstd_archive(tmp_path, games, chunk=3000)
+    def test_windows_sample_across_the_file_not_its_start(self, tmp_path, window_archive):
         out = tmp_path / "p.parquet"
 
-        stats = build(source, None, out, flush_every=5, limit_games=4, windows=4)
+        stats = build(window_archive, None, out, flush_every=5, limit_games=4, windows=4)
         offsets = [w["header_offset"] for w in stats["windows"]]
-        size = Path(source).stat().st_size
+        size = Path(window_archive).stat().st_size
         assert offsets == sorted(offsets)
         assert offsets[0] < size / 4 < offsets[1] < size / 2 < offsets[2] < 3 * size / 4
         assert offsets[3] > 3 * size / 4
 
     def test_a_window_short_of_eligible_games_records_the_shortfall(self, tmp_path):
         games = [UNANALYSED.replace("dataset-u", f"u{i:04d}") for i in range(300)]
-        games[150] = GAME.replace("dataset-a", "only")
-        source = _pzstd_archive(tmp_path, games, chunk=3000)
+        games[150] = annotated_game("only")
+        source = _window_archive(tmp_path / "windowed.pgn.zst", games)
 
         stats = build(source, None, tmp_path / "p.parquet", 5, limit_games=8, windows=2)
 
@@ -375,14 +302,10 @@ class TestWindowedBuild:
             == sum(w["games_seen"] for w in stats["windows"]) - (stats["games_used"])
         )
 
-    def test_windows_pass_through_build_months(self, tmp_path):
-        games = [GAME.replace("dataset-a", f"w{i:04d}") for i in range(300)]
-        archive = Path(_pzstd_archive(tmp_path, games, chunk=3000))
-        archive.rename(tmp_path / "2025-11.pgn.zst")
-
+    def test_windows_pass_through_build_months(self, tmp_path, window_archive):
         results = build_months(
             ["2025-11"],
-            source_template=str(tmp_path / "{month}.pgn.zst"),
+            source_template=str(Path(window_archive).parent / "{month}.pgn.zst"),
             out_dir=tmp_path / "out",
             flush_every=5,
             limit_games=4,
@@ -392,15 +315,17 @@ class TestWindowedBuild:
         assert len(results[0]["windows"]) == 2
         assert min(pl.read_parquet(results[0]["out"])["game_id"]) == 311_000_001
 
-
-class TestWindowPhase:
-    def test_phase_moves_the_windows_and_reads_different_games(self, tmp_path):
-        games = [GAME.replace("dataset-a", f"w{i:04d}") for i in range(300)]
-        source = _pzstd_archive(tmp_path, games, chunk=3000)
-        mid = build(source, None, tmp_path / "a.parquet", 5, limit_games=4, windows=4)
+    def test_phase_moves_the_windows_and_reads_different_games(self, tmp_path, window_archive):
+        mid = build(window_archive, None, tmp_path / "a.parquet", 5, limit_games=4, windows=4)
         early = build(
-            source, None, tmp_path / "b.parquet", 5, limit_games=4, windows=4, window_phase=0.25
+            window_archive,
+            None,
+            tmp_path / "b.parquet",
+            5,
+            limit_games=4,
+            windows=4,
+            window_phase=0.25,
         )
         assert [w["offset"] for w in early["windows"]] < [w["offset"] for w in mid["windows"]]
-        size = Path(source).stat().st_size
+        size = Path(window_archive).stat().st_size
         assert early["windows"][0]["offset"] == int(0.25 * size / 4)

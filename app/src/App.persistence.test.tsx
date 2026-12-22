@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import { fetchRecentGames as fetchChesscom } from "./chesscom/api";
 import type { ParsedGame } from "./lichess/pgn";
 import { saveSession, type StoredSession } from "./session";
 
@@ -93,6 +94,40 @@ it("moves between cached games and the landing page without refetching", async (
   expect(screen.getByRole("heading", { name: "Pick a game" })).toBeVisible();
   expect(screen.getByRole("button", { name: /vs opponent-g0/ })).toBeVisible();
   expect(window.location.search).not.toContain("view=home");
+});
+
+it("keeps the active player's full list while editing a different username", async () => {
+  const user = userEvent.setup();
+  const recent = Array.from({ length: 60 }, (_, index) => ({
+    ...game(`carol-${index}`),
+    white: "carol",
+  }));
+  vi.mocked(fetchChesscom)
+    .mockResolvedValueOnce(recent.slice(0, 30))
+    .mockResolvedValueOnce(recent);
+  render(<App />);
+
+  const changePlayer = () => user.click(screen.getByRole("button", { name: "Change player" }));
+  await changePlayer();
+  await user.clear(screen.getByLabelText("Username"));
+  await user.type(screen.getByLabelText("Username"), "carol");
+  await user.click(screen.getByRole("button", { name: "Find my games" }));
+  for (let page = 1; page < 3; page++) {
+    await user.click(screen.getByRole("button", { name: "Next" }));
+  }
+  await user.click(screen.getByRole("button", { name: "Load 30 more" }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+
+  await changePlayer();
+  const draft = screen.getByLabelText("Username");
+  await user.clear(draft);
+  await user.type(draft, "alice");
+  expect(screen.getByText("carol")).toBeVisible();
+  expect(screen.getByRole("button", { name: /vs opponent-carol-30/ })).toBeVisible();
+  await user.clear(draft);
+  await user.type(draft, "carol");
+  expect(screen.getByLabelText("Page 4 of 6")).toBeVisible();
+  expect(screen.getByRole("button", { name: /vs opponent-carol-30/ })).toBeVisible();
 });
 
 it("restores the cached picker when browser history leaves the landing view", async () => {

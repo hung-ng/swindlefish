@@ -194,7 +194,23 @@ All test games come from one month.
 
 ## Reproduction
 
-First run the [short-game study](opening-short.md#reproduction) and
+To check the retained November fits, run this from the repository root.
+The check needs the original local inputs and only the Python standard
+library. It reads the files without running the engine or training a model.
+
+```sh
+PYTHONPATH=research python3 research/scripts/openings/opening_tactics.py verify
+```
+
+The [verifier](../research/scripts/openings/opening_tactics.py) checks
+`candidate.json` and `defense.json` under `data/openings/trajectories/`
+against the [published selection](opening-selection.json). The earlier
+correction uses the October parameters in `model`. The length-weighted
+fit adds the `fits.equal` coefficients before applying the same score
+and step limits. Independent replications can produce different checksums.
+
+To rebuild the [study report](../research/scripts/openings/opening_tactics_report.py),
+start with the [short-game study](opening-short.md#reproduction) and
 its prerequisites. The new sample reads about 480 MB. Run the searches
 in order because they share the board cache and the replay input.
 
@@ -202,21 +218,13 @@ in order because they share the board cache and the replay input.
 . .venv/bin/activate
 export PYTHONPATH=research:research/scripts
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 POLARS_MAX_THREADS=3
-python research/scripts/opening_defense.py
-python research/scripts/opening_sample.py tactics
-python research/scripts/opening_tactics.py search --workers 7
-python research/scripts/opening_tactics.py score
-python research/scripts/opening_threats.py --workers 7
+python research/scripts/openings/opening_defense.py
+python research/scripts/openings/opening_sample.py tactics
+python research/scripts/openings/opening_tactics.py search --workers 7
+python research/scripts/openings/opening_tactics.py score
+python research/scripts/openings/opening_threats.py --workers 7
 python -m pytest research/tests/test_open*.py
 ```
-
-To check the original November fits before testing on another month,
-run `python research/scripts/opening_tactics.py verify`. It checks
-`candidate.json` and `defense.json` under `data/openings/trajectories/`
-against the published selection. The earlier correction uses the
-October parameters in `model`. The length-weighted fit adds the
-`fits.equal` coefficients before applying the same score and step limits.
-Independent replications can produce different checksums.
 
 The fitted parameters, game records and searches stay under `data/`.
 The scripts leave the public app, move grades and December test unchanged.

@@ -18,7 +18,7 @@ support should make `trap_value` materially nonzero on known escapes. Plan 003 m
 that prediction its Phase 1 falsification point and pre-committed to stopping if it
 failed.
 
-**Method.** `scripts/trap_support.py` on 50 known escape positions from
+**Method.** [`trap_support.py`](../../research/scripts/move_selection/trap_support.py) on 50 known escape positions from
 `data/swindles.parquet`, depth 12, candidate multipv 5. For each position it takes
 the maximum `trap_value` over the candidate moves — the question is whether *some*
 move is a representable trap — at reply width 5 and at reply width 20.
@@ -89,7 +89,7 @@ win-probability curve — and this ADR adds a third, more specific one: `trap_va
 is probability-blind and cannot serve as a trap detector in its current form.
 
 **Retained:** a wider, more realistic reply distribution, and
-`scripts/trap_support.py` as a cheap re-runnable probe for any future change to the
+[`trap_support.py`](../../research/scripts/move_selection/trap_support.py) as a cheap re-runnable probe for any future change to the
 metric or the opponent model.
 
 **Still open, and untouched by this result:** the two debts ADR 003 recorded remain

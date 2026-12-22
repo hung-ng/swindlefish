@@ -1,48 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { LABEL_COPY, type MoveLabel } from "../review/classification";
-import type { MoveFrame } from "../review/timeline";
+import { classified, frame } from "../test/reviewFixtures";
 import { MoveTable } from "./MoveTable";
-
-function frame(ply: number, overrides: Partial<MoveFrame> = {}): MoveFrame {
-  return {
-    ply,
-    san: ply % 2 === 1 ? "e4" : "e5",
-    uci: "e2e4",
-    moverIsWhite: ply % 2 === 1,
-    isReviewedPlayer: ply % 2 === 1,
-    fenBefore: "",
-    fenAfter: "",
-    whiteClockBefore: null,
-    blackClockBefore: null,
-    whiteClockAfter: null,
-    blackClockAfter: null,
-    secondsSpent: null,
-    scoreBefore: null,
-    scoreAfter: null,
-    engineBefore: null,
-    engineAfter: null,
-    cost: null,
-    classification: null,
-    k: null,
-    candidateCount: null,
-    narrowness: ply % 2 === 1 ? "pending" : "inapplicable",
-    narrowNote: null,
-    wasNarrowWin: false,
-    threwNarrowWin: false,
-    ...overrides,
-  };
-}
-
-function classified(label: MoveLabel, pointsLost: number) {
-  return {
-    label,
-    symbol: LABEL_COPY[label].symbol,
-    pointsLost,
-    achievement: label === "brilliant" || label === "great",
-  };
-}
 
 describe("MoveTable", () => {
   it("renders every ply as a two-column score, graded or not", () => {

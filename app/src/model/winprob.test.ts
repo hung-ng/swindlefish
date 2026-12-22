@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import goldens from "./goldens.json";
+import goldens from "./fixtures/goldens.json";
 import { COEFFICIENTS, FEATURE_NAMES, INTERCEPT } from "./coefficients";
 import { buildFeatures } from "./features";
 import { practicalScore } from "./winprob";
@@ -73,16 +73,18 @@ describe("practicalScore against Python goldens", () => {
   });
 
   it("matches every golden case to within 1e-9", () => {
-    for (const c of goldens.cases) {
+    const c = goldens.cases;
+    for (const column of Object.values(c)) expect(column).toHaveLength(9408);
+    for (let i = 0; i < c.expected.length; i++) {
       const actual = practicalScore({
-        evalCp: c.evalCp,
-        stmRating: c.stmRating,
-        oppRating: c.oppRating,
-        stmClock: c.stmClock,
-        oppClock: c.oppClock,
-        isMate: c.isMate,
+        evalCp: c.evalCp[i],
+        stmRating: c.stmRating[i],
+        oppRating: c.oppRating[i],
+        stmClock: c.stmClock[i],
+        oppClock: c.oppClock[i],
+        isMate: c.isMate[i],
       });
-      expect(Math.abs(actual - c.expected)).toBeLessThan(1e-9);
+      expect(Math.abs(actual - c.expected[i]), `v2 case ${i}`).toBeLessThan(1e-9);
     }
   });
 

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 import pytest
-import zstandard as zstd
+from pgn_samples import annotated_game, without_evals, write_archive
 
 from scripts import extract_dataset
 from scripts.reproduce_alignment import (
@@ -21,25 +19,10 @@ from scripts.reproduce_alignment import (
     tolerance_verdict,
 )
 
-GAME = """[Event "Rated Blitz game"]
-[Site "https://lichess.org/repro-a"]
-[Result "0-1"]
-[WhiteElo "2259"]
-[BlackElo "2257"]
-[TimeControl "180+2"]
-[Termination "Normal"]
-
-1. d4 { [%eval 0.17] [%clk 0:03:00] } 1... d5 { [%eval 0.24] [%clk 0:02:58] } \
-2. Nc3 { [%eval -0.07] [%clk 0:02:55] } 2... Nf6 { [%eval 0.0] [%clk 0:02:50] } 0-1"""
-
+GAME = annotated_game("repro-a")
 ABANDONED = GAME.replace('[Termination "Normal"]', '[Termination "Abandoned"]')
 BOT = GAME.replace('[WhiteElo "2259"]', '[WhiteElo "2259"]\n[BlackTitle "BOT"]')
-UNANALYSED = (
-    GAME.replace("[%eval 0.17] ", "")
-    .replace("[%eval 0.24] ", "")
-    .replace("[%eval -0.07] ", "")
-    .replace("[%eval 0.0] ", "")
-)
+UNANALYSED = without_evals(GAME)
 ABANDONED_UNANALYSED = UNANALYSED.replace('[Termination "Normal"]', '[Termination "Abandoned"]')
 
 
@@ -53,14 +36,8 @@ def test_new_filter_skip_names_the_filter_that_drops_an_old_eligible_game():
     assert new_filter_skip(BOT.replace("Normal", "Rules infraction")) == "termination"
 
 
-def _archive(tmp_path: Path, games: list[str]) -> str:
-    archive = tmp_path / "games.pgn.zst"
-    archive.write_bytes(zstd.ZstdCompressor().compress("\n\n".join(games).encode()))
-    return str(archive)
-
-
 def test_observed_build_writes_exactly_what_build_writes(tmp_path):
-    source = _archive(tmp_path, [ABANDONED, BOT, GAME, UNANALYSED, GAME])
+    source = write_archive(tmp_path / "games.pgn.zst", [ABANDONED, BOT, GAME, UNANALYSED, GAME])
     plain = tmp_path / "plain.parquet"
     observed = tmp_path / "observed.parquet"
 
@@ -80,7 +57,7 @@ def test_observed_build_writes_exactly_what_build_writes(tmp_path):
 
 
 def test_observer_aborts_above_the_memory_limit(tmp_path):
-    source = _archive(tmp_path, [GAME, GAME])
+    source = write_archive(tmp_path / "games.pgn.zst", [GAME, GAME])
     observer = SkipObserver(
         disk_path=tmp_path, check_every=1, max_rss_bytes=1, min_free_disk_bytes=0
     )

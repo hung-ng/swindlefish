@@ -26,7 +26,7 @@ establishing that a 3× lift was detectable and a 1.5× lift was not.
 
 ## What was measured
 
-**Phase 1.** `load_positions` was extracted to `scripts/trap_positions.py` and
+**Phase 1.** `load_positions` was extracted to [`trap_positions.py`](../../research/scripts/move_selection/trap_positions.py) and
 `trap_weight_diagnostic.py` gained `--probe/--limit/--all-ranks`, so bait weights can be
 produced without a prior scoring run. The probe route reproduces ADR 015
 **bit-identically** on the overlapping 120 positions (same keys, every weight equal).
@@ -168,6 +168,6 @@ it is paid for.
 **Artifacts:** `data/trap_weight_diagnostic_maia_188.json` (bait weights, both views) and
 `data/depth2_sanity_maia_188.json` (depth-1 and depth-2 ranks, economics fields — with
 `score_margin` computed by the defective definition described above; use `depth2_rank == 1`
-instead). `scripts/trap_positions.py` now holds the shared filter, with
-`tests/test_trap_positions.py` asserting the prefix property that makes the 120 a valid
+instead). [`trap_positions.py`](../../research/scripts/move_selection/trap_positions.py) now holds the shared filter, with
+[`test_trap_positions.py`](../../research/tests/move_selection/test_trap_positions.py) asserting the prefix property that makes the 120 a valid
 subset of the 188.

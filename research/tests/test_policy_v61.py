@@ -2,16 +2,13 @@
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 import chess
-import numpy as np
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import fit_policy_v61 as study
+import numpy as np
 import policy_v61 as policy
+import pytest
 
 from swindlefish.winprob.policy_v61 import WEIGHTS, exchanges
 

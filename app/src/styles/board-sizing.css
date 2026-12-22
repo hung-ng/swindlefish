@@ -1,0 +1,8 @@
+:root {
+  /* The evaluation bar's width. The player strips indent by this plus the gap
+     beside it, so both are derived from one number (022 §1.5). */
+  --rail-width: 1.25rem;
+  /* One player strip. Fixed rather than content-sized because the board's side is
+     computed from the height the two strips leave behind (022 §2.2). */
+  --strip-height: 3rem;
+}

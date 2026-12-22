@@ -8,12 +8,11 @@ import { withDisplayClocks } from "../displayClocks";
 import type { ParsedGame } from "../lichess/pgn";
 import { annotationFor } from "../review/classification";
 import { pickerOutcome, type PickerOutcome } from "../review/gameMeta";
-import type { AccountReport } from "../review/report";
+import type { Analyser } from "../review/pipeline";
 import { buildTimeline } from "../review/timeline";
 import type { ReviewedGame } from "../review/verdict";
 import { useReviewPlayback } from "../useReviewPlayback";
 import { useMoveNavigationShortcuts } from "../useMoveNavigationShortcuts";
-import type { AnalysisServices } from "../useReview";
 import { useScratchAnalysis } from "../useScratchAnalysis";
 import { BoardPane } from "./BoardPane";
 import { engineBarScore, EVEN } from "./DivergenceBar";
@@ -27,23 +26,15 @@ import { ReviewRail } from "./ReviewRail";
 interface ReviewWorkspaceProps {
   game: ParsedGame;
   reviewed: ReviewedGame | null;
-  report: AccountReport | null;
   orientation: "white" | "black";
   isComplete: boolean;
   progress: { done: number; total: number } | null;
-  site: "lichess" | "chesscom";
-  analysisServices?: AnalysisServices;
+  analyser: Analyser;
   onBack: () => void;
   onHome?: () => void;
   homeHref?: string;
   trustBoardEventsForTesting?: boolean;
 }
-
-const FALLBACK_ANALYSIS: AnalysisServices = {
-  analyse: async () => {
-    throw new Error("Interactive analysis is unavailable");
-  },
-};
 
 /**
  * The desktop review workspace.
@@ -59,7 +50,7 @@ export function ReviewWorkspace({
   orientation,
   isComplete,
   progress,
-  analysisServices = FALLBACK_ANALYSIS,
+  analyser,
   onBack,
   onHome = onBack,
   homeHref,
@@ -82,7 +73,7 @@ export function ReviewWorkspace({
   const scratch = useScratchAnalysis({
     game,
     gamePly: playback.selectedPly,
-    analyser: { analyse: analysisServices.analyse },
+    analyser,
     onFollowGameMove: playback.select,
   });
   const [soundOn, toggleSound] = useSoundPreference();

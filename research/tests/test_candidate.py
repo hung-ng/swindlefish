@@ -1,18 +1,14 @@
 """Offline checks for the private study. No model downloads or search required."""
 
 import json
-import sys
-from pathlib import Path
 
+import candidate_replay as replay
+import candidate_sample as sample
+import candidate_score as score
 import chess
 import numpy as np
 import polars as pl
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import candidate_replay as replay
-import candidate_sample as sample
-import candidate_score as score
 
 
 def test_decisions_use_only_the_position_before_the_move():

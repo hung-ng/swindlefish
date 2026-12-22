@@ -169,5 +169,5 @@ reason this closure can be trusted. Plan 012's Phase 0 cost minutes and saved a 
 **Artifacts:** `data/trap_weight_diagnostic_maia_188.json` (bait weights, engine ranks,
 divergence flags), `data/depth2_sanity_maia_188.json` (depth-1 and depth-2 ranks),
 `data/human_bait_rate.json` (the 2.3% ground truth), `data/trap_probe.json` (ADR 013's
-traps). `scripts/trap_weight_diagnostic.py` carries the divergence flag and its thresholds
+traps). [`trap_weight_diagnostic.py`](../../research/scripts/move_selection/trap_weight_diagnostic.py) carries the divergence flag and its thresholds
 as named constants.

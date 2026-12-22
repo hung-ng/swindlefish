@@ -1,16 +1,11 @@
-import sys
-from pathlib import Path
-
-import numpy as np
-import polars as pl
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_clock_scope as scope
 import next_fresh as fresh
 import next_fresh_sample as sample
 import next_score as metrics
 import next_time as clock
+import numpy as np
+import polars as pl
+import pytest
 
 
 def test_game_and_turn_weights_answer_different_questions():

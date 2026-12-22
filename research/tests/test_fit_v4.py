@@ -1,20 +1,15 @@
 """Verify which positions can contribute to fitting and validation."""
 
 import json
-import sys
-from pathlib import Path
 
+import build_history_rows as rows
 import chess
 import chess.engine
+import fit_v4 as fit
 import numpy as np
 import polars as pl
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-import build_history_rows as rows  # noqa: E402
-import fit_v4 as fit  # noqa: E402
-from score_chesscom import rescore_moves  # noqa: E402
+from score_chesscom import rescore_moves
 
 
 def test_fitting_uses_pregame_players_and_draw_weights_in_both_modes(tmp_path, monkeypatch):

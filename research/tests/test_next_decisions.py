@@ -1,15 +1,10 @@
-import sys
-from pathlib import Path
-
 import chess
-import numpy as np
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import next_judge as judge
 import next_mistakes as mistakes
 import next_traps as traps
 import next_warning as warning
+import numpy as np
+import pytest
 
 
 def test_lure_and_comparison_are_selected_before_observing_play():

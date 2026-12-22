@@ -54,4 +54,19 @@ From the root, run the offline unit tests and check the original artifacts with 
 .venv/bin/python research/scripts/candidate_verify.py
 ```
 
-The [manifest](candidate-manifest.json) records hashes after scoring. Verification requires the original private files. The search stamps include local paths and code hashes, so use a fresh output directory when moving machines. Rebuilt networks, browser timings and binary files can differ across environments. Verify the original files before rebuilding. The [verifier](../research/scripts/candidate_verify.py) checks the reports, retained study inputs, predictions, private build and separation from the public output. The [December verification](grading-december.md) is independent.
+The [verifier](../research/scripts/candidate_verify.py) checks the reports,
+retained inputs, predictions, private build and separation from the public
+output against the [manifest](candidate-manifest.json). The
+[December grading check](grading-december.md) runs independently.
+
+## Moving a checkout
+
+Verify the original private files at the original checkout path before
+moving them. All eight search records include the absolute path to
+[`candidate_sample.py`](../research/scripts/candidate_sample.py).
+Copying the files to a different directory changes the expected path
+even on the same machine. The extension verifier checks these records too.
+
+For a new run elsewhere, start with a fresh output directory and keep
+the original records intact. Rebuilt networks, browser timings and
+binary files can differ across environments.

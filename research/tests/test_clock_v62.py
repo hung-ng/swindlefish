@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
+import clock_v62 as study
 import numpy as np
 import polars as pl
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import clock_v62 as study
 
 from swindlefish.winprob.clock_v62 import baseline, boundary, clock_risk
 

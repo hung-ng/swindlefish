@@ -1,0 +1,286 @@
+/*
+ * The move table scrolls vertically and never horizontally. `overflow-y: auto`
+ * alone does not say that: with the other axis left `visible` CSS promotes it to
+ * `auto` too, so any cell that overflowed produced a horizontal scrollbar.
+ */
+.move-table-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+
+/*
+ * A compact fixed width packs number, White, and Black from the left. Each move
+ * cell still has a fixed share, so long SAN yields to elapsed time rather than
+ * widening the score or pushing Black's move to the far edge of the rail.
+ */
+.move-table {
+  width: min(100%, 16.5rem);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.move-number {
+  width: 2rem;
+  text-align: left;
+  padding-left: 0.5rem;
+  padding-right: 0.125rem;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.move-cell {
+  width: 7.25rem;
+  padding: 0;
+}
+
+.move-cell-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  align-items: baseline;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 32px;
+  min-width: 0;
+  padding: 0.28rem 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.move-san {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-spent {
+  font-size: 0.72rem;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.move-classification {
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.move-classification.is-great,
+.move-classification.is-brilliant,
+.move-classification.is-best {
+  color: var(--interactive);
+}
+
+.move-classification.is-inaccuracy,
+.move-classification.is-mistake,
+.move-classification.is-blunder {
+  color: var(--danger);
+}
+
+.move-classification.is-pending,
+.move-cost-phrase.is-pending {
+  color: var(--faint);
+}
+
+.move-cost-phrase {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.move-narrow-phrase {
+  color: var(--narrow);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.move-cost-phrase.brilliant,
+.move-cost-phrase.great,
+.move-cost-phrase.best {
+  color: var(--interactive);
+}
+
+.move-cost-phrase.inaccuracy,
+.move-cost-phrase.mistake,
+.move-cost-phrase.blunder {
+  color: var(--danger);
+}
+
+/* The reviewed player's own moves carry the weight; the opponent's are context. */
+.move-cell-button.is-opponent {
+  opacity: 0.7;
+}
+
+.move-table.is-locked .move-cell-button {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+/* ---- Temporary exploration: one disposable score, visually subordinate. ---- */
+
+.scratch-inline-row > td {
+  padding: 0;
+  border: 0;
+}
+
+.scratch-score {
+  width: 100%;
+  box-sizing: border-box;
+  border-left: 3px solid color-mix(in srgb, var(--interactive) 72%, var(--line));
+  border-right: 1px solid color-mix(in srgb, var(--interactive) 35%, var(--line));
+  border-top: 2px solid color-mix(in srgb, var(--interactive) 68%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--interactive) 35%, var(--line));
+  background: color-mix(in srgb, var(--interactive) 5%, var(--surface));
+}
+
+.scratch-score-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid color-mix(in srgb, var(--interactive) 22%, var(--line));
+  background: color-mix(in srgb, var(--interactive) 9%, var(--surface));
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.scratch-score-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scratch-score-header strong {
+  color: var(--interactive);
+  font-weight: 700;
+}
+
+.scratch-retry {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--interactive);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.scratch-retry:hover {
+  color: var(--ink);
+}
+
+.scratch-move-table {
+  width: 100%;
+}
+
+.scratch-move-cell {
+  vertical-align: top;
+}
+
+.move-cell-button.is-scratch {
+  color: var(--ink);
+}
+
+.scratch-retry {
+  width: 100%;
+  padding: 0.1rem 0.2rem 0.3rem;
+  color: var(--danger);
+  font-size: 0.7rem;
+  text-align: left;
+}
+
+.move-classification.is-failed {
+  color: var(--danger);
+}
+
+.promotion-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgb(12 16 23 / 0.72);
+  overscroll-behavior: contain;
+}
+
+.promotion-chooser {
+  width: min(100%, 25rem);
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+}
+
+.promotion-chooser > p {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+}
+
+.promotion-options {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+
+.promotion-options button {
+  min-height: 76px;
+  display: grid;
+  place-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  text-transform: capitalize;
+  font-size: 0.75rem;
+}
+
+.promotion-options button:hover,
+.promotion-cancel:hover {
+  color: var(--ink);
+  border-color: var(--interactive);
+}
+
+.promotion-piece {
+  display: block;
+  width: 44px;
+  height: 44px;
+  position: relative;
+}
+
+.promotion-chooser.cg-wrap .promotion-piece > piece {
+  position: static;
+  display: block;
+  width: 44px;
+  height: 44px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.promotion-cancel {
+  min-height: 40px;
+  margin-top: var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.move-cell-button.is-selected {
+  background: var(--selected);
+  outline: 2px solid var(--selected-edge);
+  outline-offset: -2px;
+}

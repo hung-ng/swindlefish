@@ -46,4 +46,4 @@ Adding the piece squares to the network gave a change of +0.000416, with an inte
 
 The board network sometimes moved the wrong way when we raised a single input. Among 12,294 eligible non-mate turns, giving the mover 50 more centipawns reduced its forecast 15 times. Adding five seconds reduced it 1,879 times. We held related fields fixed, so these are local sensitivity checks. They do not tell us how often a real review would show the same problem. Before proposing a replacement, check the direction of these effects and repeat with more than one seed.
 
-[Neural results](next-neural.json) · [Training and audit code](../research/scripts/next_neural.py) · [Reproduction](next-reproduction.md)
+[Neural results](next-neural.json) · [Training and audit code](../research/scripts/followups/next_neural.py) · [Reproduction](next-reproduction.md)

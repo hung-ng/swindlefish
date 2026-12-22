@@ -3,25 +3,22 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
+import app_inputs_v61 as live
 import chess
+import combine_v61 as combination
 import numpy as np
 import polars as pl
 import pytest
-
-from swindlefish.winprob.v61 import BOUNDS, IDENTITY, bounded, correction, fit_correction
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import app_inputs_v61 as live
-import combine_v61 as combination
 import validate_v61 as validation
 from fit_v61 import four, sha
 from pairs_v61 import continuation
 from rows_v6 import plies
 from rows_v61 import block
 from sample_v61 import collect
+
+from swindlefish.winprob.v61 import BOUNDS, IDENTITY, bounded, correction, fit_correction
 
 
 def test_four_is_a_matched_block_for_every_game_length():

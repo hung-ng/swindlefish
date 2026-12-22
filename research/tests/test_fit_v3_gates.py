@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+import json
 
+import fit_v3_gates as gates
 import numpy as np
+import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-import fit_v3_gates as gates  # noqa: E402
-
-from swindlefish.winprob.fit import log_loss  # noqa: E402
+from swindlefish.winprob.baselines import LichessFormula, StockfishWDL
+from swindlefish.winprob.fit import feature_names, log_loss
 
 SHIPPED = np.array(
     [0.10026, 0.09414, 0.12744, 0.10534, -0.05192, 5.80699, 5.48925, -0.30196, 0.02478,
@@ -157,8 +155,6 @@ class TestG9Disagreement:
 
 class TestOffCorpusLoad:
     def _write(self, path, schema_version=2):
-        import polars as pl
-
         pl.DataFrame(
             {c: [1] for c in gates.COLUMNS} | {"schema_version": [schema_version]}
         ).write_parquet(path)
@@ -169,6 +165,11 @@ class TestOffCorpusLoad:
         assert frame.height == 1
         assert set(frame.columns) == set(gates.COLUMNS)
 
+    def test_reads_an_explicit_december_file(self, tmp_path):
+        name = "positions_v32dec_2026-12.parquet"
+        self._write(tmp_path / name)
+        assert gates.load_off_corpus(tmp_path, name).height == 1
+
     def test_checks_the_schema_version(self, tmp_path):
         self._write(tmp_path / f"positions_v3_{gates.OFF_CORPUS_MONTH}.parquet", 1)
         with pytest.raises(ValueError, match="schema_version"):
@@ -177,8 +178,6 @@ class TestOffCorpusLoad:
 
 class TestReferenceCurves:
     def test_match_the_baseline_classes_row_by_row(self):
-        from swindlefish.winprob.baselines import LichessFormula, StockfishWDL
-
         eval_cp = np.array([-1200, -300, 0, 45, 45, 800])
         refs = gates.reference_predictions(eval_cp)
         assert refs["lichess"] == pytest.approx([LichessFormula().predict(int(c)) for c in eval_cp])
@@ -196,15 +195,6 @@ class TestV32:
 
     def test_gate_files_are_phase_075(self):
         assert gates.P75_PREFIX == "positions_v3p75_"
-
-    def test_off_corpus_load_takes_a_file_name(self, tmp_path):
-        import polars as pl
-
-        pl.DataFrame({c: [1] for c in gates.COLUMNS} | {"schema_version": [2]}).write_parquet(
-            tmp_path / "positions_v32dec_2026-12.parquet"
-        )
-        frame = gates.load_off_corpus(tmp_path, "positions_v32dec_2026-12.parquet")
-        assert frame.height == 1
 
 
 class TestV33Selection:
@@ -250,10 +240,6 @@ class TestV34:
         assert gates.G5A_MAX_SHARE == 0.0001
 
     def test_guard_share_counts_rows_with_a_negative_eval_slope(self):
-        import polars as pl
-
-        from swindlefish.winprob.fit import feature_names
-
         x = pl.DataFrame(
             {
                 "eval_cp": [-300.0, 0.0, 300.0, 500.0],
@@ -273,37 +259,28 @@ class TestV34:
         assert gates.guard_share(x, w, "v3_flag_inc_r") == 0.0
 
 
-@pytest.mark.parametrize(
-    "candidate,baseline,expected",
-    [(False, False, None), (True, False, "candidate"), (False, True, "baseline")],
-)
-def test_final_decision_requires_earlier_eligibility(
-    tmp_path, monkeypatch, candidate, baseline, expected
-):
-    import json
-
-    import polars as pl
-
+def _write_fits(tmp_path, **eligibility):
     model = {"coefficients": [], "intercept": 0}
     fits = tmp_path / "fit.json"
-    fits.write_text(
-        json.dumps(
-            dict(
-                candidate=model,
-                baseline=model,
-                chosen="v2",
-                candidate_ships=candidate,
-                baseline_eligible=baseline,
-            )
-        )
-    )
+    fits.write_text(json.dumps(dict(candidate=model, baseline=model, chosen="v2", **eligibility)))
+    return fits
+
+
+@pytest.mark.parametrize(
+    "eligibility, expected",
+    [
+        (dict(candidate_ships=False, baseline_eligible=False), None),
+        (dict(candidate_ships=True, baseline_eligible=False), "candidate"),
+        (dict(candidate_ships=False, baseline_eligible=True), "baseline"),
+        (dict(candidate_ships=False, judge_prefix=gates.FRESH_PREFIX), "baseline"),
+    ],
+    ids=["neither", "candidate", "baseline", "legacy-baseline"],
+)
+def test_final_decision_requires_earlier_eligibility(tmp_path, monkeypatch, eligibility, expected):
+    fits = _write_fits(tmp_path, **eligibility)
     filename = "synthetic.parquet"
     pl.DataFrame(
-        {c: [1, 2] for c in gates.COLUMNS}
-        | {
-            "result": [0, 1],
-            "schema_version": [2, 2],
-        }
+        {c: [1, 2] for c in gates.COLUMNS} | {"result": [0, 1], "schema_version": [2, 2]}
     ).write_parquet(tmp_path / filename)
     monkeypatch.setattr(gates, "predict", lambda *a: np.array([0.1, 0.9]))
     monkeypatch.setattr(
@@ -316,29 +293,19 @@ def test_final_decision_requires_earlier_eligibility(
     got = gates.run_offcorpus(tmp_path, fits, filename)
     assert got["file"] == filename
     assert got["ships"] == expected
-    if not candidate:
-        old = json.loads(fits.read_text())
-        old.pop("baseline_eligible")
-        fits.write_text(json.dumps(old | {"judge_prefix": gates.FRESH_PREFIX}))
-        assert gates.run_offcorpus(tmp_path, fits, filename)["ships"] == "baseline"
-    fits.write_text(
-        json.dumps(
-            {
-                "candidate": model,
-                "baseline": model,
-                "chosen": "v2",
-                "judge_prefix": gates.P375_PREFIX,
-            }
-        )
-    )
+
+
+def test_later_fits_require_the_december_rescore(tmp_path):
+    fits = _write_fits(tmp_path, judge_prefix=gates.P375_PREFIX)
     with pytest.raises(ValueError, match="December re-score"):
         gates.run_offcorpus(tmp_path, fits)
+
+    pl.DataFrame({"result": [0, 1]}).write_parquet(tmp_path / "synthetic.parquet")
     with pytest.raises(ValueError, match="Stockfish 16 re-score"):
-        gates.run_offcorpus(tmp_path, fits, filename)
+        gates.run_offcorpus(tmp_path, fits, "synthetic.parquet")
 
 
 def test_december_gate_rejects_a_wrong_month_or_incomplete_sample(tmp_path, monkeypatch):
-    import polars as pl
     import rescore_sf16 as sf
     from extract_dataset import month_game_id_offset
 

@@ -4,16 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from copy import deepcopy
-from pathlib import Path
 
 import chess
 import numpy as np
 import polars as pl
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import replay_v62 as replay
 import score_replay_v62 as score
 from label_replay_v62 import checked
